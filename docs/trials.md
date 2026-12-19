@@ -560,6 +560,61 @@ Ben's MacBook with the load under 6.
   gate was reached. That chain is the bridge's own pi loop, not the law changed here: to watch.
 * The runs: `/tmp/aav-10a/`, `/tmp/aav-7a/` and `~/aav-tests/nightly/2026-12-17/` on Ben's MacBook.
 
+## The perception course (19 Dec)
+
+0.8 item 5: `pixi run perception` (two parked cars, two people, two cones on lot P5),
+4 runs before, 3 after, on this MacBook, one at a time. The fixes: `aav_things`'
+[README](../ros/perception/aav_things/README.md#the-perception-course-again-19-dec-08-item-5).
+
+### What the score counts now
+
+| New | Why |
+|---|---|
+| things put on the car's true pose | they are tracked in odom; the run turned them into the map frame by map -> odom, which jumped 1-2 m late in a run and moved every thing with it |
+| turned boxes | a vehicle box across a parked car; counted by hand from `things.jsonl` before |
+| moving statics | things moving 0.5 m/s or more: nothing on this course moves |
+| a row for each placed thing | car 1 is seen from behind, car 3 from the front |
+
+### Scores
+
+| Run | Car named % (car 1, car 3) | Car off (m) | Person named % | Made up (on truth / by map -> odom) | Turned boxes | Moving statics |
+|---|---|---:|---:|---|---:|---:|
+| before 1 | 52 (0, 95) | 0.61 | 95 | 1 / 3 | 0 | 9 |
+| before 2 | 53 (0, 94) | 0.66 | 47 | 1 / 1 | 0 | 3 |
+| before 3 | 29 (0, 92) | 0.46 | 32 | 1 / 1 | 548 (1 box) | 7 |
+| before 4 | 52 (0, 95) | 0.62 | 46 | 0 / 1 | 0 | 6 |
+| **after 1** | **98 (100, 96)** | 1.01 | 95 | 2 / 3 | **0** | 8 |
+| **after 2** | **97 (100, 95)** | 1.00 | 95 | 1 / 2 | **0** | 8 |
+| **after 3** | **97 (100, 95)** | 1.02 | 50 | 1 / 1 | **0** | 4 |
+
+Found and kept: every thing, 100 % (before 3: car 3 kept 47 %, its box turned off it).
+
+### What the numbers say
+
+* **Turned**: gone. Before 3 is the 18 Dec fault: car 3 first seen as its roof (2.1 x
+  1.1 m, an end by `whole`'s table), grown across the road for its whole pass.
+* **Named**: car 1, seen from behind, 0 % to 100 %. Ravensim's car was a blue slab and a
+  seat box; RF-DETR called it a bench (0.27) from behind. With a cabin, windows, lights and
+  a plate it is a bus or truck at 0.34-0.68 (`sim-cameras --world`, the course's start).
+* **Off** went up for car 1 (0.15 to 1.06 m): named now, its box grows to a real car's
+  4.5 m, but Ravensim's parked car is our own 2.1 m car. Car 3 was there already (1.0 m).
+* **Made up**: map -> odom's jumps added 0-2 a run; on the true pose, 0-1 before and 1-2
+  after. With the name rule off (an in-between run set), pieces named truck and grown made
+  3-4: the rule took those away.
+* **Moving statics**: about the same (3-9 before, 4-8 after). They are not walls: almost
+  all are 1-2 cube pieces of car 3's side, 22-30 m off, 1.25 m high, which the lidar's
+  rings hit in a different place each look, so each piece moves 1-5 m/s for under a
+  second. Grouping, not tracking: still open (TODO 0.8, row 5).
+* **Walls**: none on this course. `things-core`'s test plays a wall coming into view:
+  0.75 m/s learnt before, under 0.1 after, coming or going.
+
+### The parked car (`pixi run sim-check --parked-car-only`, seen from behind)
+
+| | Named | Within 6 m, named | Its box's middle at the closest | Clear | Barrier stops |
+|---|---|---:|---:|---:|---:|
+| before | 17.8 m away | 103 of 103 | 0.37 m off | 0.95 m | 33 of 1091 ticks |
+| after | 17.8 m away | 105 of 105 | 0.62 m off | 0.94 m | 12 of 1113 ticks |
+
 ## The lane layer, gate 1 (18 Dec)
 
 The lane layer plan's step 7: the planner routed on our own lane layer

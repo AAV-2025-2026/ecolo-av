@@ -808,6 +808,32 @@ fn a_person_ahead_is_named_by_the_box_round_them() {
 }
 
 #[test]
+fn a_piece_too_small_for_a_car_is_never_named_one() {
+    // 19 Dec: a 0.3 m piece behind a parked car, drawn from the road up, overlapped the
+    // car's box (IoU over 0.3) and was named truck, then grown to a car's length.
+    let piece = standing(12.0, 0.0, 0.3, 0.3, 1.25);
+    let area = thing_box(&LENS, &FRONT, &piece).unwrap();
+    let car = standing(12.0, 0.0, 1.0, 1.0, 1.7);
+    for (label, still) in [("truck", true), ("car", false)] {
+        let mut namer = Namer::default();
+        let whole = thing_box(&LENS, &FRONT, &car).unwrap();
+        let seen = vec![box_seen(label, area), box_seen(label, whole)];
+        namer.set_camera(
+            "front",
+            Camera {
+                lens: LENS,
+                mount: FRONT,
+                seen,
+                stamp: 10.0,
+            },
+        );
+        assert_eq!(namer.name(3, &piece, 10.1, still), UNKNOWN, "{label}");
+        // A car-sized thing under its own box is named.
+        assert_eq!(namer.name(4, &car, 10.1, still), label);
+    }
+}
+
+#[test]
 fn intersection_over_union() {
     assert!(close(
         iou(&[0.0, 0.0, 10.0, 10.0], &[0.0, 0.0, 10.0, 10.0]),

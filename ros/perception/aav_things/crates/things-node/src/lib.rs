@@ -121,6 +121,8 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
     let min_score = d.number("name_min_score", 0.5)?;
     namer.min_score = min_score;
     namer.still_vehicle_score = d.number("name_still_vehicle_score", namer.still_vehicle_score)?;
+    // A piece of a car is never named one (19 Dec).
+    namer.vehicle_side = d.number("name_vehicle_side", namer.vehicle_side)?;
     let camera_topics = if names {
         let default: Vec<String> = ["front_left", "front_right", "rear"]
             .iter()

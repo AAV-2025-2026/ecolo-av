@@ -44,7 +44,8 @@
 //!             cubes_from (voxels or voxel_map); names, name_min_iou,
 //!             name_hold, name_min_side, name_ceiling, name_min_score,
 //!             name_still_vehicle_score (0.3: a vehicle box names a still thing from
-//!             this score; the detector must send that low), camera_info_topics.
+//!             this score; the detector must send that low), name_vehicle_side (0.9 m:
+//!             a thing narrower never takes a vehicle's name), camera_info_topics.
 //!
 //! A cloud newer than /tf waits for it (things_core::tf_wait), never blocking. No serving,
 //! no calls. The maths is the `things-core` crate, with no ROS.

@@ -174,6 +174,8 @@ So ours: about 300 lines of numpy, with tests.
 | `small_size`, `small_speed`, `small_slack` | 0.8 m, 3.5 m/s, 0.3 m | a thing no wider never moves faster, give or take the slack |
 | `moving_chi2` | 9.21 | unseen, a thing keeps its speed only if, at its last sighting, its speed against its doubt (Mahalanobis distance²) was over this; else it stops |
 | `mover_keep_ratio` | 1.0 | a moving thing unseen is kept this many times as long as it was followed (`keep` at most) |
+| `grow_slack` | 0.3 m | a group this much longer or shorter (wider, narrower) than its thing came into view or went out of it: the edge that moved least holds the thing, so a wall seen more and more gets no speed (19 Dec) |
+| `name_vehicle_side` | 0.9 m | a thing narrower never takes a vehicle's name: a piece of a car is not a car (19 Dec) |
 | `radar` | false | the launch file sets it to `radar:=` |
 | `background` | false | the launch file sets it to `things_background:=` (never in `things.yaml`: a node's own block there outranks the launch's) |
 | `background_scene` | empty | the launch's `things_scene:=` (`car.launch.py lab:=`): a baked scene's file (`scene-core`, the web page's Lab: BAKE). With a `voxels/` folder beside the file (a BAKE since 15 Dec writes it: the room's 0.25 m voxels, `voxel-map-core` `room.rs`), cubes on a voxel, or one beside it, are dropped (they keep the height: a person under a table stays); without one, cubes on its still cells, or a cell beside one, are dropped first, in the cubes' own frame (`base_link`: the car on stands); read again within 2 s of a new bake. Safety never relies on it |
@@ -227,6 +229,20 @@ Now `Wholes` keeps the way first chosen while the thing stays still; only a thin
 |---|---:|---:|---:|
 | before (6 runs) | 3-34 a run | 3-7 a run | 0.67-0.81 |
 | after | 0 | 0 | 0.34-0.65 |
+
+### The perception course again (19 Dec, 0.8 item 5)
+
+`pixi run perception` now also counts turned boxes and moving statics, and scores the
+things on the car's true pose (a map → odom jump is localization's, not perception's).
+
+| Seen | Cause | Now |
+|---|---|---|
+| a parked car's box across the road for its whole pass (1 run in 3) | the first look was its roof, 2.1 x 1.1 m: an end by `whole`'s table; `Wholes` kept that way | the way is chosen again on a side seen `REVISE_LONGER` (0.3 m) longer, for `REVISE_FOR` (0.5 s) on end; the evidence only grows, so it never flips back |
+| a wall's thing moving along itself | its middle slid as more of it came into view, and the filter learnt that as a speed | `grow_slack`: the edge that moved least holds it (`tracker.rs` `Edges`) |
+| a 0.3 m piece behind a parked car named truck, then grown 4.5 m | drawn from the road up, its box overlapped the car's | `name_vehicle_side`: only a thing 0.9 m or more across takes a vehicle's name |
+| the car seen from behind never named | Ravensim's car was a slab and a seat box: a bench to the detector (0.27) | a car's cabin, windows, lights and plate (`aav_sim_models` `car`) |
+
+The scores: [docs/trials.md](../../../docs/trials.md#the-perception-course-19-dec).
 
 ## Invariants
 

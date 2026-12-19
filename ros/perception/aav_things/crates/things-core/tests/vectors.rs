@@ -283,7 +283,9 @@ fn the_same_names_as_the_python() {
             case["strict"].as_str(),
             "name {i}: the strict label"
         );
+        // The Python's rule: any thing took a vehicle's name (vehicle_side, 19 Dec).
         let mut namer = Namer::default();
+        namer.vehicle_side = 0.0;
         namer.set_camera(
             "cam",
             Camera {

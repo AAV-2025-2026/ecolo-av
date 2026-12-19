@@ -25,6 +25,11 @@
 //! | its name is kept `still_hold` s unseen (30, as the tracker keeps a thing near the car), not `hold` (3) | a parked car stays a car while the car goes past it, unboxed, however slowly |
 //! | a new thing where a named still thing was takes its name (`name_at`'s place, odom) | the tracker starts a new thing when more of the car comes into view |
 //!
+//! A vehicle's name goes only to a thing `vehicle_side` ([`CAR_SIZED`]) or more across,
+//! still or moving
+//! (19 Dec, `pixi run perception`: a 0.3 m piece behind a parked car, drawn from the road
+//! up, overlapped the car's box and was named truck, then grown to a car's length).
+//!
 //! A moving thing keeps the strict rules. The tracker's boxes lie along odom's axes:
 //! [`Standing`]'s `yaw` turns them into base_link before they are drawn.
 //!
@@ -38,8 +43,9 @@ use crate::UNKNOWN;
 /// m/s: a thing slower than this is still: a vehicle box under `min_score` may name it.
 pub const STILL: f64 = 0.3;
 
-/// m: a still thing this long or wide is a vehicle's size: a vehicle box may name it on
-/// its bearing (a person is 0.5-0.8 m across, a car's end 1.0-2.0 m).
+/// m: a thing this long or wide is a vehicle's size: only such a thing takes a vehicle's
+/// name, and a still one may take it on its bearing (a person is 0.5-0.8 m across, a
+/// car's end 1.0-2.0 m).
 pub const CAR_SIZED: f64 = 0.9;
 
 /// Pixels: left, top, right, bottom.
@@ -350,6 +356,8 @@ pub struct Namer {
     pub max_age: f64,
     /// 0..1: the least score of a box that names a thing.
     pub min_score: f64,
+    /// m: only a thing this long or wide takes a vehicle's name ([`CAR_SIZED`]; 19 Dec).
+    pub vehicle_side: f64,
     /// 0..1: the least score of a vehicle box that names a still thing (14 Dec: the
     /// detector scores Ravensim's parked car 0.5 or less most of the time). A still thing
     /// is passed whatever its name, so a lower bar there adds no risk; a moving one keeps
@@ -382,6 +390,7 @@ impl Default for Namer {
             max_age: 0.5,
             min_score: 0.5,
             still_vehicle_score: 0.3,
+            vehicle_side: CAR_SIZED,
             cameras: Vec::new(),
             named: HashMap::new(),
         }
@@ -414,7 +423,9 @@ impl Namer {
         still: bool,
     ) -> String {
         let open_top = thing.height >= self.ceiling;
-        let car_sized = still && thing.length.max(thing.width) >= CAR_SIZED;
+        let long = thing.length.max(thing.width);
+        let vehicle_sized = long >= self.vehicle_side;
+        let car_sized = still && long >= CAR_SIZED;
         for (_, camera) in &self.cameras {
             if now - camera.stamp > self.max_age {
                 continue;
@@ -423,10 +434,10 @@ impl Namer {
                 .seen
                 .iter()
                 .filter(|s| {
-                    s.score >= self.min_score
-                        || (still
-                            && s.score >= self.still_vehicle_score
-                            && VEHICLES.contains(&s.label.as_str()))
+                    let vehicle = VEHICLES.contains(&s.label.as_str());
+                    (!vehicle || vehicle_sized)
+                        && (s.score >= self.min_score
+                            || (still && vehicle && s.score >= self.still_vehicle_score))
                 })
                 .cloned()
                 .collect();
