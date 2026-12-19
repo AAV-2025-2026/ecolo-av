@@ -498,7 +498,18 @@ def test_the_mux_lock_is_fail_safe_unless_told_no_watchdog_runs():
         MUX.mux(context_for(MUX, sensor_lock='maybe', geofence_lock='true'))
 
 
-def test_named_things_need_the_road_users(hud_package):
+@pytest.fixture
+def detector_model(monkeypatch):
+    """
+    Let perception:=true find the detector's model, which isn't in git.
+
+    CI has no models/ (19 Dec: these tests passed on a Mac only), so sim.launch.py leaves
+    the detector out. Tests of the detector's arguments pretend the model is there.
+    """
+    monkeypatch.setattr(SIM, 'detector_or_warning', lambda *args, **kwargs: '')
+
+
+def test_named_things_need_the_road_users(hud_package, detector_model):
     # sim-check --parked-car, 12 Dec: with stop signs only, a parked car was never named.
     named = included(started(SIM, world='road', perception='true', things='true',
                              things_names='true'))
@@ -511,7 +522,7 @@ def test_named_things_need_the_road_users(hud_package):
     assert plain['detector.launch.py']['confidence'] == '0.5'
 
 
-def test_the_road_worlds_full_graph(hud_package):
+def test_the_road_worlds_full_graph(hud_package, detector_model):
     actions = started(SIM, world='road', perception='true', lane='true',
                       camera_obstacles='true', hud='true', obstacle='true', start_y='0.3')
     sent = included(actions)

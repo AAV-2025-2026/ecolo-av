@@ -37,7 +37,12 @@ MSG_1005 = bytes([
 
 
 class Caster(threading.Thread):
-    """One client: reads its request, streams two frames, then collects what it sends."""
+    """
+    One client: reads its request, streams two frames, then collects what it sends.
+
+    The frames wait for `go`: the test sets it once its subscriber hears the node, so
+    they can't all be published before anyone listens (CI, 19 Dec: "no RTCM published").
+    """
 
     def __init__(self):
         super().__init__(daemon=True)
@@ -48,6 +53,7 @@ class Caster(threading.Thread):
         self.request = b''
         self.sent_back = b''
         self.done = threading.Event()
+        self.go = threading.Event()
 
     def run(self):
         conn, _ = self.server.accept()
@@ -59,6 +65,7 @@ class Caster(threading.Thread):
                 pass
         head, _, rest = self.request.partition(b'\r\n\r\n')
         self.request, self.sent_back = head, rest
+        self.go.wait(15)
         conn.sendall(b'ICY 200 OK\r\n' + MSG_1005 + b'noise' + MSG_1005)
         while not self.done.is_set():
             try:
@@ -100,10 +107,13 @@ def test_frames_out_login_and_position_back():
 
         ros.create_timer(0.1, send_fix)
         end = time.monotonic() + 20
+        # The caster streams once the node's RTCM publisher and this subscriber have met.
+        while ros.count_publishers('/sensors/gps/rtcm') == 0 and time.monotonic() < end:
+            rclpy.spin_once(ros, timeout_sec=0.1)
+        caster.go.set()
         while (len(seen) < 2 or b'$GPGGA' not in caster.sent_back) and time.monotonic() < end:
             rclpy.spin_once(ros, timeout_sec=0.1)
-        # The frames may come before the subscription matched: at least one, all whole.
-        assert seen, 'no RTCM published'
+        assert len(seen) == 2, f'{len(seen)} RTCM frames published, not 2'
         assert all(bytes(m.message) == MSG_1005 for m in seen)
         assert seen[0].header.frame_id == 'gps_link'
         head = caster.request.decode()
