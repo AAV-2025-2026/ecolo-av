@@ -16,8 +16,9 @@ computer only) at the course's start, places the cones in its Ravensim, and send
 to the navigator one at a time, each once the last is reached: the goals any drive gets. A
 gate the navigator gives up on ends the run. Then the score (`courses.score`), from
 Ravensim's truth. A course's `people:` (courses.Walker) walk in Ravensim from GO: each a
-person-sized post, set moving along its path (SetEntityState, a pose and a velocity, again
-at each corner), until the crowd peer of the P2P world design walks them instead.
+person mid-step (models/person_walking; its lidar box the post's), set moving along its
+path (SetEntityState, a pose and a velocity, again at each corner), until the crowd peer
+of the P2P world design walks them instead.
 The car's locks and limits are as in every simulated drive; the course's
 `speed` is the launch's sim_speed, and no course can ask for more than `courses.FASTEST`.
 
@@ -57,7 +58,7 @@ import yaml
 
 ROOT = virtual_cars.ROOT
 CONE = ROOT / 'ros/sim/aav_sim_models/models/cone/model.sdf'
-PERSON = ROOT / 'ros/sim/aav_sim_models/models/post/model.sdf'   # 0.5 x 0.5 x 1.8 m
+PERSON = ROOT / 'ros/sim/aav_sim_models/models/person_walking/model.sdf'   # mid-step, 1.76 m
 MODELS = ROOT / 'ros/sim/aav_sim_models/models'
 WALK_EVERY = 0.2      # s between the people's new poses and velocities (sim time)
 RESULTS = Path.home() / 'aav-tests/courses'
@@ -198,7 +199,8 @@ class People:
             request = self.request(entity=w.name)
             request.state.header.frame_id = 'map'
             request.state.pose.position.x, request.state.pose.position.y = x, y
-            request.state.pose.position.z = 0.9
+            # The model's origin is on the ground (0.9 lifted the walker off it, 19 Dec).
+            request.state.pose.position.z = 0.0
             yaw = math.atan2(vy, vx) if vx or vy else 0.0
             request.state.pose.orientation.z = math.sin(yaw / 2)
             request.state.pose.orientation.w = math.cos(yaw / 2)

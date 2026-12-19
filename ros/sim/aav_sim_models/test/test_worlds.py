@@ -323,3 +323,32 @@ def test_a_twin_world_by_its_path(tmp_path):
     (tmp_path / 'ndt.pcd').write_text('')
     t = worlds.twin(str(sdf))
     assert t['start'] == (49.5, -60.0, 1.5) and t['ndt'] == str(tmp_path / 'ndt.pcd')
+
+
+@pytest.mark.parametrize('name', ['person', 'person_walking'])
+def test_a_person_is_the_posts_box_to_the_rays_and_a_figure_to_the_cameras(name):
+    model = sdf(PACKAGE / 'models' / name / 'model.sdf')
+    post = sdf(PACKAGE / 'models' / 'post' / 'model.sdf')
+    post_size = numbers(post.find('.//visual/geometry/box/size').text)
+    rays = [v for v in model.iter('visual') if v.findtext('visibility_flags') == '1']
+    drawn = [v for v in model.iter('visual') if v.findtext('visibility_flags') == '2']
+    assert len(rays) == 1 and len(drawn) >= 10
+    assert numbers(rays[0].find('geometry/box/size').text) == post_size
+    assert numbers(rays[0].find('pose').text)[2] == post_size[2] / 2.0    # on the ground
+    box = numbers(model.find('.//collision/geometry/box/size').text)
+    assert box == post_size
+    for v in drawn:
+        x, y, z = numbers(v.find('pose').text)[:3]
+        # Each part's middle near the box (a stride reaches a little past it), under its top.
+        assert math.hypot(x, y) <= 0.35 and 0.0 < z < box[2], v.get('name')
+        assert v.find('geometry/sphere') is None      # Ravensim draws no spheres
+    legs = [numbers(v.find('pose').text)[4] for v in drawn if v.get('name').startswith('leg')]
+    assert (max(abs(p) for p in legs) > 0.2) == (name == 'person_walking')   # mid-step
+
+
+def test_courses_place_the_figures():
+    tools = SRC.parent / 'tools'
+    run = (tools / 'course_run.py').read_text()
+    assert "models/person_walking/model.sdf'" in run
+    assert 'position.z = 0.0' in run          # the walker's feet on the ground
+    assert "'person': ('person', 0.0)" in (tools / 'courses.py').read_text()

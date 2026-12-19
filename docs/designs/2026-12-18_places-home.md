@@ -130,7 +130,10 @@ Each place picks its own (Ben, 18 Dec: "we want to see different things on each 
 **Built 19 Dec:** `car-fit` reads zstd chunks too (a mapping drive's, `ruzstd`, pure Rust), so every recording here can be processed. Later the same day the Allan job writes Betsi's
 whole report (`report.json`, `imu_yahboom.yaml`, `allan.svg`), matched to her Python on the
 same inputs (every number equal, [IMU noise](../imu-noise.md#the-tool-moved-to-rust)); the
-Python went (tag `save/allan-python-2026-12-19`).
+Python went (tag `save/allan-python-2026-12-19`). ② Watch's walker is named now: Ravensim's
+person was a post (the detector named it 0 %) floating 0.9 m up; a figure on the ground
+(standing, or mid-step for a walker) is named 93 % on perception's course, and the
+s-course's walker 66 % of the time it is in front (2-20 m; was 0 %).
 
 The joiner's BAKE stays "on a laptop only" until it has been tried on the Orin (KISS-SLAM's memory there is unknown; review M11). `car-fit` runs on the Orin while parked.
 

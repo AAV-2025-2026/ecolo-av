@@ -8,7 +8,7 @@ What the things list found, how well, what it named, and what it made up.
     pixi run perception --runs 3         # three drives, one table each, then all together
     pixi run perception --score DIR      # score a course run's folder again, no drive
 
-The course places things of known kinds (`things:`: parked cars, people as posts, and its
+The course places things of known kinds (`things:`: parked cars, people, and its
 cones) and the car drives past them. The run keeps every /world/things message in the map
 frame (`course_run.py`'s `things.jsonl`). Each placed thing is then asked, over the
 messages while the car was within RANGE m of it:
@@ -26,8 +26,9 @@ messages while the car was within RANGE m of it:
 **Made up**: a thing inside the course's area, MATCH m or more from everything placed, in
 FALSE_LEAST messages or more (one id counted once).
 
-Ravensim's person is a grey post and its cones are plain: the camera's detector (COCO)
-can't name them, so only the car's "named" says much in the simulator. On the real car the
+Ravensim's cones are plain: the camera's detector (COCO) can't name them. Its person is a
+figure since 19 Dec (models/person; a grey post before, named 0 %), so the car's and the
+person's "named" say something in the simulator. On the real car the
 same table comes from hand-labelled frames (P7's second half, later).
 
 Into the course's own folder: `perception.md`. With --runs, `~/aav-tests/perception/<time>/`

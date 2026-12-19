@@ -143,7 +143,7 @@ class Walker:
 
 # What a course's `things:` may place: each kind's model and its middle from the model's
 # origin (m forward). The car's origin is its rear axle (models/car/model.sdf).
-THING_KINDS = {'car': ('car', 0.66), 'person': ('post', 0.0), 'cone': ('cone', 0.0)}
+THING_KINDS = {'car': ('car', 0.66), 'person': ('person', 0.0), 'cone': ('cone', 0.0)}
 
 
 @dataclass(frozen=True)
