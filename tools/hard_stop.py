@@ -4,12 +4,14 @@ A hard stop in Ravensim, scored.
 Does the level body follow the body's real sway, and does the voxel map put cubes on the
 empty road ahead while the car pitches (the false ground ring)?
 
-    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [name:=value ...]
+    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [--seed N] [name:=value ...]
 
 Ravensim's road world, headless, with the body on springs and the level body on
 (`body_springs:=true level_body:=true`; `name:=value` adds or overrides a launch argument):
 the car is driven up to the speed on the keyboard's slot, held 4 s, then stopped hard by
-the e-stop. Recorded: the body's true sway (`/vehicle/sim/sprung` against
+the e-stop. Each run draws its own sensor noise (`noise_seed:=`, `--seed` to repeat one):
+with one seed every run stops on the same stretch of the gyro's noise (19 Dec: four runs,
+one draw). Recorded: the body's true sway (`/vehicle/sim/sprung` against
 `/vehicle/sim/truth`), the level body's pitch (`base_link -> body` on `/tf`, paired by
 stamp), the voxel map's cubes ahead. Scored by `hard_stop_score.py`; `hard_stop.json` and
 one line of verdict into `--out` (`~/aav-tests/hard-stop/<time>/`). Its own process group
@@ -18,8 +20,13 @@ and ROS domain; this computer only.
 Kept from the level body's checks of 18 Dec, which found the false ground ring gone in
 Ravensim and the level body reading 45 % high (the odometry's acceleration 0.17 s late).
 
-Subscribes: /vehicle/sim/truth, /vehicle/sim/sprung (Odometry), /perception/voxel_map/cubes
-(PointCloud2), /tf (TFMessage: base_link -> body, the level body's). Publishes:
+Its inputs and the truth as they came go into `raw.json` beside it, for a replay without
+ROS (level-core's `replay` example).
+
+Subscribes: /vehicle/sim/truth, /vehicle/sim/sprung, /localization/odom/local (Odometry),
+/sensors/imu/data, /vehicle/sim/imu (Imu), /localization/level_body/status (DiagnosticStatus),
+/perception/voxel_map/cubes (PointCloud2), /tf (TFMessage: base_link -> body, the level
+body's). Publishes:
 /drivers/keyboard/cmd_vel (TwistStamped), /safety/estop (Bool, true only).
 """
 
@@ -27,18 +34,20 @@ import argparse
 import json
 import math
 import os
+import random
 import signal
 import subprocess
 import sys
 import time
 
+from diagnostic_msgs.msg import DiagnosticStatus
 from geometry_msgs.msg import TwistStamped
 from hard_stop_score import ahead, ring_scores, sway_scores, verdict
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
 from rclpy.qos import QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Bool
 from tf2_msgs.msg import TFMessage
@@ -86,6 +95,10 @@ class Watch:
         self.sway = []            # (stamp, true sway)
         self.level = []           # (stamp, the level body's pitch)
         self.clouds = []          # {'t', 'phase', 'ahead'}
+        # The level body's inputs and the truth, as they came, for a replay without ROS
+        # (`raw.json`; level-core's `replay` example).
+        self.raw = {'imu': [], 'odom': [], 'truth': [], 'sprung': [], 'status': [],
+                    'imu_true': []}
         newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         node.create_subscription(Odometry, '/vehicle/sim/truth', self.on_truth, 10)
         node.create_subscription(Odometry, '/vehicle/sim/sprung', self.on_sprung, 10)
@@ -94,6 +107,13 @@ class Watch:
         # The level body's own frame, at the IMU's rate: its 5 Hz status samples the
         # swing's peak too coarsely (19 Dec: +14 % from the status, -5 % from /tf).
         node.create_subscription(TFMessage, '/tf', self.on_tf, 100)
+        node.create_subscription(Imu, '/sensors/imu/data', self.on_imu, QoSProfile(
+            depth=100, reliability=ReliabilityPolicy.BEST_EFFORT))
+        node.create_subscription(Imu, '/vehicle/sim/imu', self.on_sim_imu, QoSProfile(
+            depth=100, reliability=ReliabilityPolicy.BEST_EFFORT))
+        node.create_subscription(Odometry, '/localization/odom/local', self.on_odom, 100)
+        node.create_subscription(DiagnosticStatus, '/localization/level_body/status',
+                                 self.on_status, 10)
         self.drive_pub = node.create_publisher(TwistStamped, '/drivers/keyboard/cmd_vel', 10)
         self.estop = node.create_publisher(Bool, '/safety/estop', QoSProfile(
             depth=10, reliability=ReliabilityPolicy.RELIABLE))
@@ -102,10 +122,31 @@ class Watch:
         self.now = stamp(m.header)
         self.speed = math.hypot(m.twist.twist.linear.x, m.twist.twist.linear.y)
         self.truth_pitch = pitch_of(m.pose.pose.orientation)
+        self.raw['truth'].append((self.now, self.speed, self.truth_pitch))
 
     def on_sprung(self, m):
         sway = pitch_of(m.pose.pose.orientation) - self.truth_pitch
         self.sway.append((stamp(m.header), sway))
+        self.raw['sprung'].append((stamp(m.header), pitch_of(m.pose.pose.orientation)))
+
+    def on_imu(self, m):
+        w, a = m.angular_velocity, m.linear_acceleration
+        self.raw['imu'].append((stamp(m.header), w.x, w.y, w.z, a.x, a.y, a.z))
+
+    def on_sim_imu(self, m):
+        # Ravensim's own reading carries the IMU's true orientation: body and mast.
+        self.raw['imu_true'].append((stamp(m.header), pitch_of(m.orientation)))
+
+    def on_odom(self, m):
+        q = m.pose.pose.orientation
+        yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self.raw['odom'].append((stamp(m.header), m.twist.twist.linear.x,
+                                 m.twist.twist.angular.z, yaw))
+
+    def on_status(self, m):
+        values = {kv.key: kv.value for kv in m.values}
+        self.raw['status'].append((self.now, *(float(values.get(k, 'nan')) for k in (
+            'pitch', 'tilt_pitch', 'pred_pitch', 'slope_pitch'))))
 
     def on_tf(self, m):
         for tf in m.transforms:
@@ -139,7 +180,8 @@ def run(args):
     os.makedirs(out, exist_ok=True)
     os.environ['ROS_DOMAIN_ID'] = str(args.domain)
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
-    launch_args = LAUNCH + [f'sim_speed:={args.speed}'] + args.launch
+    seed = args.seed if args.seed is not None else random.randint(1, 100000)
+    launch_args = LAUNCH + [f'sim_speed:={args.speed}', f'noise_seed:={seed}'] + args.launch
     with open(os.path.join(out, 'launch.log'), 'w') as log:
         launch = subprocess.Popen(['ros2', 'launch', 'aav_bringup', 'sim.launch.py',
                                    *launch_args], cwd=ROOT, start_new_session=True,
@@ -181,6 +223,8 @@ def run(args):
     result.update({'sway': sway, 'ring': ring, 'verdict': verdict(sway, ring) or 'good'})
     with open(os.path.join(out, 'hard_stop.json'), 'w') as f:
         json.dump(result, f, indent=1)
+    with open(os.path.join(out, 'raw.json'), 'w') as f:
+        json.dump(dict(watch.raw, t0=t0, sway=watch.sway, level=watch.level), f)
     print(json.dumps(result, indent=1))
     print(f"hard stop: {result['verdict']} ({out})")
     return 0 if result['verdict'] == 'good' else 1
@@ -191,6 +235,8 @@ def main(argv=None):
     parser.add_argument('--out', help='folder (default ~/aav-tests/hard-stop/<time>)')
     parser.add_argument('--speed', type=float, default=3.0, help='m/s before the stop')
     parser.add_argument('--domain', type=int, default=176, help='ROS domain (at most 232)')
+    parser.add_argument('--seed', type=int,
+                        help="the sensors' noise seed (default: a new one each run)")
     parser.add_argument('launch', nargs='*', help='more launch arguments, name:=value')
     args = parser.parse_args(argv)
     if not 0 < args.domain <= 232:
