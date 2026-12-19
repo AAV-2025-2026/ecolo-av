@@ -1,0 +1,157 @@
+# Places as the home (0.8)
+
+**Status: Later (0.8).** Ben, 18 Dec: "I pick the place like lab and then it has all the
+needed options. or I pick the hall and that is a different set of sensible recording and
+tests. Then maybe a testing track (pilon course) and finally driving around."
+
+It grows [the Places tab](2026-12-13_places-tab.md) into the web page's home. It takes
+in the Body panel from [the level body](2026-12-18_level-body.md) (its step 7).
+
+## The idea
+
+Pick the place first. Every place has the same five steps, each filled in for that place.
+
+```
+ Places:  [ Lab ]  [ Hall ]  [ Test track ]  [ Campus ]
+             │
+             ▼
+ ① Map    ② Watch    ③ Test    ⑤ Process
+ ─────────── ④ Record: at the top of every step ───────────
+```
+
+| Step | Means, at every place |
+|---|---|
+| ① Map | go round a few times to learn what is static; see the map fill in as you go |
+| ② Watch | the stack runs (parked, pushed or driving a test); you see what moves against the map |
+| ③ Test | the place's tests, a button each, scored |
+| ④ Record | REC, MARK, STOP on every step; the last 60 s kept before REC |
+| ⑤ Process | the last drive here, and the jobs that fit it; on the Orin while parked, or a laptop |
+
+## Each place
+
+| | Lab | Hall | Test track | Campus |
+|---|---|---|---|---|
+| ① Map | the room ×2-3, BAKE (today's Lab RECORD) | the hall ×2+, LEARN (today's) | the cones laid out, one lap | an area, then the map joiner's BAKE and Approve |
+| ② Watch | walk in front: an orange pill; the camera names it; a stop sign named; the IMU's noise and its lines | the body and the IMU, pushed or slow; perception on the hall's map | speed, braking and turning on one screen, with pitch and roll | sensors, body, plan, things: the short list |
+| ③ Test | steering, pedals, brake (today's Lab steps); "walk in front", "stop sign at 3 m" | steering steps, speed steps, slow stops | the s-course, the walker, hard stops, sharp turns | point to point, a route |
+| ④ Record | a still stretch, the room | each test, marked by itself | each run, marked by itself | the whole drive |
+| ⑤ Process | IMU noise (Allan), the room's bake, perception's score | actuator lags, springs (gentle), IMU noise on still stops | springs from hard stops, the course's score, lags at speed | map chunks (joiner), springs and noise on the way |
+
+## ① Map: see what you record
+
+```
+ Lab ─ ① Map        pass 2 of 3                      ● REC 00:48 [MARK][STOP]
+┌──────────────────────────────────────────────┐
+│ top down, filling in as you go               │
+│   ████████░░░░   light: seen once            │
+│   ██  ▓▓▓▓▓░░░   dark: seen again (static)   │
+│   ██▓▓▓▓      ← gap: not seen yet            │
+│   ▭ car                                      │
+├──────────────────────────────────────────────┤
+│ static 84 %   moved between passes: 3 (left out)
+│ [END PASS]   [BAKE] once every pass is in    │
+└──────────────────────────────────────────────┘
+```
+
+## ② Watch: what moves against the map
+
+Three layouts to choose from (Ben picks).
+
+**A. Four panels** (the same at every place; the bottom half changes by place)
+
+```
+┌───────────────────────────────┬──────────────────────────────────┐
+│ TOP DOWN (the map grey)       │ FRONT CAMERA                     │
+│      (●══) ← you, 2.4 m       │  ┌──────┐ person 0.91            │
+│    ▭ car   ▒ stop zone        │  └──────┘ stop sign: none        │
+├───────────────────────────────┼──────────────────────────────────┤
+│ IMU NOISE (30 s)              │ BODY (10 s)                      │
+│ gyro 1.1× ✓  accel 1.0× ✓     │ pitch ─── springs ···            │
+│ ▁▁▂▁▁▁▁▅▁▁  10 Hz 0.02 g      │ roll  ───                        │
+└───────────────────────────────┴──────────────────────────────────┘
+```
+
+**B. Big view, strip of graphs** (most of the screen for what the car sees)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ TOP DOWN, with the camera's picture in a corner                  │
+│      (●══) you          ┌──────┐                                  │
+│    ▭ car  ▒ stop zone   │camera│                                  │
+├──────────┬──────────┬──────────┬──────────────────────────────────┤
+│ pitch    │ roll     │ speed    │ noise 1.1× ✓  10 Hz 0.02 g      │
+└──────────┴──────────┴──────────┴──────────────────────────────────┘
+```
+
+**C. Graphs first** (for the test track: the car's motion large)
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ speed: asked ─── actual ───        braking ───                   │
+│ steering: asked ─── actual ───     turning (yaw rate) ───        │
+│ pitch ─── springs ···              roll ─── springs ···          │
+├────────────────────────────────┬─────────────────────────────────┤
+│ top down, small                │ sensors: ● lidar ● IMU ● GPS    │
+└────────────────────────────────┴─────────────────────────────────┘
+```
+
+A place can pick its own: A for the Lab and the Hall, C for the test track, B for campus.
+
+## ④ Record
+
+| Part | How |
+|---|---|
+| Where | on the Orin: it has the sensors (`tools/record.sh`, MCAP) |
+| The strip | on every step: ● REC, time, size, free disk; MARK; STOP |
+| Before REC | the last 60 s kept in memory, saved with it: press REC after a good hard stop |
+| Tags | each recording knows its place, step and marks (`recording.yaml` beside the bag) |
+| Disk | REC refuses below a floor; the strip shows what is left |
+| Safety | recording only listens; REC and MARK send no command |
+
+## ⑤ Process
+
+| Part | How |
+|---|---|
+| Where | on the Orin **while parked** (no driver, standing), low priority; it stops itself when anyone starts driving. Or a laptop, on a copied bag |
+| What it offers | the jobs the recording's data allows (springs only with hard stops; noise only with still stops of 30 s+) |
+| The jobs | `car-fit` (Allan, springs, lags), the joiner's BAKE, the room's bake, the course's score, perception's score |
+| Results | beside the bag; a number reaches `vehicle.yaml`, the IMU file or the map only through **Approve** (who, when), as the joiner's |
+| Older drives | one list, under Tests |
+
+This changes one choice: the joiner's BAKE was "on a laptop only". Parked, the Orin may bake too.
+
+## The page's tabs after
+
+| Group | Tabs |
+|---|---|
+| Home | **Places**: Lab, Hall, Test track, Campus, each with ① to ⑤ |
+| Driving | Drive, Car |
+| After | Tests (scores and every recording) |
+| Inside | Nodes, ROS, Hops, Parts, Views, under one tab |
+
+## Rules
+
+- Watch never drives: a test drives only from ③, with today's rules (the Lab's pedal rules, GO held, E-STOP always there).
+- Process never runs while the car drives.
+- Nothing is written to the car's settings or maps without Approve.
+- The safety locks don't depend on any of it.
+
+## Steps
+
+| Step | What | Tested by |
+|---|---|---|
+| 1 | this design, its review; Ben picks the Watch layouts | read |
+| 2 | the record strip: REC, MARK, STOP, the 60 s before, tags, the disk floor | `web-app` tests; a record on the bench |
+| 3 | ① Map live: passes, static against moved, gaps | `scene-core` tests; the Lab in Ravensim |
+| 4 | ② Watch: the chosen layouts; the Body panel (the level body's topics) | `web-app` tests; walk in front in Ravensim (`aav_ghost`) |
+| 5 | ⑤ Process: the jobs list, `car-fit` from the page, Approve; parked-only on the Orin | tests; a recorded hard stop |
+| 6 | the regrouping: Places home, Inside | `web-app` tests |
+| 7 | the Test track place (cones from the course file) | the s-course from the page |
+
+## Open questions
+
+| # | Question |
+|---|---|
+| PH1 | Which Watch layout for each place (A, B, C)? |
+| PH2 | The 60 s before REC: the Orin's memory for every raw sensor at full rate is large (the lidar mostly). Keep 60 s of all, or 60 s of the small topics and 10 s of the lidar? |
+| PH3 | The test track: its own place, or a page of the Lot? |
