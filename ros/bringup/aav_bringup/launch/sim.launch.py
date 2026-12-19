@@ -800,10 +800,21 @@ def launch_setup(context):
     # The lane layer (the lane layer plan): lanemap:= a tiles folder, or world (this
     # world's own: the road world's in git, the campus's chunks-1); with
     # lane_graph:=lanemap and none given, the world's. Every lane part reads it.
+    # A world without lanes at all (the test lot) under lane_graph:=lanemap: the lattice
+    # alone, as lane_route:=true without a lane map. A world with a lane map but no lane
+    # layer, or lanemap:= typed by hand without one, is refused.
     lanemap_arg = arg('lanemap').strip()
-    if not lanemap_arg and check_lane_graph(arg('lane_graph')) == 'lanemap':
+    lanemap_implied = not lanemap_arg and check_lane_graph(arg('lane_graph')) == 'lanemap'
+    if lanemap_implied:
         lanemap_arg = 'world'
-    lanemap = worlds.lanemap_folder(models_share, world, lanemap_arg)
+    try:
+        lanemap = worlds.lanemap_folder(models_share, world, lanemap_arg)
+    except ValueError as e:
+        if not lanemap_implied or lane_map or worlds.has_lane_map(models_share, world):
+            raise
+        print(f'[sim.launch.py] lane_graph:=lanemap, but no lane layer here ({e}): '
+              'the lattice alone', flush=True)
+        lanemap = ''
     # The map's stop lines (lanes.yaml's stops; the campus's from OpenStreetMap): the
     # behaviour planner stands 2 s at each on its way. world: this world's lane map, if
     # it has one; false (or empty): none.

@@ -257,9 +257,14 @@ def lanemap_for(given: str, graph: str, lanes_yaml: str = '') -> str:
     The lane parts (the planner, behaviour, the costmap's lanes, the MPC's corridor, lane
     pose) read the lane layer together: with lane_graph:=lanemap (the league's
     path:=lane_lanemap), or a folder given by hand (lanemap:=). The folder as
-    lanemap_folder finds and checks it.
+    lanemap_folder finds and checks it. lane_graph:=lanemap with no folder given and no
+    lane map to find one beside (a world without lanes): '', the lattice alone.
     """
     if not (given or '').strip() and check_lane_graph(graph) != 'lanemap':
+        return ''
+    if not (given or '').strip() and not (lanes_yaml or '').strip():
+        # lane_graph:=lanemap where the world has no lanes (the test lot): nothing to
+        # route on, so the lattice alone, as lanes_yaml without a lane map (gate 2's lot).
         return ''
     return lanemap_folder(given, lanes_yaml)
 

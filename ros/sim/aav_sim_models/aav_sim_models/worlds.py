@@ -144,6 +144,15 @@ def lane_map_file(share: str, world: str, given: str) -> str:
     return path
 
 
+def has_lane_map(share: str, world: str) -> bool:
+    """Return True if the world has a lane map of its own (lane_map_file's 'world')."""
+    try:
+        lane_map_file(share, world, 'world')
+    except ValueError:
+        return False
+    return True
+
+
 def lanemap_folder(share: str, world: str, given: str) -> str:
     """
     Return the tiles folder whose lane layer the lane parts read (sim.launch.py lanemap:=).

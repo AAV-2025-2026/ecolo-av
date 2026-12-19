@@ -220,3 +220,9 @@ def test_the_lane_layer_is_a_lane_graph_found_in_the_tiles_beside_the_lane_map(t
     assert planner_block(str(lanes), 'lanemap') == {'lanemap': str(tmp_path / 'chunks')}
     with pytest.raises(ValueError, match='no tiles folder'):
         lanemap_folder('')
+    # lane_graph:=lanemap in a world with no lanes (the test lot): none, the lattice alone;
+    # beside a lane map, its tiles; another graph, none.
+    from aav_description.lane_map import lanemap_for
+    assert lanemap_for('', 'lanemap', '') == ''
+    assert lanemap_for('', 'lanemap', str(lanes)) == str(tmp_path / 'chunks')
+    assert lanemap_for('', 'lanes_yaml', str(lanes)) == ''

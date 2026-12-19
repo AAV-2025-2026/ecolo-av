@@ -292,6 +292,10 @@ def test_the_road_worlds_lane_layer_is_its_lanes_yaml(tmp_path, monkeypatch):
     assert worlds.lanemap_folder(str(PACKAGE), 'road', '') == ''
     with pytest.raises(ValueError, match='no lane layer'):
         worlds.lanemap_folder(str(PACKAGE), 'test_lot', 'world')
+    # The test lot has no lanes at all (lane_graph:=lanemap there: the lattice alone); the
+    # road world has its lane map.
+    assert not worlds.has_lane_map(str(PACKAGE), 'test_lot')
+    assert worlds.has_lane_map(str(PACKAGE), 'road')
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ValueError, match='pixi run campus'):
         worlds.lanemap_folder(str(PACKAGE), worlds.CAMPUS, 'world')
