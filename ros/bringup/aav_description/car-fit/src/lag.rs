@@ -83,28 +83,72 @@ fn simulate(u: &[f64], y0: f64, tau: f64, dead_steps: usize) -> Vec<f64> {
         .collect()
 }
 
-/// Fit a first-order lag after a dead time: `asked` (t, u), `did` (t, y). `None` when they
-/// share under 2 s or what it did never changed.
-#[must_use]
-pub fn fit(asked_t: &[f64], asked: &[f64], did_t: &[f64], did: &[f64]) -> Option<LagFit> {
+/// Asked and done on one even clock of [`DT`] over the span they share; `None` under 2 s.
+fn even(
+    asked_t: &[f64],
+    asked: &[f64],
+    did_t: &[f64],
+    did: &[f64],
+) -> Option<(Vec<f64>, Vec<f64>)> {
     let start = asked_t.first()?.max(*did_t.first()?);
     let end = asked_t.last()?.min(*did_t.last()?);
     if end - start < 2.0 {
         return None;
     }
-    let steps = ((end - start) / DT).floor();
-    // Whole steps of a span already checked positive and finite.
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let n = steps as usize;
-    let clock = (0..n).map(|k| start + DT * f64::from(u32::try_from(k).unwrap_or(u32::MAX)));
+    // The clock's ticks, counted up from the start (no float-to-int cast).
+    let clock = (0..)
+        .map(|k: u32| start + DT * f64::from(k))
+        .take_while(|t| *t < end);
     let (u, y): (Vec<f64>, Vec<f64>) = clock
         .filter_map(|t| Some((held(asked_t, asked, t)?, between(did_t, did, t)?)))
         .unzip();
+    (y.len() >= 2).then_some((u, y))
+}
+
+fn rms(model: &[f64], y: &[f64]) -> f64 {
+    let count = f64::from(u32::try_from(y.len().max(1)).unwrap_or(u32::MAX));
+    (model
+        .iter()
+        .zip(y)
+        .map(|(a, b)| (a - b).powi(2))
+        .sum::<f64>()
+        / count)
+        .sqrt()
+}
+
+/// s to whole steps of [`DT`].
+fn steps_of(dead: f64) -> usize {
+    (0..)
+        .find(|k: &u32| DT * (f64::from(*k) + 0.5) > dead)
+        .and_then(|k| usize::try_from(k).ok())
+        .unwrap_or(0)
+}
+
+/// The RMS gap between what the actuator did and the model with `tau` and `dead`
+/// replaying what was asked (sim against real for one actuator). `None` under 2 s.
+#[must_use]
+pub fn gap(
+    asked_t: &[f64],
+    asked: &[f64],
+    did_t: &[f64],
+    did: &[f64],
+    tau: f64,
+    dead: f64,
+) -> Option<f64> {
+    let (u, y) = even(asked_t, asked, did_t, did)?;
+    Some(rms(&simulate(&u, y[0], tau.max(1e-3), steps_of(dead)), &y))
+}
+
+/// Fit a first-order lag after a dead time: `asked` (t, u), `did` (t, y). `None` when they
+/// share under 2 s or what it did never changed.
+#[must_use]
+pub fn fit(asked_t: &[f64], asked: &[f64], did_t: &[f64], did: &[f64]) -> Option<LagFit> {
+    let (u, y) = even(asked_t, asked, did_t, did)?;
     let samples = y.len();
     let count = f64::from(u32::try_from(samples).unwrap_or(u32::MAX));
     let mean = y.iter().sum::<f64>() / count;
     let spread = (y.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / count).sqrt();
-    if samples < 2 || spread < 1e-9 {
+    if spread < 1e-9 {
         return None;
     }
     let mut best: Option<LagFit> = None;
@@ -112,8 +156,7 @@ pub fn fit(asked_t: &[f64], asked: &[f64], did_t: &[f64], did: &[f64]) -> Option
     while tau <= MOST_TAU {
         let mut dead_steps = 0usize;
         while f64::from(u32::try_from(dead_steps).unwrap_or(u32::MAX)) * DT <= MOST_DEAD + 1e-9 {
-            let m = simulate(&u, y[0], tau, dead_steps);
-            let rms = (m.iter().zip(&y).map(|(a, b)| (a - b).powi(2)).sum::<f64>() / count).sqrt();
+            let rms = rms(&simulate(&u, y[0], tau, dead_steps), &y);
             if best.is_none_or(|b| rms < b.rms) {
                 best = Some(LagFit {
                     tau,

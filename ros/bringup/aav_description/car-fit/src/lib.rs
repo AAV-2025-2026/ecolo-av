@@ -7,6 +7,7 @@
 //! | [`steps`] | the steps in a signal | `tools/step_response.py` `steps` |
 //! | [`signals`] | seeded test signals: noise streams, sines, a synthetic drive |
 //! | [`bag`] | a recorded drive's MCAP files and their CDR messages, read with no ROS (Places as the home, step 5) | |
+//! | [`checks`] | the data's checks before numbers are taken: repeats, agreement, the residual, a held-out run closer than the old numbers, the stop check | |
 //! | [`drive`] | a bag's series for the fits, and the jobs its data allows (still stretches, hard stops, steering steps) | |
 //! | [`lag`] | an actuator's first-order lag and dead time from what was asked and what it did | |
 //! | [`gauss`] | a small seeded generator both the Python and these tests use, so the shared vectors need no stored samples | |
@@ -19,6 +20,7 @@
 
 pub mod allan;
 pub mod bag;
+pub mod checks;
 pub mod drive;
 pub mod gauss;
 pub mod lag;

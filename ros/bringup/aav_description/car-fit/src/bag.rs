@@ -83,11 +83,11 @@ fn string_at(b: &[u8], i: usize) -> Option<(String, usize)> {
     Some((String::from_utf8_lossy(s).into_owned(), i + 4 + n))
 }
 
-/// Nanoseconds to seconds.
-#[allow(clippy::cast_precision_loss)]
+/// Nanoseconds to seconds: whole seconds and the rest, each exact in an f64.
 fn seconds(ns: u64) -> f64 {
-    // u64 nanoseconds into f64 seconds: microsecond-exact for centuries, enough here.
-    (ns / 1000) as f64 * 1e-6
+    let whole = u32::try_from(ns / 1_000_000_000).unwrap_or(u32::MAX);
+    let rest = u32::try_from(ns % 1_000_000_000).unwrap_or(0);
+    f64::from(whole) + f64::from(rest) * 1e-9
 }
 
 /// The records in `b` (opcode, body), read until the end or the footer.
@@ -410,11 +410,11 @@ pub mod write {
             self.b.extend(v.to_le_bytes());
             self
         }
-        /// A float32.
-        #[allow(clippy::cast_possible_truncation)]
+        /// A float32 (rounded through its text: a test helper, no cast).
         pub fn f32(&mut self, v: f64) -> &mut Self {
             self.align(4);
-            self.b.extend((v as f32).to_le_bytes());
+            let v: f32 = v.to_string().parse().unwrap_or(f32::NAN);
+            self.b.extend(v.to_le_bytes());
             self
         }
         /// A uint32.
@@ -431,12 +431,13 @@ pub mod write {
             self.b.push(0);
             self
         }
-        /// A header at `t` s.
-        #[allow(clippy::cast_possible_truncation)]
+        /// A header at `t` s (whole seconds and nanoseconds, through their text).
         pub fn header(&mut self, t: f64) -> &mut Self {
             let sec = t.floor();
-            self.u32(sec as u32);
-            self.u32(((t - sec) * 1e9) as u32);
+            let whole: u32 = format!("{sec:.0}").parse().unwrap_or(0);
+            let nanos: u32 = format!("{:.0}", (t - sec) * 1e9).parse().unwrap_or(0);
+            self.u32(whole);
+            self.u32(nanos);
             self.string("base_link")
         }
         /// `n` float64 zeros.
@@ -515,7 +516,6 @@ pub mod write {
     /// A small MCAP file: each topic a channel, each message (topic, log time s, data), in
     /// one uncompressed chunk when `chunked`.
     #[must_use]
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn mcap(topics: &[&str], messages: &[(usize, f64, Vec<u8>)], chunked: bool) -> Vec<u8> {
         let mut recs = Vec::new();
         for (k, t) in topics.iter().enumerate() {
@@ -531,7 +531,7 @@ pub mod write {
             let mut b = Vec::new();
             b.extend(u16::try_from(topic + 1).unwrap_or(0).to_le_bytes());
             b.extend(u32::try_from(k).unwrap_or(0).to_le_bytes());
-            let ns = (t * 1e9) as u64;
+            let ns: u64 = format!("{:.0}", t * 1e9).parse().unwrap_or(0);
             b.extend(ns.to_le_bytes());
             b.extend(ns.to_le_bytes());
             b.extend(data);

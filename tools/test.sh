@@ -348,7 +348,7 @@ import sys
 tasks = dict(re.findall(r'^([\w-]+) = \{ cmd = "([^"]*)"', open('pixi.toml').read(), re.M))
 bad = [t for t in ('turtle', 'virtualcar', 'virtualcars', 'bench', 'bench-check', 'sim-check', 'sim-fault',
                    'demo', 'ravensim', 'ndt-map', 'laptop-bench',
-                   'barrier-watch', 'dry-run', 'jacks', 'tests-page', 'nightly', 'profile',
+                   'barrier-watch', 'dry-run', 'jacks', 'tests-page', 'nightly', 'run-all', 'profile',
                    'latency', 'perception', 'robot', 'drone')
        if not tasks.get(t, '').startswith('tools/ros.sh --local ')]
 # The families that start Ravensim or drive it: each choice's line in its script.

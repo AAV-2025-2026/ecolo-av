@@ -287,6 +287,11 @@ details.why code{white-space:pre-wrap}
     </div>
     <p class="note">Watch never drives: a test drives only from ③ Test. Each place shows what matters there (Ben, 18 Dec): the Lab the noise and naming things,
     the Hall steering, speed and braking, the Test track the same with the model's line, the Campus the map and the controls.</p></div>
+  <div class="card" id="pl-test" hidden><h2>③ Test</h2>
+    <div class="row"><button data-pl="run_all" class="go">RUN ALL (virtual car, hidden numbers)</button><button data-pl="stop" class="stop">STOP</button></div>
+    <p class="note">RUN ALL: Ravensim plays the real car with numbers it keeps to itself; the scripted driver runs the steering test 3 times, each recorded;
+    car-fit's checks (3 runs agree, the residual small, a held-out run closer than the old numbers, the stop check) must find them. Taken only into a copy of
+    vehicle.yaml in the run's folder. On the real car RUN ALL will wait for a person's NEXT before each test (not built yet). The place's own tests: the Tests tab.</p></div>
   <div class="card" id="pl-process" hidden><h2>⑤ Process <span class="st" id="pr-parked">-</span></h2>
     <p class="say" id="pr-say"></p>
     <table class="jobs"><thead><tr><th>Recording</th><th>Place, step</th><th>Marks</th><th>What its data allows</th><th>Fits written</th></tr></thead><tbody id="pr-rows"></tbody></table>
@@ -1358,6 +1363,8 @@ document.addEventListener("click", e => {
 });
 const JOB_WORDS = {allan: "IMU NOISE", springs: "SPRINGS", steer_lag: "STEERING LAG"};
 function processNow(p, own) {
+  $("pl-test").hidden = plStep !== "test" || !p;
+  document.querySelectorAll("#pl-test button").forEach(b => b.disabled = !own || !!(p && p.real_car));
   $("pl-process").hidden = plStep !== "process" || !p || !p.process;
   if ($("pl-process").hidden) return;
   const pr = p.process, parked = !pr.parked.Err;

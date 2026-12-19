@@ -12,6 +12,7 @@ Fit the car from its own data, in Rust, with no ROS. Two tools, ported from Pyth
 | `gauss` | SplitMix64 and Box-Muller: one seeded stream in Rust and Python | |
 | `bag` | a recording's MCAP files (its folder and `before/`) and their CDR messages, read with no ROS: `Imu`, `Odometry`, `AckermannDriveStamped`, `ActuatorState`, `TwistStamped`. Uncompressed chunks (the record strip's and `tools/record.sh`'s); a zstd chunk (a mapping drive) is skipped and said | new (Places as the home, step 5) |
 | `drive` | a bag's series for the fits; the jobs its data allows: a still stretch of 30 s+ (noise), hard stops of 1.5 m/s²+ (springs), steering steps (lag); `vehicle.yaml`'s wheelbase and centre of mass height | new |
+| `checks` | the data's checks before numbers are taken (Places as the home, 5b): 3 runs, they agree (spread under 15 %), the residual under 30 %, a held-out run closer than the old numbers, the stop check (a brake may not get slower); `car-fit check ... --take STAMP` writes `vehicle.yaml`'s two lines, the old file into `versions/STAMP/` with `scores.yaml` | new |
 | `lag` | an actuator's first-order lag and dead time from asked against done: a grid search, the residual against the signal's spread | new |
 
 The level body's self-check uses `allan` live
@@ -26,6 +27,7 @@ car-fit springs bags/<rec> --vehicle ../config/vehicle.yaml       # the same fro
 car-fit allan bags/<rec> [--from S --to S]                       # the longest still stretch, or this one
 car-fit lag bags/<rec> [--what steer|throttle|brake]             # the lag and dead time; the residual
 car-fit jobs bags/<rec>                                          # what the data allows (JSON; the web page's ⑤ Process)
+car-fit check bags/a bags/b bags/c --what steer --vehicle V [--take 2026-12-19]   # the checks; taken into V
 ```
 
 | CSV | Columns |

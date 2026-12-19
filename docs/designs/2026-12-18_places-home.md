@@ -187,6 +187,10 @@ the bag's actuator commands (`/ego/actuator_cmd`) from the recorded start. Nothi
 to any car. Scored over time, per test: speed, steering, pitch and roll (RMS of the gap);
 the path only over 5 s windows (open-loop paths drift).
 
+**Built 19 Dec (5b):** the steering's lag and dead time, replayed through the lag model
+(`car-fit` `lag`), checked and taken (`car-fit check`, `pixi run run-all`). The whole
+`car-model` replay, the springs and the brake come next.
+
 ### The checks
 
 The numbers are taken only when all pass:
