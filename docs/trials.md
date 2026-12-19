@@ -615,6 +615,13 @@ Found and kept: every thing, 100 % (before 3: car 3 kept 47 %, its box turned of
 | before | 17.8 m away | 103 of 103 | 0.37 m off | 0.95 m | 33 of 1091 ticks |
 | after | 17.8 m away | 105 of 105 | 0.62 m off | 0.94 m | 12 of 1113 ticks |
 
+### The walker and the nightly (after)
+
+* The s-course-walker with names on (`course_run.py s-course-walker --cameras --launch
+  things:=true --launch things_names:=true`): PASS; the walker named a person in 70 % of
+  the looks while 2-20 m in front (within 45° of the nose), 66 % on 19 Dec before (8bcac31f9).
+* `pixi run nightly --runs 1`: s-course, s-course-walker and the parked car all PASS.
+
 ## The lane layer, gate 1 (18 Dec)
 
 The lane layer plan's step 7: the planner routed on our own lane layer
