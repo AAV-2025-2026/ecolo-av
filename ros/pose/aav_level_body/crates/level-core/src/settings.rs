@@ -71,8 +71,8 @@ pub struct Settings {
     pub stale_imu: f64,
     /// s: no odometry for this long is stale.
     pub stale_odom: f64,
-    /// s: how late the odometry's speed is against its stamp (the EKF's own lag); the
-    /// IMU's force is held back as long before its acceleration is taken out (D5).
+    /// s: how late the odometry's speed is against its stamp (the EKF's own lag); each
+    /// odometry step is matched with the IMU's force this much earlier (D5).
     pub odom_lag: f64,
     /// s: stale, the frames ease to level over this.
     pub ease: f64,

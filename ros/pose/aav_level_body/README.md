@@ -19,7 +19,7 @@ the IMU and publishes it as two leaf frames, for `voxel_map` to level its cloud 
 | Part | How |
 |---|---|
 | the body's tilt | a small Kalman filter per axis (angle, gyro bias): the gyro predicts, gravity corrects, weighed by `imu_yahboom.yaml`'s measured noise |
-| the push taken out | the odometry's forward acceleration and v·r; the yaw's lever arms; the body's own turning × the IMU's height above its pivot. No correction while the body turns fast, the jerk is high, or the force is off g (a kerb) |
+| the push taken out | each odometry step's Δv/Δt and v·r, against the IMU's mean force over that same step (`odom_lag` back); the yaw's lever arms; the body's own turning × the IMU's height above its pivot. No correction while the body turns fast, the jerk is high, or the force is off g (a kerb) |
 | the masts | predicted by `car-model`'s springs: the IMU's taken out, the lidar's put on `body_lidar` |
 | the road's slope | the tilt's slow part (4 s), learnt only while steady: a hill is not a dipped nose |
 | the cap | 3°, and twice the springs' prediction plus 1° |
@@ -32,7 +32,7 @@ the IMU and publishes it as two leaf frames, for `voxel_map` to level its cloud 
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/level-core` | the logic: `filter` (one axis), `body` (`LevelBody`), `frame` (the frames, their history, interpolated at a reading's stamp), `selfcheck`, `settings` (from `vehicle.yaml` and the IMU's model file) | no: `cargo test -p level-core` |
+| `crates/level-core` | the logic: `filter` (one axis), `body` (`LevelBody`), `frame` (the frames, their history, interpolated at a reading's stamp), `selfcheck`, `settings` (from `vehicle.yaml` and the IMU's model file); `examples/replay.rs`: a hard stop's `raw.json` (`tools/hard_stop.py`) replayed, a CSV of each part against the truth | no: `cargo test -p level-core`; `cargo run --example replay -- raw.json` |
 | `crates/level-node` | the node, binary `level_body` | yes (rclrs 0.8, `ros-env` 0.3) |
 
 ### Node `level_body`
@@ -49,7 +49,7 @@ the IMU and publishes it as two leaf frames, for `voxel_map` to level its cloud 
 | `vehicle_yaml`, `imu_model` | `''` | `aav_description`'s `vehicle.yaml` and `config/sensors/imu_yahboom.yaml` when empty |
 | `model_checks` | true | the self-check also against the IMU's model file; false in the simulator (its IMU is another) |
 | `imu_lag` | -1 | s; -1: `vehicle.yaml`'s `body_springs: imu_lag` |
-| `odom_lag` | -1 | s: how far the odometry's speed runs behind its stamp; -1: `level-core`'s 0.08 (Ravensim's EKF, 18 Dec; the car's: TODO measure). The IMU's force is held back as long, so a stop's start isn't read as tilt |
+| `odom_lag` | -1 | s: how far the odometry's speed runs behind its stamp; -1: `level-core`'s 0.08 (Ravensim's EKF, 18 Dec; the car's: TODO measure). Each odometry step is matched with the IMU's mean force this much earlier, so a stop's start isn't read as tilt |
 
 The status's values: `state` (WAITING, LEVEL, STALE), `roll`, `pitch` (the body's sway, rad),
 `tilt_*`, `pred_*` (the springs'), `slope_*`, `yaw`, `yaw_rate`, `gyro_z`, `capped`,

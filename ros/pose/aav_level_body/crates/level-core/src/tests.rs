@@ -311,3 +311,63 @@ fn a_hard_stop_s_peak_is_measured_within_a_tenth() {
         (stop.iter().map(|(_, b, p)| (p - b).powi(2)).sum::<f64>() / stop.len() as f64).sqrt();
     assert!(rms < 0.1 * true_peak, "RMS {:.3}°", rms.to_degrees());
 }
+
+/// A rigid body braking harder and harder (as an e-stop's brake builds), level all along:
+/// the IMU (50 Hz) feels only the push; the odometry comes with every `every`-th IMU
+/// value, its speed `odom_lag` late. The filter is told a noisy gyro, so gravity steers it
+/// and any push left in the force shows as tilt. Returns the most tilt seen (rad).
+fn braking_rigid_tilt(jerk: f64, every: usize) -> f64 {
+    let mut s = settings();
+    s.springs.pitch.frequency = 0.0;
+    s.springs.roll.frequency = 0.0;
+    s.springs.heave.frequency = 0.0;
+    s.odom_lag = 0.08;
+    s.noise.gyro_white = 3e-3;
+    let lag = s.odom_lag;
+    let mut lb = LevelBody::new(s, false);
+    let dt = 0.02;
+    let speed = |t: f64| -> f64 {
+        let u = (t - 5.0).max(0.0);
+        (3.0 - 0.5 * jerk * u * u).max(0.0)
+    };
+    let mut most: f64 = 0.0;
+    for i in 0..(7.0 / dt) as usize {
+        let t = i as f64 * dt;
+        let a = (speed(t + 1e-4) - speed(t - 1e-4)) / 2e-4;
+        if i % every == 0 {
+            lb.on_odom(OdomSample {
+                stamp: t,
+                speed: speed(t - lag),
+                yaw_rate: 0.0,
+                yaw: 0.0,
+            });
+        }
+        lb.on_imu(ImuSample {
+            stamp: t,
+            gyro: [if i % 2 == 0 { 1e-9 } else { -1e-9 }, 0.0, 0.0],
+            accel: [a, 0.0, G],
+        });
+        if t > 5.0 && speed(t) > 0.0 {
+            most = most.max(lb.status(t).tilt.1.abs());
+        }
+    }
+    most
+}
+
+#[test]
+fn a_building_brake_is_not_read_as_tilt() {
+    // 19 Dec: the force was held back `odom_lag` and low-passed at the IMU's rate, against
+    // Δv/Δt that stands for the middle of the odometry's step, low-passed at its rate and
+    // held till the next: as the brake built at 2.5 m/s³ the push came short, and gravity
+    // read the level body 0.2° nose down (25 Hz odometry; 0.33° at 10 Hz). Each step's push
+    // is now set against the mean force over that same step, at any odometry rate.
+    for every in [1, 2, 5] {
+        let tilt = braking_rigid_tilt(2.5, every);
+        assert!(
+            tilt < 0.01f64.to_radians(),
+            "odometry at {} Hz: tilt {:.3}° on a level body",
+            50 / every,
+            tilt.to_degrees()
+        );
+    }
+}

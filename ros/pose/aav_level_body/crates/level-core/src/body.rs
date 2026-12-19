@@ -32,6 +32,8 @@ const MOST_OFF_G: f64 = 1.5;
 const STEADY: f64 = 0.3;
 /// s: the odometry's acceleration and the gyro's rate of change, low-passed alike.
 const SMOOTH: f64 = 0.1;
+/// s: how long the IMU's force is kept for the odometry's late steps to be matched.
+const LONGEST_WAIT: f64 = 1.0;
 /// s: a gap between IMU values longer than this starts the filter's step afresh.
 const LONGEST_STEP: f64 = 0.2;
 /// m/s and rad/s: the car stands under these (the self-check).
@@ -118,6 +120,51 @@ struct Push {
     seen: bool,
 }
 
+/// One odometry step's push, raw: what the speed and the turn did between two
+/// odometry messages, and when that was on the IMU's clock (the odometry's lag taken off,
+/// the IMU's own put on).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct OdomStep {
+    /// s, the IMU's stamps.
+    from: f64,
+    to: f64,
+    /// m/s², Δv/Δt.
+    accel: f64,
+    /// m/s² and 1/s²: v r and r², their means over the step.
+    lateral: f64,
+    spin: f64,
+    /// rad/s², Δr/Δt.
+    yaw_accel: f64,
+}
+
+/// One IMU value kept: its stamp, its force less the body's own turning (`base_link`'s
+/// axes), and the filters' roll and pitch then.
+type Felt = (f64, [f64; 3], (f64, f64));
+
+/// The mean of the kept values over `[from, to]` (each line drawn between neighbours):
+/// the force and the angles. None if no kept value spans any of it.
+fn mean_between(kept: &VecDeque<Felt>, from: f64, to: f64) -> Option<([f64; 3], (f64, f64))> {
+    let value = |&(_, f, (r, p)): &Felt| [f[0], f[1], f[2], r, p];
+    let mut sum = [0.0; 5];
+    let mut span = 0.0;
+    for (a, b) in kept.iter().zip(kept.iter().skip(1)) {
+        let (lo, hi) = (a.0.max(from), b.0.min(to));
+        if hi <= lo || b.0 <= a.0 {
+            continue;
+        }
+        let (va, vb) = (value(a), value(b));
+        let at = |t: f64, i: usize| va[i] + (vb[i] - va[i]) * (t - a.0) / (b.0 - a.0);
+        for (i, total) in sum.iter_mut().enumerate() {
+            *total += 0.5 * (at(lo, i) + at(hi, i)) * (hi - lo);
+        }
+        span += hi - lo;
+    }
+    (span > 0.0).then(|| {
+        let m = sum.map(|x| x / span);
+        ([m[0], m[1], m[2]], (m[3], m[4]))
+    })
+}
+
 /// Everything the status says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Status {
@@ -154,11 +201,16 @@ pub struct LevelBody {
     last_new: Option<f64>,
     last_rates: [f64; 3],
     turn_accel: [f64; 3],
-    /// The specific force less the yaw's and the body's own push (`base_link`'s axes), and
-    /// the filters' roll and pitch, low-passed as the odometry's acceleration is (D5).
+    /// The specific force less the push (`base_link`'s axes), and the filters' roll and
+    /// pitch of the same time, low-passed (SMOOTH) alike (D5).
     felt: Option<([f64; 3], (f64, f64))>,
-    /// The raw force and the angles, kept `odom_lag` s (the odometry's own lag).
-    waiting: VecDeque<(f64, [f64; 3], (f64, f64))>,
+    /// The IMU's values kept, `LONGEST_WAIT` s.
+    kept: VecDeque<Felt>,
+    /// The newest odometry step not yet matched with the IMU's force.
+    odom_step: Option<OdomStep>,
+    /// The newest match: the mean force over an odometry step less its push, and the
+    /// angles' means; held till the next.
+    matched: Option<([f64; 3], (f64, f64))>,
     slope: Option<(f64, f64)>,
     status: Status,
     history: History,
@@ -195,7 +247,9 @@ impl LevelBody {
             last_rates: [0.0; 3],
             turn_accel: [0.0; 3],
             felt: None,
-            waiting: VecDeque::new(),
+            kept: VecDeque::new(),
+            odom_step: None,
+            matched: None,
             slope: None,
             status: Status {
                 state: State::Waiting,
@@ -226,6 +280,17 @@ impl LevelBody {
         let p = &mut self.push;
         if p.seen && o.stamp > p.stamp {
             let dt = o.stamp - p.stamp;
+            // The step on the IMU's clock: the speed is `odom_lag` late, the IMU's force
+            // `imu_lag`.
+            let shift = self.settings.springs.imu_lag - self.settings.odom_lag;
+            self.odom_step = Some(OdomStep {
+                from: p.stamp + shift,
+                to: o.stamp + shift,
+                accel: (o.speed - p.speed) / dt,
+                lateral: 0.5 * (p.speed * p.yaw_rate + o.speed * o.yaw_rate),
+                spin: 0.5 * (p.yaw_rate * p.yaw_rate + o.yaw_rate * o.yaw_rate),
+                yaw_accel: (o.yaw_rate - p.yaw_rate) / dt,
+            });
             let k = (dt / SMOOTH).min(1.0);
             let accel = p.accel + k * ((o.speed - p.speed) / dt - p.accel);
             p.jerk += k * ((accel - p.accel) / dt - p.jerk);
@@ -300,10 +365,14 @@ impl LevelBody {
         };
 
         // The push taken out (D5): the plane's and the yaw's lever arms from the odometry,
-        // the body's own turning from the gyro. The odometry's come low-passed (SMOOTH) and
-        // `odom_lag` s late: the IMU's force is held back as long and low-passed alike, and
-        // gravity's angle is set against the filter's angle of that time. Unmatched, a
-        // stop's start reads as tilt (the acceleration ~0.1 s behind the force).
+        // the body's own turning from the gyro. Each odometry step's push (Δv/Δt, v·r) is
+        // what the car did over that step, `odom_lag` s late: it is set against the IMU's
+        // mean force over that same span, and gravity's angle against the filters' mean
+        // angle then; both low-passed alike (SMOOTH). Unmatched, a stop's start reads as
+        // tilt: the force held back `odom_lag` alone, at the IMU's rate, against Δv/Δt
+        // that stands for the middle of the odometry's step, low-passed at the odometry's
+        // rate and held till the next, left the push about 0.02 s late (19 Dec: 0.07 m/s²
+        // short as the brake built; the peak 11 % high on average over nine noise seeds).
         let pv = self.settings.springs.pivots();
         let [xi, _, zi] = m.xyz;
         let felt_now = [
@@ -319,7 +388,6 @@ impl LevelBody {
 
         // The filters: started from gravity, then the gyro predicts and gravity corrects.
         let noise = self.noise;
-        let lag = self.settings.odom_lag;
         let (roll, pitch) = match (&mut self.roll, &mut self.pitch) {
             (Some(roll), Some(pitch)) if dt > 0.0 => {
                 let (phi, theta) = (roll.angle, pitch.angle);
@@ -327,35 +395,74 @@ impl LevelBody {
                 let theta_dot = w[1] * phi.cos() - r * phi.sin();
                 roll.predict(phi_dot, dt, &noise);
                 pitch.predict(theta_dot, dt, &noise);
-                // The force and the angles `lag` s ago, low-passed as the acceleration is.
-                self.waiting
+                self.kept
                     .push_back((s.stamp, felt_now, (roll.angle, pitch.angle)));
-                while self.waiting.len() > 1 && self.waiting[1].0 <= s.stamp - lag + 1e-9 {
-                    self.waiting.pop_front();
+                while self
+                    .kept
+                    .front()
+                    .is_some_and(|k| k.0 < s.stamp - LONGEST_WAIT)
+                {
+                    self.kept.pop_front();
                 }
-                let (_, felt_then, angles_then) = self.waiting[0];
-                let k = (dt / SMOOTH).min(1.0);
-                let (felt, then) = self.felt.get_or_insert((felt_then, angles_then));
-                for (lp, x) in felt.iter_mut().zip(felt_then) {
-                    *lp += k * (x - *lp);
-                }
-                then.0 += k * (angles_then.0 - then.0);
-                then.1 += k * (angles_then.1 - then.1);
-                let fx = felt[0] - push[0];
-                let fy = felt[1] - push[1];
-                let fz = felt[2];
-                if trusted {
-                    let (_, moved) = roll.correct_then(fy.atan2(fz), then.0, &noise);
-                    then.0 += moved;
-                    let (_, moved) = pitch.correct_then((-fx).atan2(fy.hypot(fz)), then.1, &noise);
-                    then.1 += moved;
+                // The newest odometry step, once the IMU has passed its end: its push
+                // against the mean force over it. No fresh odometry: no push, the force now.
+                let raw = if fresh_odom {
+                    if let Some(step) = self.odom_step.filter(|step| step.to <= s.stamp) {
+                        if let Some((force, angles)) = mean_between(&self.kept, step.from, step.to)
+                        {
+                            self.matched = Some((
+                                [
+                                    force[0] - (step.accel - step.spin * xi),
+                                    force[1] - (step.lateral + step.yaw_accel * xi),
+                                    force[2],
+                                ],
+                                angles,
+                            ));
+                        }
+                        self.odom_step = None;
+                    }
+                    self.matched
+                } else {
+                    self.odom_step = None;
+                    self.matched = None;
+                    Some((felt_now, (roll.angle, pitch.angle)))
+                };
+                if let Some((force, angles)) = raw {
+                    let k = (dt / SMOOTH).min(1.0);
+                    let (felt, then) = self.felt.get_or_insert((force, angles));
+                    for (lp, x) in felt.iter_mut().zip(force) {
+                        *lp += k * (x - *lp);
+                    }
+                    then.0 += k * (angles.0 - then.0);
+                    then.1 += k * (angles.1 - then.1);
+                    let [fx, fy, fz] = *felt;
+                    if trusted {
+                        let (_, moved_roll) = roll.correct_then(fy.atan2(fz), then.0, &noise);
+                        let (_, moved_pitch) =
+                            pitch.correct_then((-fx).atan2(fy.hypot(fz)), then.1, &noise);
+                        // A correction moves every angle still to be matched too: each was
+                        // the gyro's sum, now shifted alike. Unmoved, the next match would
+                        // see the same error and correct it again.
+                        then.0 += moved_roll;
+                        then.1 += moved_pitch;
+                        for (_, _, kept) in &mut self.kept {
+                            kept.0 += moved_roll;
+                            kept.1 += moved_pitch;
+                        }
+                        if let Some((_, held)) = &mut self.matched {
+                            held.0 += moved_roll;
+                            held.1 += moved_pitch;
+                        }
+                    }
                 }
                 (roll.angle, pitch.angle)
             }
             (Some(roll), Some(pitch)) => {
-                // A gap: the low-passes start afresh.
+                // A gap: the low-passes and the matching start afresh.
                 self.felt = None;
-                self.waiting.clear();
+                self.kept.clear();
+                self.odom_step = None;
+                self.matched = None;
                 (roll.angle, pitch.angle)
             }
             _ => {
