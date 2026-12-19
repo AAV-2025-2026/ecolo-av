@@ -272,6 +272,19 @@ mark what was seen (0.5 m cells). The page draws, from above: seen once (light),
 the bake), the gaps (red edges: not seen yet), the static share and how many things moved.
 The Lab in `base_link` (still passes), the other places in `odom`.
 
+**② Watch** (18 Dec; Places as the home, step 4; `web-app/src/watch.rs`): each place in Ben's
+layout (PH1): the **Lab** A (top down with the things' pills, the names, the IMU's noise, the
+body), the **Hall** C (speed, braking, steering asked against actual, turning, pitch and roll
+with the springs' line dotted; a small top down and the sensors), the **Test track** C with
+the model's line, the **Campus** B (a big top down, a strip of pitch, roll, speed and noise,
+the controls). `web_lab` also hears, with `--places`: `/localization/level_body/status`
+(the Body panel), `/control/cmd_vel`, `/ego/actuator_cmd`, `/vehicle/steering`. Watch never
+drives. Seen 18 Dec in Ravensim, `pixi run course s-course-walker --cameras --launch
+places:=true level_body:=true things:=true things_names:=true` (PASSED, 5 of 5 gates):
+up to 19 pills (the walker one at about 1 m/s), a stop sign named, every line and the Body
+panel filled; ① Map's two passes along the S: 982 cells, 14 % static (each pass saw
+different ground), 6 moved.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards

@@ -3,8 +3,8 @@
 //!
 //! | Grid | Cell | Filled by |
 //! |---|---|---|
-//! | occupied | [`crate::RESOLUTION`] m (the bake's) | the cubes, as [`crate::Recorder`] counts them |
-//! | seen | [`SEEN`] m | each ray from the sensor to a cube: every cell it crosses was seen (empty or not) |
+//! | occupied | [`crate::RESOLUTION`] m (the bake's) | the cubes: a cell is in the pass when a cube fell in it in [`crate::PASS_SHARE`] of the clouds that **looked at it** (so a moving car keeps what went out of view) |
+//! | seen | [`SEEN`] m | each ray from the sensor to a cube: every cell it reaches was seen; one it crosses with no ray ending in it was empty |
 //!
 //! Across the passes:
 //!
@@ -12,14 +12,14 @@
 //! |---|---|
 //! | static | occupied in every pass (the bake keeps it), and 2 passes or more |
 //! | once | occupied in one pass only, or in some but not all where a pass never looked |
-//! | moved | occupied in some passes, but a later or earlier pass **looked through** it (its seen cell crossed, nothing there): a person, a moved chair. The bake leaves it out |
+//! | moved | occupied in some passes, but another pass **looked through** it (rays crossed its seen cell, none ended there): a person, a moved chair. The bake leaves it out |
 //! | gap | a seen-grid cell next to a seen one that no pass has seen yet: go there |
 //!
 //! No ROS, no dependencies.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use crate::{cell_of, Cell, Pass, Recorder};
+use crate::{cell_of, Cell, Pass};
 
 /// m: the seen grid's cell (coarser than the occupied grid: rays are many).
 pub const SEEN: f64 = 0.5;
@@ -29,23 +29,41 @@ pub const RAY: f64 = 40.0;
 /// One pass, being recorded or done.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CoverPass {
-    occupied: Recorder,
-    seen: BTreeSet<Cell>,
+    resolution: f64,
+    clouds: u32,
+    /// Fine cells: the clouds a cube fell in each.
+    occupied: HashMap<Cell, u32>,
+    /// Seen cells: the clouds whose rays reached each (crossed it or ended in it).
+    looks: HashMap<Cell, u32>,
+    /// Seen cells a ray crossed, and seen cells a ray ended in: once any cloud did.
+    crossed: BTreeSet<Cell>,
+    ends: BTreeSet<Cell>,
 }
 
 impl CoverPass {
     /// A new pass; `None` for a bad cell size.
     #[must_use]
     pub fn new(resolution: f64) -> Option<Self> {
-        Some(Self {
-            occupied: Recorder::new(resolution)?,
-            seen: BTreeSet::new(),
+        (resolution.is_finite() && resolution > 0.0).then(|| Self {
+            resolution,
+            clouds: 0,
+            occupied: HashMap::new(),
+            looks: HashMap::new(),
+            crossed: BTreeSet::new(),
+            ends: BTreeSet::new(),
         })
     }
 
     /// One cloud: `points` already in the map's frame, `from` the sensor there (x, y).
     pub fn add(&mut self, from: (f64, f64), points: &[[f64; 3]]) {
-        self.occupied.add(points);
+        self.clouds += 1;
+        let fine: BTreeSet<Cell> = points
+            .iter()
+            .filter_map(|p| cell_of(p[0], p[1], self.resolution))
+            .collect();
+        for c in fine {
+            *self.occupied.entry(c).or_insert(0) += 1;
+        }
         let ends: BTreeSet<Cell> = points
             .iter()
             .filter_map(|p| {
@@ -59,27 +77,62 @@ impl CoverPass {
         let Some(start) = cell_of(from.0, from.1, SEEN) else {
             return;
         };
-        for end in ends {
-            self.seen.extend(line(start, end));
+        let mut reached = BTreeSet::new();
+        for &end in &ends {
+            let cells = line(start, end);
+            let crossed = cells.len().saturating_sub(1);
+            self.crossed.extend(cells.iter().take(crossed).copied());
+            reached.extend(cells);
+        }
+        self.ends.extend(ends);
+        for c in reached {
+            *self.looks.entry(c).or_insert(0) += 1;
         }
     }
 
     /// Clouds so far.
     #[must_use]
     pub fn clouds(&self) -> u32 {
-        self.occupied.clouds()
+        self.clouds
     }
 
-    /// Its occupied cells (the bake's pass); `None` with no cloud.
+    /// Its occupied cells (the bake's pass): those a cube fell in for [`crate::PASS_SHARE`]
+    /// of the clouds that looked at them, so a moving car keeps what passed out of view.
+    /// `None` with no cloud.
     #[must_use]
     pub fn pass(&self) -> Option<Pass> {
-        self.occupied.finish()
+        if self.clouds == 0 {
+            return None;
+        }
+        let cells = self
+            .occupied
+            .iter()
+            .filter(|(&c, &n)| {
+                let looks = seen_cell(c, self.resolution)
+                    .and_then(|s| self.looks.get(&s).copied())
+                    .unwrap_or(self.clouds)
+                    .max(n);
+                f64::from(n) >= f64::from(looks) * crate::PASS_SHARE
+            })
+            .map(|(&c, _)| c)
+            .collect();
+        Some(Pass {
+            resolution: self.resolution,
+            clouds: self.clouds,
+            cells,
+        })
     }
 
     /// The seen grid's cells.
     #[must_use]
-    pub fn seen(&self) -> &BTreeSet<Cell> {
-        &self.seen
+    pub fn seen(&self) -> BTreeSet<Cell> {
+        self.looks.keys().copied().collect()
+    }
+
+    /// A ray went through this seen cell and none ended in it: it was empty this pass.
+    #[must_use]
+    pub fn looked_through(&self, seen: Cell) -> bool {
+        self.crossed.contains(&seen) && !self.ends.contains(&seen)
     }
 }
 
@@ -148,9 +201,9 @@ fn seen_cell(c: Cell, resolution: f64) -> Option<Cell> {
 /// The passes summed: each occupied cell's look, the gaps, the share.
 #[must_use]
 pub fn summary(passes: &[&CoverPass]) -> Summary {
-    let done: Vec<(Pass, &BTreeSet<Cell>)> = passes
+    let done: Vec<(Pass, &CoverPass)> = passes
         .iter()
-        .filter_map(|p| p.pass().map(|o| (o, p.seen())))
+        .filter_map(|p| p.pass().map(|o| (o, *p)))
         .collect();
     let Some(resolution) = done.first().map(|(p, _)| p.resolution) else {
         return Summary::default();
@@ -171,7 +224,7 @@ pub fn summary(passes: &[&CoverPass]) -> Summary {
                 // Looked through: a pass that saw its seen cell but had nothing in it.
                 let through = seen_cell(c, resolution).is_some_and(|s| {
                     done.iter()
-                        .any(|(p, seen)| !p.cells.contains(&c) && seen.contains(&s))
+                        .any(|(p, cover)| !p.cells.contains(&c) && cover.looked_through(s))
                 });
                 if n >= 2 && through {
                     Look::Moved
@@ -182,7 +235,7 @@ pub fn summary(passes: &[&CoverPass]) -> Summary {
             (c, look)
         })
         .collect();
-    let seen: BTreeSet<Cell> = done.iter().flat_map(|(_, s)| s.iter().copied()).collect();
+    let seen: BTreeSet<Cell> = done.iter().flat_map(|(_, c)| c.seen()).collect();
     let gaps = seen
         .iter()
         .flat_map(|&(i, j)| [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)])
@@ -320,6 +373,41 @@ mod tests {
         p.add((0.0, 0.0), &[[1000.0, 0.0, 0.0]]);
         let far = p.seen().iter().map(|c| c.0).max().unwrap_or(0);
         assert_eq!(far, cell_of(RAY, 0.0, SEEN).expect("cell").0);
+    }
+
+    #[test]
+    fn a_moving_car_keeps_a_post_it_saw_for_a_short_while() {
+        // 100 clouds driving along x; the post at (5, 2) is in view (within 4 m) only for
+        // about a fifth of them.
+        let mut p = CoverPass::new(RESOLUTION).expect("pass");
+        for k in 0..100 {
+            let x = f64::from(k) * 0.2;
+            let mut pts = vec![[x + 1.0, -2.0, 0.5]];
+            if (x - 5.0).abs() < 2.0 {
+                pts.push([5.05, 2.05, 0.8]);
+            }
+            p.add((x, 0.0), &pts);
+        }
+        let post = cell_of(5.05, 2.05, RESOLUTION).expect("cell");
+        assert!(p.pass().expect("pass").cells.contains(&post));
+    }
+
+    #[test]
+    fn a_wall_cell_that_flickers_is_not_moved() {
+        // Pass 2 misses one wall cell but still ends rays in its seen cell: not looked through.
+        let a = pass(None);
+        let mut b = CoverPass::new(RESOLUTION).expect("pass");
+        let wall: Vec<[f64; 3]> = cloud(None)
+            .into_iter()
+            .filter(|p| !(0.0..0.2).contains(&p[0]))
+            .collect();
+        for _ in 0..10 {
+            b.add((0.0, 0.0), &wall);
+        }
+        let s = summary(&[&a, &b]);
+        let gone = cell_of(0.05, 3.05, RESOLUTION).expect("cell");
+        assert_eq!(s.cells.get(&gone), Some(&Look::Once));
+        assert_eq!(s.moved_groups, 0);
     }
 
     #[test]

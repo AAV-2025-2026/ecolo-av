@@ -18,6 +18,7 @@
 //! | sub | `/localization/ndt/status` (the Hall: level, message, score_per_point, x, y, yaw, stamp) | diagnostic_msgs/DiagnosticStatus |
 //! | sub | `/localization/amcl/pose` (the Hall's check) | geometry_msgs/PoseWithCovarianceStamped |
 //! | pub | `/localization/amcl/initial_pose` (`--places` only: AMCL FROM NDT) | geometry_msgs/PoseWithCovarianceStamped |
+//! | sub | `--places` only, for ② Watch: `/localization/level_body/status` (the Body panel), `/control/cmd_vel` (the speed asked), `/ego/actuator_cmd` (the steering and acceleration asked), `/vehicle/steering` (the steering measured); the speed and turn rate from `/localization/odom/local` | DiagnosticStatus, TwistStamped, AckermannDriveStamped, ActuatorState |
 //! | pub | `/system/record/mark` (`--places` only: the record strip's MARK, its words) | std_msgs/String |
 
 use std::{
@@ -34,9 +35,11 @@ use anyhow::Result;
 use cloud_view::{CloudView, Field};
 use rclrs::*;
 use ros_env::{
-    aav_interfaces::msg::{RoadAhead, Things},
+    aav_interfaces::msg::{ActuatorState, RoadAhead, Things},
+    ackermann_msgs::msg::AckermannDriveStamped,
     diagnostic_msgs::msg::DiagnosticStatus,
     geometry_msgs::msg::PoseWithCovarianceStamped,
+    geometry_msgs::msg::TwistStamped,
     nav_msgs::msg::Odometry,
     sensor_msgs::msg::PointCloud2,
 };
@@ -44,6 +47,7 @@ use ros_env::{
 use crate::{
     lab::{Monitor, MonitorThing},
     places::{self, Ndt, Pose},
+    watch::{BodyStatus, Watch},
 };
 
 /// NDT's status, as the Hall reads it: level OK and TRACKING is a good fit.
@@ -113,6 +117,7 @@ pub fn start(
     news: Arc<Mutex<places::News>>,
     amcl_starts: Option<Receiver<Pose>>,
     marks: Option<Receiver<String>>,
+    watch: Option<Arc<Mutex<Watch>>>,
     stop: Arc<AtomicBool>,
 ) -> Result<JoinHandle<()>> {
     // No command-line arguments: the launch's remaps (__node:=web) are the other node's.
@@ -167,9 +172,16 @@ pub fn start(
     )?;
     let m = Arc::clone(&monitor);
     let n = Arc::clone(&news);
+    let w = watch.clone();
     let odom = node.create_subscription(
         "/localization/odom/local".qos(QoSProfile::topics_default().keep_last(1)),
         move |msg: Odometry| {
+            if let Some(w) = &w {
+                let mut w = w.lock().unwrap_or_else(PoisonError::into_inner);
+                let now = Instant::now();
+                w.push("speed", msg.twist.twist.linear.x, now);
+                w.push("yaw_rate", msg.twist.twist.angular.z, now);
+            }
             let p = &msg.pose.pose;
             m.lock().unwrap_or_else(PoisonError::into_inner).car =
                 Some((p.position.x, p.position.y, yaw(&p.orientation)));
@@ -210,6 +222,63 @@ pub fn start(
         )?),
         None => None,
     };
+    // Only with --places: ② Watch's lines and the Body panel.
+    let watch_subs = match &watch {
+        Some(w) => {
+            let wb = Arc::clone(w);
+            let body = node.create_subscription(
+                "/localization/level_body/status".qos(QoSProfile::topics_default().keep_last(5)),
+                move |m: DiagnosticStatus| {
+                    let status = BodyStatus {
+                        level: m.level,
+                        message: m.message.clone(),
+                        values: m
+                            .values
+                            .iter()
+                            .map(|kv| (kv.key.clone(), kv.value.clone()))
+                            .collect(),
+                    };
+                    wb.lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .body(status, Instant::now());
+                },
+            )?;
+            let wc = Arc::clone(w);
+            let asked = node.create_subscription(
+                "/control/cmd_vel".qos(QoSProfile::topics_default().keep_last(5)),
+                move |m: TwistStamped| {
+                    wc.lock().unwrap_or_else(PoisonError::into_inner).push(
+                        "speed_asked",
+                        m.twist.linear.x,
+                        Instant::now(),
+                    );
+                },
+            )?;
+            let we = Arc::clone(w);
+            let ego = node.create_subscription(
+                "/ego/actuator_cmd".qos(QoSProfile::topics_default().keep_last(5)),
+                move |m: AckermannDriveStamped| {
+                    let mut w = we.lock().unwrap_or_else(PoisonError::into_inner);
+                    let now = Instant::now();
+                    w.push("steer_asked", f64::from(m.drive.steering_angle), now);
+                    w.push("accel_asked", f64::from(m.drive.acceleration), now);
+                },
+            )?;
+            let ws = Arc::clone(w);
+            let steer = node.create_subscription(
+                "/vehicle/steering".qos(QoSProfile::topics_default().keep_last(5)),
+                move |m: ActuatorState| {
+                    ws.lock().unwrap_or_else(PoisonError::into_inner).push(
+                        "steer",
+                        f64::from(m.measured),
+                        Instant::now(),
+                    );
+                },
+            )?;
+            Some((body, asked, ego, steer))
+        }
+        None => None,
+    };
     // Only with --places: the record strip's MARKs, reliable, kept for a late recorder.
     let mark_out = match &marks {
         Some(_) => Some(node.create_publisher::<ros_env::std_msgs::msg::String>(
@@ -226,7 +295,7 @@ pub fn start(
         },
     )?;
     Ok(thread::Builder::new().name("lab".into()).spawn(move || {
-        let _keep = (cubes, voxel_map, things, odom, road, ndt, amcl);
+        let _keep = (cubes, voxel_map, things, odom, road, ndt, amcl, watch_subs);
         while !stop.load(Ordering::SeqCst) {
             let _ = executor.spin(SpinOptions::default().timeout(SPIN));
             if let (Some(rx), Some(publisher)) = (&marks, &mark_out) {

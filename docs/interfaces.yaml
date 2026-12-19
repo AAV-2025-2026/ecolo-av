@@ -259,7 +259,7 @@ topics:
   /control/cmd_vel:
     type: geometry_msgs/msg/TwistStamped
     pub: [twist_mux]
-    sub: [ego, actuator_test, point_driver, hw_panel, ekf_local, ekf_global, map, web, dev_window, web_watch, web_views, web_cars]
+    sub: [ego, actuator_test, point_driver, hw_panel, ekf_local, ekf_global, map, web, dev_window, web_watch, web_views, web_cars, web_lab]
     live: [turtle, sim, car, bench]
     note: The one command ego obeys. v (m/s) and w (rad/s) in base_link.
   /control/command_mux/state:
@@ -295,7 +295,7 @@ topics:
   /ego/actuator_cmd:
     type: ackermann_msgs/msg/AckermannDriveStamped
     pub: [ego]
-    sub: [output_mux, hw_panel, sensor_watchdog, map, web, stands_twin, web_watch]
+    sub: [output_mux, hw_panel, sensor_watchdog, map, web, stands_twin, web_watch, web_lab]
     live: [turtle, sim, car, bench]
     note: 50 Hz, always. speed (m/s), steering_angle (rad, + left), acceleration, steering_angle_velocity. No backend reads it - the output mux passes it on to the one target's /control/<target>/actuator_cmd (aav_io_mux, docs/sources-and-targets.md). The hardware panel's GRAPHS page reads it only to judge the first hop (ego), and pairs it with the mux's output by stamp. aav_ego publishes it (Rust, since 16 Nov; the Python nodes removed 22 Nov), from one Rust process holding the nodes ego and look_ahead, with the same names, QoS and answers.
 
@@ -426,7 +426,7 @@ topics:
   /vehicle/steering:
     type: aav_interfaces/msg/ActuatorState
     pub: [spine_bridge, sim_adapter, turtlesim_adapter, legacy_uart_bridge]
-    sub: [actuator_test, hw_panel, sensor_watchdog, web, dev_window, web_watch, web_views, web_cars]
+    sub: [actuator_test, hw_panel, sensor_watchdog, web, dev_window, web_watch, web_views, web_cars, web_lab]
     live: [turtle, sim, bench]
     note: The steering, the virtual centre wheel (rad, + left) - command (from /ego/actuator_cmd) and measured. In Ravensim, measured is the actuator model's angle (its speed, lag, offset and deadband). For plots and the actuator tests; /vehicle/status keeps it too. legacy_uart_bridge (uplink true, 50 Hz) - command ego's steering_angle while fresh (else NaN), measured the steering Jrk's scaled feedback in rad (NaN when the Jrk has no feedback set up).
   /vehicle/steering_actuator/raw:
@@ -996,7 +996,7 @@ topics:
   /localization/level_body/status:
     type: diagnostic_msgs/msg/DiagnosticStatus
     pub: [level_body]
-    sub: [sensor_watchdog]
+    sub: [sensor_watchdog, web_lab]
     live: []  # only with level_body:=true (off by default)
     note: The level body (aav_level_body, TODO 5c), 5 Hz. Name level_body; level OK, or WARN for an IMU self-check warning (a gyro offset while still, an axis's spread, the 10 Hz line too big or gone) or a stale input (the frames eased to level). Values state (WAITING, LEVEL, STALE), roll, pitch (the body's sway, rad), tilt_roll, tilt_pitch, pred_roll, pred_pitch (the springs'), slope_roll, slope_pitch, yaw, yaw_rate (the EKF's), gyro_z (the raw gyro), capped, still_s; after a hard stop step_t, step_pitch, step_pred (numbers joined by spaces - measured against the model); after a still window selfcheck, line_10hz, offset_x, offset_y, spread_gx..spread_az, allan_tau, allan_gx, allan_gy, allan_ax, allan_ay. The sensor watchdog's status_level_body input (only with level_body:=true; stop false) shows its WARN and never stops. 0.8's body panel (docs/designs/2026-12-18_places-home.md) draws it.
   /localization/gps/fix:

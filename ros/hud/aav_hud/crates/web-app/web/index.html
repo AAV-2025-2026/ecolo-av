@@ -90,6 +90,7 @@ details.why code{white-space:pre-wrap}
 .cargrid .inputs{height:420px}
 /* The Places tab's Lab page */
 .places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
+.wgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wgraphs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wgraphs canvas{width:100%;height:130px}.wstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.wstrip canvas{width:100%;height:90px}
 .steps{display:inline-flex;gap:4px}.steps button.on{border-color:var(--red);color:var(--red)}.strip{position:sticky;top:0;z-index:2}
 .step h2 .n{display:inline-block;min-width:30px;color:var(--red)}
 .step .say{font-size:17px;margin:4px 0 8px}
@@ -261,6 +262,31 @@ details.why code{white-space:pre-wrap}
     <p class="note">From above, filling in as you go: <b style="color:#999">light</b> seen in one pass, <b>dark</b> seen in every pass (static: the bake keeps it),
     <b style="color:#e67e22">orange</b> moved between passes (looked through later: left out), <b style="color:#c0392b">red edge</b> a gap: not seen yet, go there.
     The Lab: still passes, people moved between them. Elsewhere: once round, or down and back. The Hall's LEARN and the Campus's RECORD THE DRIVE are passes too.</p></div>
+  <div class="card" id="pl-watch" hidden><h2>② Watch <span class="st" id="w-layout">-</span></h2>
+    <div id="w-a" class="wgrid">
+      <div><b>TOP DOWN</b> <small id="w-doing"></small><canvas id="w-top" style="width:100%;height:300px"></canvas></div>
+      <div><b>NAMED</b> <small>what the camera names (the things tracker's names)</small><div id="w-named" class="chips"></div></div>
+      <div><b>IMU NOISE</b> <small>the level body's self-check, standing</small><div id="w-noise"></div></div>
+      <div><b>BODY</b> <small>pitch and roll, the springs' line dotted (10 s)</small><canvas id="w-body" style="width:100%;height:200px"></canvas><div id="w-body-say" class="note"></div></div>
+    </div>
+    <div id="w-b">
+      <canvas id="w-bigtop" style="width:100%;height:420px"></canvas>
+      <div class="wstrip"><div><b>pitch</b><canvas id="w-s-pitch"></canvas></div><div><b>roll</b><canvas id="w-s-roll"></canvas></div><div><b>speed</b><canvas id="w-s-speed"></canvas></div><div><b>noise</b><div id="w-s-noise" class="note"></div></div></div>
+      <div id="w-controls-box"><b>CONTROLS</b> <small>steering, throttle, brake: what ego asked and what the mux sent (60 s)</small><div class="inputs" id="w-controls" style="height:240px"></div></div>
+    </div>
+    <div id="w-c">
+      <div class="wgraphs">
+        <div><b>speed</b> <small>asked ─ actual ─</small><canvas id="w-c-speed"></canvas></div>
+        <div><b>braking</b> <small>asked ─ actual ─ (m/s²)</small><canvas id="w-c-accel"></canvas></div>
+        <div><b>steering</b> <small>asked ─ actual ─ (rad)</small><canvas id="w-c-steer"></canvas></div>
+        <div><b>turning</b> <small>yaw rate (rad/s)</small><canvas id="w-c-yaw"></canvas></div>
+        <div><b>pitch</b> <small>─ springs ···</small><canvas id="w-c-pitch"></canvas></div>
+        <div><b>roll</b> <small>─ springs ···</small><canvas id="w-c-roll"></canvas></div>
+      </div>
+      <div class="wgrid"><div><canvas id="w-c-top" style="width:100%;height:200px"></canvas></div><div><b>SENSORS</b><div id="w-sensors" class="chips"></div><p class="note" id="w-model"></p></div></div>
+    </div>
+    <p class="note">Watch never drives: a test drives only from ③ Test. Each place shows what matters there (Ben, 18 Dec): the Lab the noise and naming things,
+    the Hall steering, speed and braking, the Test track the same with the model's line, the Campus the map and the controls.</p></div>
   <p class="note">Map a place: record it, bake it. The tests that run there are on the <b>Tests</b> tab, each open once its place is mapped.</p>
   <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
@@ -1256,6 +1282,66 @@ $("rec-stop").onclick = () => plAct("rec_stop");
 $("map-start").onclick = () => plAct("map_start", "&place=" + stripPlace());
 $("map-end").onclick = () => plAct("map_end");
 $("map-again").onclick = () => plAct("map_again");
+// ② Watch: the place's layout (PH1), drawn from places.watch.
+function wplot(id, lines, span) {
+  const cv = $(id); if (!cv || cv.offsetParent === null) return;
+  const [g, w, h] = fitCanvas(cv);
+  let lo = Infinity, hi = -Infinity;
+  for (const [pts] of lines) for (const p of pts) if (p[0] >= -span) { lo = Math.min(lo, p[1]); hi = Math.max(hi, p[1]); }
+  if (!isFinite(lo)) { g.fillStyle = cssVar("--muted"); g.fillText("NO DATA", w / 2 - 24, h / 2); return; }
+  if (hi - lo < 1e-3) { lo -= 0.05; hi += 0.05; }
+  const L = 40, X = t => L + (t + span) / span * (w - L - 4), Y = v => 4 + (hi - v) / (hi - lo) * (h - 18);
+  g.fillStyle = cssVar("--muted"); g.font = "11px system-ui"; g.fillText(hi.toFixed(2), 2, 12); g.fillText(lo.toFixed(2), 2, h - 16); g.fillText(`-${span} s`, L, h - 3); g.fillText("now", w - 26, h - 3);
+  if (lo < 0 && hi > 0) { g.strokeStyle = cssVar("--line"); g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(w, Y(0)); g.stroke(); }
+  for (const [pts, colour, dash] of lines) {
+    g.strokeStyle = colour; g.lineWidth = 2; g.setLineDash(dash ? [3, 3] : []); g.beginPath();
+    pts.filter(p => p[0] >= -span).forEach((p, i) => i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])));
+    g.stroke();
+  }
+  g.setLineDash([]);
+}
+const ASKED = "#2f6fb0", ACTUAL = "#E91C24", MODEL = "#7b2cbf";
+function watchNow(s, p) {
+  $("pl-watch").hidden = plStep !== "watch" || !p || !p.watch;
+  if ($("pl-watch").hidden) return;
+  const wv = p.watch, L = wv.lines, P = stripPlace();
+  const [layout, model] = wv.layouts[P] || ["A", false];
+  $("w-layout").textContent = `${P.replace("_", " ")}: layout ${layout}` + (model ? ", with the model's line" : "");
+  $("w-a").hidden = layout !== "A"; $("w-b").hidden = layout !== "B"; $("w-c").hidden = layout !== "C";
+  const l = n => L[n] || [];
+  const m = s.monitor || {pills: [], doing: "", cubes: []};
+  const b = wv.body;
+  const noise = !b ? "No level body: start the car with level_body:=true." : [
+    `self-check ${b.selfcheck || "waiting (it needs the car still)"}`,
+    b.line_10hz != null ? `10 Hz line ${b.line_10hz.toFixed(3)} m/s²` : "",
+    b.spreads.map(([k, v]) => `${k.replace("spread_", "")} ${v.toExponential(1)}`).join(" · "),
+    b.allan.map(([k, v]) => `${k.replace("allan_", "")} ${v.toExponential(1)}`).join(" · ")].filter(Boolean).join("<br>");
+  if (layout === "A") {
+    $("w-doing").textContent = m.doing || ""; drawMonitor(m, "w-top", null);
+    $("w-named").innerHTML = m.pills.length ? m.pills.map(t => `<span class="chip">${esc(t.kind)} ${Math.hypot((t.a[0] + t.b[0]) / 2, (t.a[1] + t.b[1]) / 2).toFixed(1)} m</span>`).join("") : "<span class='note'>nothing near</span>";
+    $("w-noise").innerHTML = noise;
+    wplot("w-body", [[l("pitch"), ACTUAL], [l("roll"), ASKED], [l("pred_pitch"), ACTUAL, true], [l("pred_roll"), ASKED, true]], 10);
+    $("w-body-say").textContent = b ? `${b.state} · pitch ${num(b.pitch, 3)} rad · roll ${num(b.roll, 3)} rad · ${b.message}` : "";
+  } else if (layout === "B") {
+    drawMonitor(m, "w-bigtop", null);
+    wplot("w-s-pitch", [[l("pitch"), ACTUAL], [l("pred_pitch"), MODEL, true]], 10);
+    wplot("w-s-roll", [[l("roll"), ACTUAL], [l("pred_roll"), MODEL, true]], 10);
+    wplot("w-s-speed", [[l("speed_asked"), ASKED], [l("speed"), ACTUAL]], 30);
+    $("w-s-noise").innerHTML = noise;
+    $("w-controls-box").hidden = P !== "campus";
+    if (P === "campus") inputs("w-controls", s);
+  } else {
+    wplot("w-c-speed", [[l("speed_asked"), ASKED], [l("speed"), ACTUAL]], 30);
+    wplot("w-c-accel", [[l("accel_asked"), ASKED], [l("accel"), ACTUAL]], 30);
+    wplot("w-c-steer", [[l("steer_asked"), ASKED], [l("steer"), ACTUAL]], 30);
+    wplot("w-c-yaw", [[l("yaw_rate"), ACTUAL]], 30);
+    wplot("w-c-pitch", [[l("pitch"), ACTUAL], [l("pred_pitch"), MODEL, true]], 30);
+    wplot("w-c-roll", [[l("roll"), ACTUAL], [l("pred_roll"), MODEL, true]], 30);
+    drawMonitor(m, "w-c-top", null);
+    $("w-sensors").innerHTML = (s.rows || []).map(r => `<span class="chip ${cls(r.health)}">● ${esc(r.name)}</span>`).join("");
+    $("w-model").textContent = model ? "The model's line: the springs' pitch and roll (dotted). Speed and steering get theirs once the car is fitted (⑤ Process, RUN ALL)." : "";
+  }
+}
 // ① Map, live: the cells from above, the car in the middle.
 function mapNow(p, own) {
   $("pl-map").hidden = plStep !== "map" || !p;
@@ -1419,14 +1505,14 @@ function placesTab(s) {
   $("pl-off").textContent = place === "lab" || p ? "" : off;
   $("tg-hall-on").hidden = !p; $("pl-lot").hidden = !p;
   if (!p) {
-    stripNow(null, false); mapNow(null, false);
+    stripNow(null, false); mapNow(null, false); watchNow(s, null);
     for (const n of ["hall", "campus"]) $("pl-" + n).hidden = true;
     $("tg-hall-why").textContent = off; $("tg-lot-why").textContent = off; $("pl-job").hidden = true; $("tl-job").hidden = true;
     return;
   }
   const own = !!(s.car && s.car.own);
   document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button, #tg-hall button").forEach(b => b.disabled = !own);
-  stripNow(p, own); mapNow(p, own);
+  stripNow(p, own); mapNow(p, own); watchNow(s, p);
   // Each page shows only its own tool's box (one tool runs at a time, from any page).
   jobBox(place === "lab" ? null : p, place, "pl-job", "pl-job-st", "pl-lines");
   $("pl-said").textContent = p.said || "";

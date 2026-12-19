@@ -745,6 +745,8 @@ pub struct PlacesView {
     pub strip: crate::record::StripView,
     /// ① Map, live: the passes, static against moved, the gaps.
     pub map: crate::map_live::MapView,
+    /// ② Watch: the graphs' lines and the Body panel (the feed puts them in).
+    pub watch: Option<crate::watch::WatchView>,
     /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
     /// says "bake on a laptop".
     pub real_car: bool,
@@ -1411,6 +1413,7 @@ impl Places {
             said: self.said.clone(),
             strip: self.strip.view(now),
             map: self.live.view(),
+            watch: None,
             real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }

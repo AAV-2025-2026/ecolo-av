@@ -62,6 +62,7 @@ mod streets;
 mod views;
 #[cfg(feature = "ros")]
 mod views_ros;
+mod watch;
 mod why;
 
 use std::{
@@ -2090,6 +2091,8 @@ mod feed {
         let places_news: Arc<std::sync::Mutex<places::News>> = Arc::default();
         let (amcl_tx, amcl_rx) = std::sync::mpsc::channel();
         let (mark_tx, mark_rx) = std::sync::mpsc::channel::<String>();
+        // ② Watch's lines and the Body panel, filled by web_lab.
+        let watch: Arc<std::sync::Mutex<crate::watch::Watch>> = Arc::default();
         if opts.preroll && places.is_enabled() {
             let stamp = panel_core::calibration::utc_stamp(
                 std::time::SystemTime::now()
@@ -2107,6 +2110,7 @@ mod feed {
                 Arc::clone(&places_news),
                 opts.places.is_some().then_some(amcl_rx),
                 opts.places.is_some().then_some(mark_rx),
+                opts.places.is_some().then(|| Arc::clone(&watch)),
                 Arc::clone(&stop),
             )?)
         } else {
@@ -2292,7 +2296,12 @@ mod feed {
                             .then(|| monitor.lock().unwrap_or_else(|p| p.into_inner()).view()),
                         places: places
                             .is_enabled()
-                            .then(|| places.view(now, &places_seen, &news)),
+                            .then(|| places.view(now, &places_seen, &news))
+                            .map(|mut v| {
+                                v.watch =
+                                    Some(watch.lock().unwrap_or_else(|p| p.into_inner()).view(now));
+                                v
+                            }),
                         car: PageCar {
                             id: own.to_string(),
                             domain: own,
