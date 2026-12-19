@@ -135,7 +135,7 @@ pitch acceleration); `fit_springs` reads only rates today.
 | D2 | **The springs predict only what isn't measured**: each mast's swing; the tilt between IMU values (a reading after the newest IMU value); and the simulator's ride | their numbers are guesses; the gyro is measured (Ben, 18 Dec) |
 | D3 | **The body = the IMU's tilt less its own mast's predicted swing.** The lidar = the body plus the lidar's mast's predicted swing | the IMU and the lidar sit on one disc: the two masts nearly cancel, as they should |
 | D4 | **The noise from `imu_yahboom.yaml`**: Q from the gyro's operational density and bias walk; R from the accelerometer's density, the 10 Hz line's size and the odometry's acceleration error | measured numbers (T6.5); the EKFs' `imu.yaml` unchanged |
-| D5 | **The push subtracted**: a = d(speed)/dt and v·r from `/localization/odom/local`, both low-passed alike and lined up by stamp; the lever arms of the yaw (ṙ, r²) **and of the body's own turning** (q̇ and ṗ × the IMU's height above the pivot) | braking's start turns the body at about 4.6 rad/s²: 4 m/s² at the IMU, 0.4 rad of false tilt if left in (review H2) |
+| D5 | **The push subtracted**: a = d(speed)/dt and v·r from `/localization/odom/local`, both low-passed alike and lined up by stamp; the IMU's force held back `odom_lag` (0.08 s, the EKF's speed behind its stamp) and low-passed alike, and gravity's angle set against the filter's angle of that time (18 Dec: unmatched, the stop read 45 % high); the lever arms of the yaw (ṙ, r²) **and of the body's own turning** (q̇ and ṗ × the IMU's height above the pivot) | braking's start turns the body at about 4.6 rad/s²: 4 m/s² at the IMU, 0.4 rad of false tilt if left in (review H2) |
 | D6 | **No correction while it can't be trusted**: \|q̇\| or \|ṗ\| over 2 rad/s², the odometry's jerk over 5 m/s³, or the specific force off g by over 1.5 m/s². The gyro carries on alone | a stop's start, a kerb, a pothole |
 | D7 | **Yaw from the EKF**: r in the Euler rates is the EKF's | the module zeroes slow yaw rates |
 | D8 | **Sway = tilt − slope.** The slope is a 4 s low-pass of the tilt, updated only while steady (\|a\| < 0.3 m/s², \|v r\| < 0.3 m/s²) | a hill is not a dipped nose; no guessed spring decides it (D2) |
@@ -227,7 +227,7 @@ p, q, f: the reading turned into `base_link`'s axes by the IMU's mount (`vehicle
 
 | Score | Result |
 |---|---|
-| The false ground ring | **no ring either way**: 0 cubes off the road world's stop-sign post, with and without `level_body` ([the numbers](../vehicle-model.md#the-false-ground-ring-measured-18-dec)). `voxel_map`'s per-cloud road fit (15 Dec) already takes out an even lean, so this score cannot be won in the sim; the level body measured the stop's pitch (1.83° against the truth's 1.26°, 0.32° RMS apart) |
+| The false ground ring | **no ring either way**: 0 cubes off the road world's stop-sign post, with and without `level_body` ([the numbers](../vehicle-model.md#the-false-ground-ring-measured-18-dec)). `voxel_map`'s per-cloud road fit (15 Dec) already takes out an even lean, so this score cannot be won in the sim; the level body measured the stop's pitch at 1.83° against the truth's 1.26° (0.32° RMS apart); with the push matched (D5, 18 Dec night) 1.20°, 0.12° RMS to standing |
 | s-course, defaults | PASS: 5 of 5 gates, no cone, 110 s, 142 m |
 | s-course, `body_springs:=true level_body:=true` | PASS: 5 of 5 gates, no cone, 110 s, 143 m |
 | nightly | not run |

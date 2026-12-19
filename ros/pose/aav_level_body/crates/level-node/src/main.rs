@@ -18,7 +18,8 @@
 //! Parameters  vehicle_yaml (''), imu_model (''): aav_description's vehicle.yaml and
 //!             config/sensors/imu_yahboom.yaml, found on AMENT_PREFIX_PATH when empty;
 //!             model_checks (true): the self-check against the IMU's model file too (off
-//!             in the simulator, whose IMU is another); imu_lag (-1: vehicle.yaml's)
+//!             in the simulator, whose IMU is another); imu_lag (-1: vehicle.yaml's);
+//!             odom_lag (-1: level-core's 0.08 s, the EKF's speed behind its stamp)
 //!
 //! Serves nothing; calls nothing. Stops cleanly on SIGINT, SIGTERM or SIGHUP.
 
@@ -170,16 +171,24 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
         .declare_parameter::<f64>("imu_lag")
         .default(-1.0)
         .read_only()?;
+    let odom_lag = node
+        .declare_parameter::<f64>("odom_lag")
+        .default(-1.0)
+        .read_only()?;
     let mut settings = Settings::from_files(&vehicle, &imu_model)?;
     if lag.get() >= 0.0 {
         settings.springs.imu_lag = lag.get();
     }
+    if odom_lag.get() >= 0.0 {
+        settings.odom_lag = odom_lag.get();
+    }
     log_info!(
         node.logger(),
-        "level_body: the IMU at {:?}, its lag {:.3} s; pivots {:?}; the lidar's mast on body_lidar; \
+        "level_body: the IMU at {:?}, its lag {:.3} s, the odometry's {:.3} s; pivots {:?}; the lidar's mast on body_lidar; \
          self-check against the model: {}",
         settings.imu.xyz,
         settings.springs.imu_lag,
+        settings.odom_lag,
         settings.springs.pivots(),
         checks.get()
     );
@@ -190,6 +199,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
     }));
     keep.push(Box::new(checks));
     keep.push(Box::new(lag));
+    keep.push(Box::new(odom_lag));
     let status: Publisher<DiagnosticStatus> =
         node.create_publisher("/localization/level_body/status".keep_last(10).reliable())?;
 

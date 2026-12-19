@@ -59,21 +59,30 @@ impl Axis {
 
     /// Gravity says the angle is `measured` (rad). Returns the innovation.
     pub fn correct(&mut self, measured: f64, noise: &Noise) -> f64 {
-        if !measured.is_finite() {
-            return 0.0;
+        let now = self.angle;
+        self.correct_then(measured, now, noise).0
+    }
+
+    /// Gravity says the angle *was* `measured` (rad) when the filter's angle was `then`:
+    /// a measurement that comes late (low-passed, as the odometry's acceleration is) is
+    /// set against the angle of its own time, and the change moves the angle now. Returns
+    /// the innovation and the angle's change.
+    pub fn correct_then(&mut self, measured: f64, then: f64, noise: &Noise) -> (f64, f64) {
+        if !measured.is_finite() || !then.is_finite() {
+            return (0.0, 0.0);
         }
         let [[a, b], [c, d]] = self.p;
         let s = a + noise.r;
         if s <= 0.0 {
-            return 0.0;
+            return (0.0, 0.0);
         }
         let (k0, k1) = (a / s, c / s);
-        let innovation = measured - self.angle;
+        let innovation = measured - then;
         self.angle += k0 * innovation;
         self.bias += k1 * innovation;
         // (I − K H) P
         self.p = [[a - k0 * a, b - k0 * b], [c - k1 * a, d - k1 * b]];
-        innovation
+        (innovation, k0 * innovation)
     }
 }
 

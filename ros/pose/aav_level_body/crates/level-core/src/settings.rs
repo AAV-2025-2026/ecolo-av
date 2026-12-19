@@ -71,6 +71,9 @@ pub struct Settings {
     pub stale_imu: f64,
     /// s: no odometry for this long is stale.
     pub stale_odom: f64,
+    /// s: how late the odometry's speed is against its stamp (the EKF's own lag); the
+    /// IMU's force is held back as long before its acceleration is taken out (D5).
+    pub odom_lag: f64,
     /// s: stale, the frames ease to level over this.
     pub ease: f64,
     /// s: the still window's least and most (D17).
@@ -144,6 +147,7 @@ impl Settings {
             slope_tau: 4.0,
             stale_imu: 0.2,
             stale_odom: 0.5,
+            odom_lag: 0.08,
             ease: 0.5,
             still_min: 30.0,
             still_max: 60.0,

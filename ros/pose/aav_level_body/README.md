@@ -49,6 +49,7 @@ the IMU and publishes it as two leaf frames, for `voxel_map` to level its cloud 
 | `vehicle_yaml`, `imu_model` | `''` | `aav_description`'s `vehicle.yaml` and `config/sensors/imu_yahboom.yaml` when empty |
 | `model_checks` | true | the self-check also against the IMU's model file; false in the simulator (its IMU is another) |
 | `imu_lag` | -1 | s; -1: `vehicle.yaml`'s `body_springs: imu_lag` |
+| `odom_lag` | -1 | s: how far the odometry's speed runs behind its stamp; -1: `level-core`'s 0.08 (Ravensim's EKF, 18 Dec; the car's: TODO measure). The IMU's force is held back as long, so a stop's start isn't read as tilt |
 
 The status's values: `state` (WAITING, LEVEL, STALE), `roll`, `pitch` (the body's sway, rad),
 `tilt_*`, `pred_*` (the springs'), `slope_*`, `yaw`, `yaw_rate`, `gyro_z`, `capped`,

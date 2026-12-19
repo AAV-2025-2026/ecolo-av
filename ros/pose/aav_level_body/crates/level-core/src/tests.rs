@@ -21,6 +21,8 @@ fn settings() -> Settings {
     s.springs.mounts.clear();
     s.springs.delays = car_model::springs::Delays::default();
     s.springs.imu_lag = 0.0;
+    // The odometry here is the truth's speed, on time.
+    s.odom_lag = 0.0;
     s
 }
 
@@ -192,4 +194,120 @@ fn the_status_carries_what_a_screen_needs() {
     ] {
         assert!(keys.contains(&k), "{k} missing: {keys:?}");
     }
+}
+
+/// A hard stop as the stack sees it (Ravensim, 18 Dec): the brake builds over 0.8 s to
+/// 2 m/s² and holds till the car stands. The truth is the whole springs (the delays, the
+/// IMU's mast); the IMU reads its own point on the mast; the odometry comes at 25 Hz,
+/// `settings.odom_lag` s behind its stamp (the EKF's). Returns (t, the truth's body pitch,
+/// the level body's).
+fn hard_stop(lag: f64) -> Vec<(f64, f64, f64)> {
+    let mut s = Settings::from_files(
+        &format!("{DESCRIPTION}/vehicle.yaml"),
+        &format!("{DESCRIPTION}/sensors/imu_yahboom.yaml"),
+    )
+    .unwrap();
+    s.imu.rotation = crate::frame::rpy(0.0, 0.0, 0.0);
+    s.springs.imu_lag = 0.0;
+    s.odom_lag = lag;
+    let pv = s.springs.pivots();
+    let mast = s
+        .springs
+        .mounts
+        .iter()
+        .find(|m| m.link == "imu_link")
+        .map_or(0.0, |m| m.length);
+    let [xi, _, zi] = s.imu.xyz;
+    // Turned by `angle` (+ nose down) about the y axis: (x, z).
+    let turn = |angle: f64, x: f64, z: f64| {
+        let (sn, c) = angle.sin_cos();
+        (x * c + z * sn, -x * sn + z * c)
+    };
+    // The IMU's point in base_link, the body at `body` and the mast at `swing` over it.
+    let point = |body: f64, swing: f64| {
+        let (fx, fz) = turn(body, xi - pv.pitch_x, zi - mast - pv.pitch_z);
+        let (mx, mz) = turn(body + swing, 0.0, mast);
+        (pv.pitch_x + fx + mx, pv.pitch_z + fz + mz)
+    };
+    let mut truth = BodySprings::new(s.springs.clone());
+    let mut lb = LevelBody::new(s, false);
+    let h = 1e-3;
+    let (brake, build, most) = (4.0, 0.8, 2.0);
+    let mut v = 3.0;
+    let mut speeds = Vec::new();
+    let mut states: Vec<(f64, f64, f64)> = Vec::new();
+    let mut out = Vec::new();
+    for i in 0..8000usize {
+        let t = i as f64 * h;
+        let a = if t >= brake && v > 0.0 {
+            -most * ((t - brake) / build).min(1.0)
+        } else {
+            0.0
+        };
+        speeds.push(v);
+        truth.step(
+            Ride {
+                accel: a,
+                ..Ride::default()
+            },
+            h,
+        );
+        v = (v + a * h).max(0.0);
+        let swing = truth.mount("imu_link").map_or(0.0, |(m, _)| m.pitch);
+        let body = truth.body().pitch;
+        states.push((body, swing, a));
+        // The odometry: 25 Hz, `lag` s late.
+        if i % 40 == 0 {
+            let late = ((t - lag) / h).round().max(0.0) as usize;
+            lb.on_odom(OdomSample {
+                stamp: t,
+                speed: speeds[late.min(i)],
+                yaw_rate: 0.0,
+                yaw: 0.0,
+            });
+        }
+        // The IMU: 50 Hz, its point's acceleration and turn from the steps either side.
+        if i % 20 == 0 && i >= 2 {
+            let k = i - 1;
+            let (b0, s0, _) = states[k - 1];
+            let (b1, s1, a1) = states[k];
+            let (b2, s2, _) = states[k + 1];
+            let (p0, p1, p2) = (point(b0, s0), point(b1, s1), point(b2, s2));
+            let ax = a1 + (p2.0 - 2.0 * p1.0 + p0.0) / (h * h);
+            let az = G + (p2.1 - 2.0 * p1.1 + p0.1) / (h * h);
+            let tilt = b1 + s1;
+            let rate = ((b2 + s2) - (b0 + s0)) / (2.0 * h);
+            let (sn, c) = tilt.sin_cos();
+            let tk = k as f64 * h;
+            lb.on_imu(ImuSample {
+                stamp: tk,
+                gyro: [if i % 40 == 0 { 1e-9 } else { -1e-9 }, rate, 0.0],
+                accel: [c * ax - sn * az, 0.0, sn * ax + c * az],
+            });
+            out.push((tk, b1, lb.status(tk).body.pitch));
+        }
+    }
+    out
+}
+
+#[test]
+fn a_hard_stop_s_peak_is_measured_within_a_tenth() {
+    // The odometry 80 ms late, as Ravensim's EKF was on 18 Dec (`Settings::odom_lag`).
+    let out = hard_stop(0.08);
+    let stop: Vec<_> = out.iter().filter(|(t, _, _)| *t > 4.0).collect();
+    let true_peak = stop.iter().map(|(_, b, _)| *b).fold(0.0, f64::max);
+    let peak = stop.iter().map(|(_, _, p)| *p).fold(0.0, f64::max);
+    assert!(
+        true_peak > 1f64.to_radians(),
+        "the truth pitched {true_peak}"
+    );
+    assert!(
+        (peak - true_peak).abs() < 0.1 * true_peak,
+        "the peak: truth {:.3}°, measured {:.3}°",
+        true_peak.to_degrees(),
+        peak.to_degrees()
+    );
+    let rms =
+        (stop.iter().map(|(_, b, p)| (p - b).powi(2)).sum::<f64>() / stop.len() as f64).sqrt();
+    assert!(rms < 0.1 * true_peak, "RMS {:.3}°", rms.to_degrees());
 }

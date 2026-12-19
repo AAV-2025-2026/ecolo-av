@@ -474,9 +474,24 @@ cloud. A by-hand run, not a tool yet.
   heights from each cloud's own fitted road, which takes out a lean the same over the
   whole road.
 - The level body against the simulator's truth (`/vehicle/sim/sprung`) over the stop:
-  the true sway peaked at 1.26°, the level body's at 1.83°, 0.32° RMS apart. The right
-  sign and shape, about 45 % high at the peak: the push taken out, or the mast, to look
-  at before it is trusted for more than levelling.
+
+  | Run | Truth's peak | Level body's peak | RMS apart, the stop |
+  |---|---|---|---|
+  | 18 Dec, first | 1.26° | 1.83° (45 % high) | 0.32° |
+  | 18 Dec, the push matched (below) | 1.26° | 1.20° (5 % low) | 0.12° to standing, 0.18° to 3.5 s |
+  | the same, `ring_check` twice (the 5 Hz status) | 1.26° | 1.44°, 1.39° | 0.20°, 0.17° |
+
+- **Why it read high**: the odometry's acceleration, taken out of the accelerometer,
+  came about 0.17 s late: our own 0.1 s low-pass on d(speed)/dt, and the EKF's speed
+  about 0.08 s behind its stamp (measured against the truth). As the brake built up, the
+  force not yet taken out read as nose-down tilt (about 1° of false tilt), and the slow
+  filter kept it through the stop. **The fix** (`level-core`, D5): the IMU's force is held
+  back `odom_lag` (0.08 s) and low-passed alike, and gravity's angle is set against the
+  filter's angle of that same time. `cargo test` reproduces it: a synthetic stop with the
+  odometry 80 ms late read 2.78° against 1.43° before, 1.51° after.
+- **Left**: after the car stands, the level body reads about 0.3° low for a few seconds:
+  Ravensim's gyro integrates the rebound about 0.2° to 0.3° more than its truth turns,
+  and the filter trusts gravity slowly (about 5 s). To look at with the real IMU.
 
 ### Fitting the springs from a drive
 

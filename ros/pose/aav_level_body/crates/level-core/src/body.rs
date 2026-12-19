@@ -11,6 +11,8 @@
 //! 5. the body = the tilt less the IMU's mast less the road's slope, capped (D3, D8, D9);
 //! 6. the frame, stamped with the IMU's stamp less its lag (D12).
 
+use std::collections::VecDeque;
+
 use car_model::springs::{BodySprings, Ride, Sway as SpringSway};
 
 use crate::filter::{Axis, Noise};
@@ -108,6 +110,9 @@ struct Push {
     yaw_rate: f64,
     yaw: f64,
     accel: f64,
+    /// m/s² and 1/s²: v r and r², low-passed as the acceleration is.
+    lateral: f64,
+    spin: f64,
     yaw_accel: f64,
     jerk: f64,
     seen: bool,
@@ -149,6 +154,11 @@ pub struct LevelBody {
     last_new: Option<f64>,
     last_rates: [f64; 3],
     turn_accel: [f64; 3],
+    /// The specific force less the yaw's and the body's own push (`base_link`'s axes), and
+    /// the filters' roll and pitch, low-passed as the odometry's acceleration is (D5).
+    felt: Option<([f64; 3], (f64, f64))>,
+    /// The raw force and the angles, kept `odom_lag` s (the odometry's own lag).
+    waiting: VecDeque<(f64, [f64; 3], (f64, f64))>,
     slope: Option<(f64, f64)>,
     status: Status,
     history: History,
@@ -184,6 +194,8 @@ impl LevelBody {
             last_new: None,
             last_rates: [0.0; 3],
             turn_accel: [0.0; 3],
+            felt: None,
+            waiting: VecDeque::new(),
             slope: None,
             status: Status {
                 state: State::Waiting,
@@ -219,6 +231,11 @@ impl LevelBody {
             p.jerk += k * ((accel - p.accel) / dt - p.jerk);
             p.accel = accel;
             p.yaw_accel += k * ((o.yaw_rate - p.yaw_rate) / dt - p.yaw_accel);
+            p.lateral += k * (o.speed * o.yaw_rate - p.lateral);
+            p.spin += k * (o.yaw_rate * o.yaw_rate - p.spin);
+        } else if !p.seen {
+            p.lateral = o.speed * o.yaw_rate;
+            p.spin = o.yaw_rate * o.yaw_rate;
         }
         if !p.seen || o.stamp >= p.stamp {
             p.stamp = o.stamp;
@@ -251,10 +268,19 @@ impl LevelBody {
         let w = turn(&m.rotation, s.gyro);
         let f = turn(&m.rotation, s.accel);
         self.status.gyro_z = w[2];
+        // The body's own turning this step (rad/s²): raw for the push, smoothed for D6.
+        let mut turning = [0.0; 3];
         if dt > 0.0 {
             let k = (dt / (0.5 * SMOOTH)).min(1.0);
-            for ((acc, now), before) in self.turn_accel.iter_mut().zip(w).zip(self.last_rates) {
-                *acc += k * ((now - before) / dt - *acc);
+            for (((acc, raw), now), before) in self
+                .turn_accel
+                .iter_mut()
+                .zip(&mut turning)
+                .zip(w)
+                .zip(self.last_rates)
+            {
+                *raw = (now - before) / dt;
+                *acc += k * (*raw - *acc);
             }
         }
         self.last_rates = w;
@@ -265,15 +291,27 @@ impl LevelBody {
         } else {
             (0.0, w[2], 0.0, 0.0, 0.0)
         };
+        // The odometry's push, each part low-passed (SMOOTH): the plane's, the yaw's
+        // lever arms.
+        let (lateral, spin) = if fresh_odom {
+            (self.push.lateral, self.push.spin)
+        } else {
+            (0.0, w[2] * w[2])
+        };
 
-        // The push taken out: the plane's, the yaw's lever arms, the body's own turning.
+        // The push taken out (D5): the plane's and the yaw's lever arms from the odometry,
+        // the body's own turning from the gyro. The odometry's come low-passed (SMOOTH) and
+        // `odom_lag` s late: the IMU's force is held back as long and low-passed alike, and
+        // gravity's angle is set against the filter's angle of that time. Unmatched, a
+        // stop's start reads as tilt (the acceleration ~0.1 s behind the force).
         let pv = self.settings.springs.pivots();
         let [xi, _, zi] = m.xyz;
-        let fx = f[0] - (a - r * r * xi) - self.turn_accel[1] * (zi - pv.pitch_z);
-        let fy = f[1] - (v * r + r_dot * xi) + self.turn_accel[0] * (zi - pv.roll_z);
-        let fz = f[2];
-        let gravity_roll = fy.atan2(fz);
-        let gravity_pitch = (-fx).atan2(fy.hypot(fz));
+        let felt_now = [
+            f[0] - turning[1] * (zi - pv.pitch_z),
+            f[1] + turning[0] * (zi - pv.roll_z),
+            f[2],
+        ];
+        let push = [a - spin * xi, lateral + r_dot * xi];
         let trusted = self.turn_accel[0].abs() <= MOST_TURN_ACCEL
             && self.turn_accel[1].abs() <= MOST_TURN_ACCEL
             && jerk.abs() <= MOST_JERK
@@ -281,20 +319,50 @@ impl LevelBody {
 
         // The filters: started from gravity, then the gyro predicts and gravity corrects.
         let noise = self.noise;
+        let lag = self.settings.odom_lag;
         let (roll, pitch) = match (&mut self.roll, &mut self.pitch) {
-            (Some(roll), Some(pitch)) => {
+            (Some(roll), Some(pitch)) if dt > 0.0 => {
                 let (phi, theta) = (roll.angle, pitch.angle);
                 let phi_dot = w[0] + (w[1] * phi.sin() + r * phi.cos()) * theta.tan();
                 let theta_dot = w[1] * phi.cos() - r * phi.sin();
                 roll.predict(phi_dot, dt, &noise);
                 pitch.predict(theta_dot, dt, &noise);
+                // The force and the angles `lag` s ago, low-passed as the acceleration is.
+                self.waiting
+                    .push_back((s.stamp, felt_now, (roll.angle, pitch.angle)));
+                while self.waiting.len() > 1 && self.waiting[1].0 <= s.stamp - lag + 1e-9 {
+                    self.waiting.pop_front();
+                }
+                let (_, felt_then, angles_then) = self.waiting[0];
+                let k = (dt / SMOOTH).min(1.0);
+                let (felt, then) = self.felt.get_or_insert((felt_then, angles_then));
+                for (lp, x) in felt.iter_mut().zip(felt_then) {
+                    *lp += k * (x - *lp);
+                }
+                then.0 += k * (angles_then.0 - then.0);
+                then.1 += k * (angles_then.1 - then.1);
+                let fx = felt[0] - push[0];
+                let fy = felt[1] - push[1];
+                let fz = felt[2];
                 if trusted {
-                    roll.correct(gravity_roll, &noise);
-                    pitch.correct(gravity_pitch, &noise);
+                    let (_, moved) = roll.correct_then(fy.atan2(fz), then.0, &noise);
+                    then.0 += moved;
+                    let (_, moved) = pitch.correct_then((-fx).atan2(fy.hypot(fz)), then.1, &noise);
+                    then.1 += moved;
                 }
                 (roll.angle, pitch.angle)
             }
+            (Some(roll), Some(pitch)) => {
+                // A gap: the low-passes start afresh.
+                self.felt = None;
+                self.waiting.clear();
+                (roll.angle, pitch.angle)
+            }
             _ => {
+                let fx = felt_now[0] - push[0];
+                let fy = felt_now[1] - push[1];
+                let gravity_roll = fy.atan2(felt_now[2]);
+                let gravity_pitch = (-fx).atan2(fy.hypot(felt_now[2]));
                 self.roll = Some(Axis::new(gravity_roll, 0.02, 0.01));
                 self.pitch = Some(Axis::new(gravity_pitch, 0.02, 0.01));
                 (gravity_roll, gravity_pitch)
