@@ -1,6 +1,6 @@
 //! car-fit against the Python tools' own answers (`tests/vectors.json`, written by
-//! `gen_vectors.py` from `tools/allan_core.py` and `tools/fit_springs.py`): every number to
-//! 1e-9.
+//! `gen_vectors.py` from `tools/allan_core.py` and `tools/fit_springs.py`; all three at the
+//! git tag `save/allan-python-2026-12-19`, the file frozen since): every number to 1e-9.
 
 use std::collections::BTreeMap;
 

@@ -127,7 +127,10 @@ Each place picks its own (Ben, 18 Dec: "we want to see different things on each 
 | Results | beside the bag; the car's numbers are taken by the data's own checks, not a person's view ([The car is what it is](#the-car-is-what-it-is)); the map still through the joiner's Approve |
 | Older drives | one list, under Tests |
 
-**Built 19 Dec:** `car-fit` reads zstd chunks too (a mapping drive's, `ruzstd`, pure Rust), so every recording here can be processed.
+**Built 19 Dec:** `car-fit` reads zstd chunks too (a mapping drive's, `ruzstd`, pure Rust), so every recording here can be processed. Later the same day the Allan job writes Betsi's
+whole report (`report.json`, `imu_yahboom.yaml`, `allan.svg`), matched to her Python on the
+same inputs (every number equal, [IMU noise](../imu-noise.md#the-tool-moved-to-rust)); the
+Python went (tag `save/allan-python-2026-12-19`).
 
 The joiner's BAKE stays "on a laptop only" until it has been tried on the Orin (KISS-SLAM's memory there is unknown; review M11). `car-fit` runs on the Orin while parked.
 

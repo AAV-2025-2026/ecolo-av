@@ -2,12 +2,15 @@
 
 ## Overview
 
-Fit the car from its own data, in Rust, with no ROS. Two tools, ported from Python:
+Fit the car from its own data, in Rust, with no ROS. Two tools, ported from Python (the
+Python went on 19 Dec, kept at the git tag `save/allan-python-2026-12-19`):
 
 | Module | Does | From |
 |---|---|---|
-| `allan` | the IMU's noise from a still recording: the overlapping Allan deviation; white noise, bias instability and walk off the curve; the recording's health; a steady tone; `imu_yahboom.yaml`'s keys; `line_size` (one frequency's sine, for the 10 Hz line) | `tools/allan_core.py`: **the method and the first tool are Betsi's** (T6.5, 17 Dec; [IMU noise](../../../../docs/imu-noise.md)) |
-| `springs` | the body's springs from a drive: the steps in the push, least squares, then Nelder-Mead on the step responses; `vehicle.yaml`'s lines | `tools/fit_springs.py` ([the body on springs](../../../../docs/vehicle-model.md#the-body-on-springs)) |
+| `allan` | the IMU's noise from a still recording: the overlapping Allan deviation; white noise, bias instability and walk off the curve; the recording's health; a steady tone; `imu_yahboom.yaml`'s keys; `line_size` (one frequency's sine, for the 10 Hz line) | `allan_core.py` (in `tools/` until 19 Dec): **the method and the first tool are Betsi's** (T6.5, 17 Dec; [IMU noise](../../../../docs/imu-noise.md)) |
+| `report` | one still recording's whole report: `report.json` (the Python's keys), `imu_yahboom.yaml`'s measured part, the Allan picture `allan.svg` (two panels, error bars, the white and walk lines, a tone's whole-period rings); a steady tone's period and the intrinsic numbers | `allan.py` (until 19 Dec): **Betsi's tool** |
+| `npz` | Betsi's NumPy `.npz` still recordings (`allan.py --save-npz`), read with no Python: the zip, deflate by `miniz_oxide` | new |
+| `springs` | the body's springs from a drive: the steps in the push, least squares, then Nelder-Mead on the step responses; `vehicle.yaml`'s lines | `fit_springs.py` (until 19 Dec; [the body on springs](../../../../docs/vehicle-model.md#the-body-on-springs)) |
 | `springs::fit_motion` | one motion (pitch or roll) with its **delay**, the IMU's mast held at the file's: a grid of frequencies, dampings and delays (the gain by least squares), then Nelder-Mead; the IMU levelled by its mount (`imu_link` rpy), its bias taken while standing, the speed and the rate averaged alike (a wheel encoder's speed jumps in steps) | new (0.8) |
 | `steps` | the steps in a signal | `tools/step_response.py` `steps` |
 | `gauss` | SplitMix64 and Box-Muller: one seeded stream in Rust and Python | |
@@ -24,8 +27,10 @@ The level body's self-check uses `allan` live
 ```sh
 car-fit springs drive.csv --cg-height 0.55 [--wheelbase 1.561]   # vehicle.yaml's body_springs: lines
 car-fit allan still.csv [--rate 200] [--tau-min 0.2]             # each axis's noise; the model's keys
+car-fit allan still.npz [--out DIR] [--source TEXT]              # Betsi's .npz; report.json, imu_yahboom.yaml, allan.svg
 car-fit springs bags/<rec> --vehicle ../config/vehicle.yaml       # the same from a bag (MCAP, no ROS)
 car-fit allan bags/<rec> [--from S --to S]                       # the longest still stretch, or this one
+car-fit allan bags/<rec> --start 0                               # the whole recording, as allan.py read it (--start, --end: s from the first)
 car-fit lag bags/<rec> [--what steer|throttle|brake]             # the lag and dead time; the residual
 car-fit jobs bags/<rec>                                          # what the data allows (JSON; the web page's ⑤ Process)
 car-fit check bags/a bags/b bags/c --what steer --vehicle V [--take 2026-12-19]   # the checks; taken into V
@@ -38,25 +43,30 @@ car-fit csv bags/<rec>                                           # the drive the
 | a drive | t, gyro_x, gyro_y, speed, and gyro_z or steer (then `--wheelbase`) |
 | a still recording | t, gx, gy, gz, ax, ay, az |
 
+`allan` writes its report into `--out`, or `<input>-allan/` beside the input, as
+`allan.py` did until 19 Dec (`--no-files`: only the printed lines). `pixi run allan` runs it.
+
 The numbers (`--cg-height`, `--wheelbase`) come from `vehicle.yaml` by hand: the tool
 copies none.
 
 ## Invariants
 
-- **The Python's answers, to 1e-9**: `tests/vectors.json` (`gen_vectors.py` runs
-  `allan_core.py` and `fit_springs.py` on seeded streams); `tests/vectors.rs` checks every
+- **The Python's answers, to 1e-9**: `tests/vectors.json` (made by `gen_vectors.py` from
+  `allan_core.py` and `fit_springs.py` on seeded streams; frozen since the Python went:
+  all three are at the tag `save/allan-python-2026-12-19`); `tests/vectors.rs` checks every
   curve point, fit, tone, quality count, model key and fitted spring.
-- Betsi's 12 tests (`tools/tests/test_allan.py`) are ported with the same pass marks
+- **`allan.py`'s report, the same** (19 Dec, before it went): `report.json`'s every number
+  to 1e-9 and `imu_yahboom.yaml` line for line, on three synthetic `.npz` files (plain, a
+  held tone, a strong tone) and a Ravensim still bag (`sensor_noise:=measured`).
+  `tests/report.rs` keeps its shape: the keys, a tone's intrinsic path, the picture.
+- Betsi's 12 tests (`test_allan.py`, Python until 19 Dec) are ported with the same pass marks
   (`tests/allan.rs`); `test_fit_springs.py`'s five too (`tests/springs.rs`).
-- The Python tools stay until the Rust matches them on the same bags (`car-fit` reads bags
-  since 18 Dec; `allan.py`'s picture and report are not ported yet); then they go, with a
-  `save/` tag.
-- No ROS; one dependency, `ruzstd` (MIT, pure Rust: a mapping drive's zstd chunks). The MCAP and CDR readers are ours (`bag.rs`); `cargo fmt` and
+- No ROS; two dependencies, both pure Rust: `ruzstd` (MIT: a mapping drive's zstd chunks)
+  and `miniz_oxide` (MIT, Zlib or Apache-2.0: an `.npz`'s deflate). The MCAP and CDR readers are ours (`bag.rs`); `cargo fmt` and
   `cargo clippy -D warnings` clean. A short or odd message is an error, never a panic.
 
 ## Verification
 
 ```sh
 cd ros/bringup/aav_description/car-fit && cargo test        # tools/test.sh runs it
-python3 gen_vectors.py                                       # after changing either Python tool
 ```

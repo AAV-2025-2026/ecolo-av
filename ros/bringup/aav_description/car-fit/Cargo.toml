@@ -1,6 +1,6 @@
 [package]
 name = "car-fit"
-description = "Fit the car from its data, no ROS: the IMU's Allan deviation (Betsi's allan_core.py, ported) and the body's springs from a drive (fit_springs.py, ported)."
+description = "Fit the car from its data, no ROS: the IMU's Allan deviation and its report (Betsi's allan.py and allan_core.py, ported) and the body's springs from a drive (fit_springs.py, ported)."
 version = "0.1.0"
 edition = "2021"
 license = "TODO"
@@ -14,6 +14,9 @@ publish = false
 # A mapping drive's MCAP chunks are zstd (rosbag2's zstd_fast): ruzstd decodes them in pure
 # Rust (MIT), no C library to build on the Orin. Its encoder makes the tests' small bags.
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
+# Betsi's still recordings are NumPy .npz files (zip, deflate): miniz_oxide inflates them
+# in pure Rust (MIT, Zlib or Apache-2.0).
+miniz_oxide = { version = "0.8", features = ["with-alloc"] }
 
 [dev-dependencies]
 # Reads the shared vectors, tests/vectors.json (gen_vectors.py, from the Python tools).

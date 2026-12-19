@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! car-fit springs <bag|drive.csv> --cg-height H [--wheelbase L] | --vehicle vehicle.yaml
-//! car-fit allan <bag|still.csv> [--rate HZ] [--tau-min S] [--from S --to S]
+//! car-fit allan <bag|still.csv|still.npz> [--rate HZ] [--tau-min S] [--from S --to S]
+//!     [--start S] [--end S] [--out DIR] [--source TEXT] [--no-files]   report.json, allan.svg
 //! car-fit lag <bag> [--what steer|throttle|brake]             the actuator's lag and dead time
 //! car-fit jobs <bag>                                           what the drive allows (JSON)
 //! car-fit csv <bag>                                            the drive the springs read, as CSV
@@ -16,13 +17,12 @@
 //! `tools/fit_springs.py` reads. `still.csv`: t, gx, gy, gz, ax, ay, az. The numbers come
 //! from vehicle.yaml by hand: this tool copies none.
 
-use std::collections::BTreeMap;
 use std::path::Path;
 use std::process::ExitCode;
 
-use car_fit::allan::{self, AdevOptions, FitOptions, AXES};
+use car_fit::allan::AXES;
 use car_fit::springs::{self, MAST_SMOOTH};
-use car_fit::{checks, drive, lag};
+use car_fit::{checks, drive, lag, npz, report};
 
 fn flag(args: &[String], name: &str) -> Option<f64> {
     args.iter()
@@ -43,31 +43,20 @@ fn word<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-/// The IMU's noise from `t` and its six axes: the report's lines.
-fn allan_lines(t: &[f64], rows: &[[f64; 6]], args: &[String]) -> Result<Vec<String>, String> {
-    let mut out = Vec::new();
-    let q = allan::quality(t, rows, flag(args, "--rate").unwrap_or(200.0), 0.02);
-    out.push(format!(
+/// The IMU's noise, one still recording's report: the lines printed.
+fn allan_lines(a: &report::Analysis) -> Vec<String> {
+    let q = &a.quality;
+    let mut out = vec![format!(
         "# {} samples, {:.1} s, {:.2} Hz, {:.1} new values a second, suppressed {:?}",
         q.samples, q.seconds, q.rate, q.new_rate, q.suppressed
-    ));
-    let options = FitOptions {
-        tau_min: flag(args, "--tau-min").unwrap_or(0.0),
-        ..FitOptions::default()
-    };
-    let mut fits = BTreeMap::new();
-    for (i, axis) in AXES.iter().enumerate() {
-        let x: Vec<f64> = rows.iter().map(|r| r[i]).collect();
-        let curve = allan::adev(&x, q.rate, &AdevOptions::default()).map_err(|e| e.to_string())?;
-        let f = allan::fit(&curve.taus, &curve.devs, &options).map_err(|e| e.to_string())?;
+    )];
+    for (axis, f) in AXES.iter().filter_map(|x| a.fits.get(x).map(|f| (x, f))) {
         out.push(format!(
             "# {axis}: white {:.3e} ({}), instability {:.3e} at {:.3} s, walk {:.3e} ({})",
             f.white, f.white_from, f.instability, f.instability_tau, f.walk, f.walk_from
         ));
-        fits.insert(*axis, f);
     }
-    let m = allan::model(&fits, &q.suppressed);
-    for (name, s) in [("gyro", m.gyro), ("accel", m.accel)] {
+    for (name, s) in [("gyro", &a.model.gyro), ("accel", &a.model.accel)] {
         match s {
             Some(s) => out.push(format!(
                 "{name}_white: {:.2e}\n{name}_bias_walk: {:.2e}   # {}",
@@ -76,7 +65,74 @@ fn allan_lines(t: &[f64], rows: &[[f64; 6]], args: &[String]) -> Result<Vec<Stri
             None => out.push(format!("# {name}: every axis suppressed or missing")),
         }
     }
-    Ok(out)
+    out
+}
+
+/// Only the samples from `start` to `end` s after the first, as `tools/allan.py` took them.
+fn stretch(
+    t: Vec<f64>,
+    rows: Vec<[f64; 6]>,
+    start: Option<f64>,
+    end: Option<f64>,
+) -> (Vec<f64>, Vec<[f64; 6]>) {
+    if start.is_none() && end.is_none() {
+        return (t, rows);
+    }
+    let first = t.first().copied().unwrap_or(0.0);
+    t.into_iter()
+        .zip(rows)
+        .filter(|(s, _)| start.is_none_or(|a| s - first >= a) && end.is_none_or(|b| s - first <= b))
+        .unzip()
+}
+
+/// Betsi's report (`tools/allan.py`'s, ported): `report.json`, `imu_yahboom.yaml` and
+/// `allan.svg` into `--out`, or `<input>-allan/` beside the input.
+fn allan_files(path: &str, a: &report::Analysis, args: &[String]) -> Result<(), String> {
+    let input = Path::new(path.trim_end_matches('/'));
+    let stem = input
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "imu".into());
+    let name = input
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| stem.clone());
+    let out = match word(args, "--out") {
+        Some(o) => std::path::PathBuf::from(o),
+        None => input
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join(format!("{stem}-allan")),
+    };
+    let source = word(args, "--source").map_or_else(
+        || format!("{name}, {:.0} min still", a.quality.seconds / 60.0),
+        str::to_owned,
+    );
+    let topic = word(args, "--topic").unwrap_or(drive::IMU);
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let write = |file: &str, text: String| {
+        let p = out.join(file);
+        std::fs::write(&p, text).map_err(|e| format!("{}: {e}", p.display()))
+    };
+    write("report.json", report::report_json(a, path, topic, &source))?;
+    write("imu_yahboom.yaml", report::model_text(a, &name, &source))?;
+    write("allan.svg", report::svg(a, &source))?;
+    let (roll, pitch, g) = a.gravity;
+    println!(
+        "# fitted from tau {} s; gravity {g:.4} m/s², roll {:+.2}°, pitch {:+.2}°{}",
+        report::g3(a.tau_min),
+        roll.to_degrees(),
+        pitch.to_degrees(),
+        a.period.map_or(String::new(), |p| format!(
+            "; a {:.3} Hz tone (intrinsic from whole periods)",
+            1.0 / p
+        ))
+    );
+    println!(
+        "# wrote {}/report.json, imu_yahboom.yaml, allan.svg",
+        out.display()
+    );
+    Ok(())
 }
 
 fn csv_rows(text: &str, path: &str) -> Result<(Vec<f64>, Vec<[f64; 6]>), String> {
@@ -149,15 +205,34 @@ fn run(args: &[String]) -> Result<(), String> {
                 let s = series(path)?;
                 let (from, to) = match (flag(args, "--from"), flag(args, "--to")) {
                     (Some(a), Some(b)) => (a, b),
+                    _ if word(args, "--start").is_some() || word(args, "--end").is_some() => {
+                        (f64::NEG_INFINITY, f64::INFINITY)
+                    }
                     _ => drive::jobs(&s).allan.map_err(|e| format!("{path}: {e}"))?,
                 };
-                println!("# still from {from:.1} to {to:.1} s ({:.0} s)", to - from);
+                if from.is_finite() {
+                    println!("# still from {from:.1} to {to:.1} s ({:.0} s)", to - from);
+                }
                 s.imu_between(from, to)
+            } else if path.ends_with(".npz") {
+                let bytes = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
+                npz::still(&bytes).map_err(|e| format!("{path}: {e}"))?
             } else {
                 let text = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
                 csv_rows(&text, path)?
             };
-            println!("{}", allan_lines(&t, &rows, args)?.join("\n"));
+            let (t, rows) = stretch(t, rows, flag(args, "--start"), flag(args, "--end"));
+            let a = report::analyse(
+                &t,
+                &rows,
+                flag(args, "--rate").unwrap_or(200.0),
+                flag(args, "--tau-min"),
+            )
+            .map_err(|e| e.to_string())?;
+            println!("{}", allan_lines(&a).join("\n"));
+            if !args.iter().any(|a| a == "--no-files") {
+                allan_files(path, &a, args)?;
+            }
             Ok(())
         }
         "lag" => {
@@ -217,7 +292,7 @@ fn run(args: &[String]) -> Result<(), String> {
     }
 }
 
-const USAGE: &str = "usage: car-fit springs|allan|lag|jobs|csv <bag folder, .mcap or .csv> [options]; car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle vehicle.yaml [--take STAMP]";
+const USAGE: &str = "usage: car-fit springs|allan|lag|jobs|csv <bag folder, .mcap, .csv or (allan) .npz> [options]; car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle vehicle.yaml [--take STAMP]";
 
 /// The data's checks on 3 runs; with `--take STAMP` and every check passed, the numbers into
 /// the vehicle file, the old file kept in `versions/STAMP/` beside it with the scores.

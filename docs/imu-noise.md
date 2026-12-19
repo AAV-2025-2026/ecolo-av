@@ -25,7 +25,7 @@ parameters; calibrate the magnetometer by an ellipsoid fit if we use it."
 | Part | Status |
 |---|---|
 | Two hours stationary | ✅ twice: the module as found (`still-2h`), and its still filter off (`nofilter-2h`) |
-| The Allan variance | ✅ `pixi run allan <bag>` (`tools/allan.py`), all six axes |
+| The Allan variance | ✅ `pixi run allan <bag>`, all six axes: Betsi's `allan.py` until 19 Dec, then her tool in Rust ([below](#the-tool-moved-to-rust)) |
 | Noise density and bias instability in the parameter file | ✅ `imu_yahboom.yaml`: each axis under `measured:`; the simulator's keys from them |
 | The noise parameters set | ✅ the simulator's (Kalibr's terms); the EKFs' kept, on purpose ([below](#the-two-kinds-of-noise)) |
 | The magnetometer | not needed: the stack doesn't use it (`use_mag: false`) |
@@ -298,7 +298,7 @@ measured ones from `imu_yahboom.yaml`. Score: the global EKF against the simulat
 | The 10 Hz line's source | unconfirmed: never subtracted | lidar, fans and Pi load off one at a time, 10 min each |
 | Noise while driving | parked only | a drive recording (4 Dec had 0.027 rad/s a reading) |
 
-Run so far: `tools/tests/test_allan.py` (12), `aav_description`'s tests (273),
+Run so far: `test_allan.py` (12; Python until 19 Dec, now `car-fit/tests/allan.rs`), `aav_description`'s tests (273),
 `aav_sim_models`' `test_imu.py` (7), the docs' and features' tests, and `ament_flake8` and
 `ament_pep257` on the tool.
 
@@ -313,10 +313,33 @@ Run so far: `tools/tests/test_allan.py` (12), `aav_description`'s tests (273),
 - **Gyro z as the car runs it:** the module zeroes slow yaw rates below 0.3 °/s, so its
   noise and bias are only seen with the filter off.
 
+## The tool moved to Rust
+
+Betsi's method and tool, in Rust since 19 Dec (Rust first, Ben, 16 Nov). Her
+Python is kept at the git tag `save/allan-python-2026-12-19`.
+
+| Then (Python) | Now (Rust, `car-fit`, no ROS) |
+|---|---|
+| `allan.py` | `car-fit allan`: the same `report.json`, `imu_yahboom.yaml` and the picture (`allan.svg`, was `allan.png`) |
+| `allan_core.py` | `src/allan.rs`, `src/report.rs` |
+| `tests/test_allan.py` (12) | `tests/allan.rs` (the same 12, the same pass marks) |
+| `.npz` read by NumPy | `src/npz.rs` |
+| a bag read by `rosbag2_py` | `src/bag.rs` (no ROS) |
+
+**Checked before the Python went** (19 Dec): both tools on the same input, every number of
+`report.json` compared (to 1e-9) and `imu_yahboom.yaml` line by line:
+
+| Input | Numbers equal | Differences | YAML |
+|---|---|---|---|
+| synthetic, 10 min, gz zeroed (`.npz`) | 84 | 0 | same |
+| synthetic, a 10 Hz tone, values held 4 times | 93 | 0 | same |
+| synthetic, a strong 10 Hz tone (the intrinsic path) | 124 | 0 | same |
+| Ravensim still, `sensor_noise:=measured`, 200 Hz, 11 min (a bag) | 93 | 0 | same |
+
 ## Rerun it
 
 | What | Where |
 |---|---|
-| The tool | `pixi run allan <bag or .npz>`; its maths `tools/allan_core.py`, tested in `tools/tests/test_allan.py` |
+| The tool | `pixi run allan <bag or .npz>` (`car-fit allan`, Rust); its maths `car-fit/src/allan.rs`, Betsi's 12 tests in `car-fit/tests/allan.rs` |
 | One run's numbers again | `pixi run allan nofilter-2h.npz --out out/` (the `.npz` from Drive holds the stamps and readings) |
 | The recordings, checks, register files | Drive (above); the Pi's `~/aav-lab-2026-12-17/`; Betsi's `aav-t6.5-results/lab-2026-12-17/` |

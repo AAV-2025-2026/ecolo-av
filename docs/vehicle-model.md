@@ -495,13 +495,16 @@ cloud. A by-hand run, not a tool yet.
 
 ### Fitting the springs from a drive
 
-`tools/fit_springs.py` reads a drive's CSV (the IMU's roll and pitch rates, the speed, and
-the yaw rate or the steering). It finds each step in the push (a hard stop, a step steer),
-then fits each spring by least squares on those step responses. It prints the lines for
-`vehicle.yaml`.
+`car-fit` (Rust, no ROS) reads a recorded drive (a bag, or a CSV of the IMU's roll and
+pitch rates, the speed, and the yaw rate or the steering). It finds each step in the push
+(a hard stop, a step steer), then fits each spring on those step responses. It prints the
+lines for `vehicle.yaml`. `car-fit check --what pitch` (or `roll`) fits each motion with its
+delay on three drives and runs the data's checks first. It was `fit_springs.py` (in `tools/`)
+until 19 Dec (git tag `save/allan-python-2026-12-19`).
 
 ```bash
-pixi run python3 tools/fit_springs.py drive.csv
+cargo run --release --manifest-path ros/bringup/aav_description/car-fit/Cargo.toml -- \
+  springs bags/<drive> --vehicle ros/bringup/aav_description/config/vehicle.yaml
 ```
 
 What to drive: three hard stops from 3 m/s on the Lot, and a step steer each way at
@@ -523,7 +526,7 @@ Heave needs a kerb of known height: not fitted yet.
 | the wheel speed's age | 50 ms | the Arduino's pulse rate (H-list) | the speed loop's delay |
 | `throttle_dead_time`, `brake_dead_time`, `steer_dead_time` | 0 (not set) | 4.1, 4.3, 3.11: only if the data resolves them | each loop's delay |
 | delays on the Orin | the Mac's 26 ms | car day 4d, 5 | the lateral margins |
-| `body_springs:` (pitch, roll, heave, the mast) | guesses: [the body on springs](#the-body-on-springs) | hard stops and step steers on the Lot, `tools/fit_springs.py` | how the lidar and cameras tilt in the simulator |
+| `body_springs:` (pitch, roll, heave, the mast) | guesses: [the body on springs](#the-body-on-springs) | hard stops and step steers on the Lot, `car-fit check --what pitch` / `roll` | how the lidar and cameras tilt in the simulator |
 
 At the car, the actuator tests print the numbers; then:
 

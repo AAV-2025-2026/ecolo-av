@@ -15,8 +15,8 @@ Units: densities, as a datasheet or an Allan deviation gives them (rad/s/sqrt(Hz
 gyro's white noise). A reading at `rate` Hz spreads by white * sqrt(rate).
 
 An IMU file may also hold `measured:`, the record behind its numbers (each axis's noise
-density, bias instability and walk from tools/allan.py, T6.5): read by people and tests,
-never passed to the simulator.
+density, bias instability and walk from Betsi's Allan tool, T6.5, now car-fit allan): read
+by people and tests, never passed to the simulator.
 """
 
 from __future__ import annotations

@@ -30,7 +30,7 @@ through the Python helper `aav_description.vehicle`.
 | `vehicle` | wheelbase, track, wheel size (m), `max_steering_angle` (rad), `max_reverse_speed` (m/s), body outline, mass (kg), centre of mass, tyre grip, encoder counts, `speed_wheels` (which wheels `/vehicle/odom` measures: front today, TODO 49b) |
 | `actuators` | the actuator model for Ravensim's `sim_adapter`: accel, brake, lags, steering rate. Also read by ego (`max_accel`, `max_brake`, via `ego_params`), and `aav_drive_to_point`'s launch (`max_brake`). **Every value is a guess** |
 | `brake` | the brake actuator's travel and limits, like the steering's ends: `released`, `touch`, `full`, `safe_max` (targets) and `max_hold_time` (s). **Placeholders** until car day A7 rows 6-8; `released` and `full` match the firmware's `calibration.rs` (`test_vehicle.py` checks). Read by the adaptive brake |
-| `body_springs` | the body on springs: pitch, roll and heave (`frequency` Hz, `damping`, `gyration` m) and each mast (`mounts:`, by link: `frequency`, `damping`, `length`); read by `car-model`'s `springs.rs`, used by Ravensim only with `body_springs:=true`. **Every value is a guess**: `tools/fit_springs.py` fits them from a drive |
+| `body_springs` | the body on springs: pitch, roll and heave (`frequency` Hz, `damping`, `gyration` m) and each mast (`mounts:`, by link: `frequency`, `damping`, `length`); read by `car-model`'s `springs.rs`, used by Ravensim only with `body_springs:=true`. **Every value is a guess**: `car-fit` fits them from a drive (`check --what pitch`, `roll`) |
 | `sensors` | each sensor's mount (`xyz` m, `rpy` rad) from `base_link`: IMU, GPS, radar, three cameras, lidar |
 
 Many values are still `TODO measure` (docs/car_measurements.md).
@@ -256,7 +256,7 @@ and one link per sensor in `vehicle.yaml`. Gazebo's `aav.gazebo.xacro` and
 | Crate | What |
 |---|---|
 | [`car-model/`](./car-model/README.md) | the car model's Rust twin |
-| [`car-fit/`](./car-fit/README.md) | fit the car from its data: Betsi's Allan maths (`tools/allan_core.py`) and `fit_springs`, ported to Rust and matched to the Python's answers |
+| [`car-fit/`](./car-fit/README.md) | fit the car from its data: Betsi's Allan maths and report (`car-fit allan`, `pixi run allan`; her Python until 19 Dec) and the springs, ported to Rust and matched to the Python's answers |
 | [`map-chunks/`](./map-chunks/README.md) | the map in fixed 64 m chunks |
 | [`lanelet-map/`](./lanelet-map/README.md) | Lanelet2 maps in Rust |
 | [`map-tiles/`](./map-tiles/README.md) | RavenTiles with every layer: costmap, NDT, lanes, stop lines, objects per chunk; one reader (`docs/map-tiles.md`) |
