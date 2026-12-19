@@ -19,8 +19,6 @@ cleanup() {
 }
 trap cleanup EXIT
 git -C "$root" worktree add --quiet --detach "$tree" HEAD
-echo "like-ci: note: $gone/ has tracked files besides its README" >&2
-done
 echo "like-ci: $(git -C "$tree" log --oneline -1) in $tree, as CI sees it"
 cd "$tree"
 # The launch files and tests find models/ and maps/ through the project root: point it here.
