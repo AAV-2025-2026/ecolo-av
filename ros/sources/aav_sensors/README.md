@@ -38,7 +38,7 @@ starts it.
 
 | File | For |
 |---|---|
-| `config/imu.yaml` | `imu_node`: port `/dev/aav/imu`, 115200 baud, `gyro_stddev` 0.02 rad/s, `accel_stddev` 0.2 m/s² (to measure) |
+| `config/imu.yaml` | `imu_node`: port `/dev/aav/imu`, 115200 baud, `gyro_stddev` 0.0025 rad/s, `accel_stddev` 0.061 m/s² (measured 6 Nov, parked; kept after T6.5: [IMU noise](../../../docs/imu-noise.md)) |
 | `config/imu_filter.yaml` | `imu_filter_madgwick`: `use_mag: false`, `publish_tf: false`, `world_frame: enu` |
 | `config/ublox_gps.yaml` | `ublox_gps`: `config_on_startup: false`, 1 Hz |
 | `config/cameras/*.ini` | the 2024-25 calibrations (1920 x 1080), from `Carleton-AAV-Capstone/cameras`: see its [PROVENANCE.md](./config/cameras/PROVENANCE.md) |

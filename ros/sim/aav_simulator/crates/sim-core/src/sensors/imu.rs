@@ -9,7 +9,7 @@
 //! ```
 //!
 //! The numbers come from a sensor model file (`aav_description`'s
-//! `config/sensors/imu_yahboom.yaml`, GUESS until the stand recording, step 0), overridden
+//! `config/sensors/imu_yahboom.yaml`, measured on the parked car in T6.5, 17 Dec), overridden
 //! by the car file's component (`noise:`), then by a switch typed by hand; the launch
 //! (`car_file.py` `sensor_params`) flattens them into `simulator`'s parameters.
 //! Where the IMU really sits is `vehicle.yaml`'s `imu_link` then the component's

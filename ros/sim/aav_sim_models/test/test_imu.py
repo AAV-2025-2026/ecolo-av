@@ -22,8 +22,8 @@ def test_a_model_file_gives_its_reading_s_spread():
     from aav_description import sensor_models
     path = sensor_models.config_path('imu_yahboom')
     gyro, accel = covariances(0.02, 0.2, path, 200.0)
-    assert gyro == pytest.approx(0.0003 ** 2 * 200 + 0.002 ** 2)
-    assert accel == pytest.approx(0.003 ** 2 * 200 + 0.05 ** 2)
+    assert gyro == pytest.approx(6.6e-05 ** 2 * 200 + 0.002 ** 2)    # T6.5's measured white
+    assert accel == pytest.approx(5.0e-04 ** 2 * 200 + 0.05 ** 2)
     louder, _ = covariances(0.02, 0.2, path, 200.0, '{gyro_white: 0.01}')
     assert louder == pytest.approx(0.01 ** 2 * 200 + 0.002 ** 2)
     with pytest.raises(ValueError, match='model_noise'):

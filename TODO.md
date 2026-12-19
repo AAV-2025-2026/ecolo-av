@@ -249,7 +249,8 @@ The steps: [try the car](docs/try-the-car.md), [car day](docs/car-day.md), [car 
 | 52b, 27 | Refit the car model; the `smooth` loop on the car; 104 phase B; 257 with a person aboard | ⬜ |
 | 285 | The free wheels' spin-up on the real stands (`free_wheel_mass`); the preflight and `speed_loop.mode pi` | ⬜ |
 | 37c, 25, 156 | Cameras on the Orin and the Pi, their calibration and the lidar's (C3, C4 freezes, T6.6, T6.7) | ⬜ |
-| — | GPS: its driver on the car's ROS (C1, T6.4); `ekf_global` tuned for it (N7, Q18); IMU Allan variance (T6.5) | ⬜ |
+| — | GPS: its driver on the car's ROS (C1, T6.4); `ekf_global` tuned for it (N7, Q18) | ⬜ |
+| — | IMU Allan variance (T6.5): measured 17 Dec ([IMU noise](docs/imu-noise.md)); tests and the simulated EKF replay passed 18 Dec. Left: the team's yes on the parameter file. On the car later: the bias over power-ups and temperature, the 10 Hz disturbance's source | 🔧 |
 | — | The GPS receiver to 5 Hz: the contract expects 4.5 Hz, the car gave ~1 Hz (Ben, 3 Dec). Done at 10 Hz on the new NEO-M9N, saved on the receiver ([Learn: GPS](docs/learn-gps.md)) | ✅ 3 Dec |
 | — | A parked GPS report: fix rate, status, spread over 2 min, one verdict (today `ros2 topic echo`: [try the car](docs/try-the-car.md#when-the-gps-or-the-lidar-isnt-working)) | ⬜ |
 | 218 | Kerbs on the car: record by a real 0.15 m kerb, then `kerbs:=true`; 120 the campus map against a drive | ⬜ |
