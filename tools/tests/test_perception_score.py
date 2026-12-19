@@ -1,5 +1,7 @@
 """Perception's score: found, kept, first at, off, named, and the made-up things."""
 
+import math
+
 import courses
 import perception_score as ps
 
@@ -93,3 +95,69 @@ def test_a_course_refuses_an_unknown_kind_or_a_thing_outside():
     wrong = courses.problems(courses.read(data), courses.lots(), courses.body())
     assert any('kind tractor' in w for w in wrong)
     assert any('thing 2 (car) is outside' in w for w in wrong)
+
+
+def test_a_map_to_odom_jump_is_not_scored_as_perceptions():
+    # 19 Dec: the things are tracked in odom; turned into the map frame by a map -> odom
+    # that jumped 1.5 m, a cone seen steady in odom jumped too, and was "made up".
+    cone = ps.Placed('cone', (20.0, 3.0))
+    truth = truth_along(0.0, 20.0)
+    messages = []
+    for t in range(21):
+        jump = 1.5 if t >= 10 else 0.0
+        frames = {'map_odom': [0.0, jump, 0.0], 'odom_base': [float(t), 0.0, 0.0]}
+        # In odom the cone is at (20, 3); in map, by map -> odom, (20, 3 + jump).
+        messages.append([float(t), [[4, 'unknown', 20.0, 3.0 + jump, 0.4, 0.4, 0.0, 0.0]],
+                         frames])
+    assert ps.score([ps.Placed('cone', (20.0, 3.0))], messages, truth, AREA) == [4]
+    placed = ps.on_truth(messages, truth)
+    assert ps.score([cone], placed, truth, AREA) == []
+    assert cone.kept == cone.in_view and max(cone.off) < 1e-9
+
+
+def test_on_truth_moves_speeds_and_keeps_old_runs():
+    truth = [(0.0, 10.0, 0.0, math.pi / 2)]
+    frames = {'map_odom': [0.0, 0.0, 0.0], 'odom_base': [0.0, 0.0, 0.0]}
+    thing = [1, 'car', 2.0, 0.0, 4.5, 1.8, 1.0, 0.0, 1.5]
+    (t, (moved,), out_frames), = ps.on_truth([[0.0, [thing], frames]], truth)
+    # The car truly faces +y at (10, 0): 2 m ahead of it is (10, 2); its speed turns too.
+    assert moved[2:4] == pytest.approx([10.0, 2.0])
+    assert moved[6:8] == pytest.approx([0.0, 1.0])
+    assert moved[8] == 1.5
+    assert out_frames['map_odom'][2] == pytest.approx(math.pi / 2)
+    old = [[0.0, [[1, 'car', 2.0, 0.0, 4.5, 1.8]]]]
+    assert ps.on_truth(old, truth) == old
+
+
+def test_turned_boxes_and_moving_statics_are_counted():
+    car = ps.Placed('car', (20.0, 3.0), heading=0.0)
+    along = [1, 'truck', 20.3, 3.0, 4.5, 1.2, 0.0, 0.0]
+    across = [2, 'truck', 20.0, 4.6, 1.2, 4.5, 0.0, 0.0]
+    unnamed = [3, 'unknown', 20.0, 4.6, 1.2, 4.5, 0.0, 0.0]
+    sliding = [5, 'unknown', 30.0, 0.0, 0.3, 0.3, 1.2, 0.0]
+    frames = {'map_odom': [0.0, 0.0, 0.0], 'odom_base': [0.0, 0.0, 0.0]}
+    messages = [[float(t), [along, across, unnamed, sliding], frames] for t in range(4)]
+    assert ps.oddities([car], messages) == [5]
+    assert car.turned == 4 and car.turned_ids == {2}
+    # map -> odom turned 90°: the box along odom's x lies across the map's.
+    car = ps.Placed('car', (20.0, 3.0), heading=0.0)
+    turned = {'map_odom': [0.0, 0.0, math.pi / 2], 'odom_base': [0.0, 0.0, 0.0]}
+    ps.oddities([car], [[0.0, [along], turned]])
+    assert car.turned == 1
+    # Without frames, no turned box can be told.
+    car = ps.Placed('car', (20.0, 3.0), heading=0.0)
+    ps.oddities([car], [[0.0, [across]]])
+    assert car.turned == 0
+
+
+def test_each_placed_thing_has_its_row():
+    placed = [ps.Placed('car', (1.0, 2.0), heading=0.0, in_view=4, kept=2, named=1,
+                        off=[0.5, 0.7], turned=3, turned_ids={9}),
+              ps.Placed('cone', (5.0, 0.0))]
+    text = ps.each(placed)
+    assert '| 1 car | 1.0, 2.0 | 50 | 0.60 | 50 | 3 (1) |' in text
+    assert '| 2 cone | 5.0, 0.0 | - | - | - | - |' in text
+    table = ps.table(placed, [], moving=[4, 5], as_kept=2)
+    assert "(on the car's true pose; 2 by map -> odom)" in table
+    assert 'Turned boxes: 3 messages (1 thing)' in table
+    assert 'Moving statics: 2 things' in table

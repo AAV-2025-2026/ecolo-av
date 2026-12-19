@@ -26,13 +26,16 @@ Never the real car: it refuses any domain outside 61-80.
 
 The run's folder (`--out`, ~/aav-tests/courses/<time>-<name>): `truth.csv` (s, x, y, yaw),
 `things.jsonl` (what /world/things said, in the map frame: `pixi run perception` scores it),
+`detections.jsonl` (the detector's boxes, beside it),
 `result.yaml` (the score), `path.png` (the drive from above), `course.log` (the car's).
 Ends 0: passed, 1: not, 2: can't run.
 
 The course's area goes to both costmaps first, as a fence (`courses.fence`, lethal outside):
 the planner keeps the car inside, as the score wants (`--no-fence`: not).
 
-Subscribes  /vehicle/sim/truth (nav_msgs/Odometry), and what `virtual_goal.GoalSender` does
+Subscribes  /vehicle/sim/truth (nav_msgs/Odometry), /world/things (aav_interfaces/Things),
+            /perception/detections (vision_msgs/Detection2DArray), TF, and what
+            `virtual_goal.GoalSender` does
 Publishes   /drivers/nav/costmap/painted (nav2_msgs/Costmap, latched: the fence)
 Calls       /vehicle/sim/spawn_entity (simulation_interfaces/SpawnEntity),
             /vehicle/sim/set_entity_state (simulation_interfaces/SetEntityState, the people),
@@ -222,8 +225,8 @@ def drive(course, truth_file, fenced=True, things_file=None):
     Return (arrived, why not). Every true pose goes into `truth_file` from the first goal on.
     `fenced`: the area's edge is painted into the costmaps first (courses.fence).
     `things_file`: each /world/things message from the first goal on, as one JSON line in
-    the map frame (by the map -> odom tf): [t, [[id, kind, x, y, length, width], ...]];
-    `pixi run perception` scores it (perception_score.py).
+    the map frame (by the map -> odom tf), as `watch_things` says; `pixi run perception`
+    scores it (perception_score.py).
     """
     from nav_msgs.msg import Odometry
     import rclpy
@@ -241,9 +244,10 @@ def drive(course, truth_file, fenced=True, things_file=None):
                          2.0 * math.atan2(q.z, q.w)))
 
     node.create_subscription(Odometry, '/vehicle/sim/truth', truth, 50)
-    seen_things = []
+    seen_things, boxes = [], []
     if things_file is not None:
         seen_things = watch_things(node, on)
+        boxes = watch_boxes(node, on)
     if fenced:
         # The area's edge, as a painting both costmaps keep (latched): the planner keeps
         # the car inside it, as the score does (courses.fence).
@@ -311,15 +315,47 @@ def drive(course, truth_file, fenced=True, things_file=None):
         if things_file is not None:
             with open(things_file, 'w') as f:
                 f.writelines(json.dumps(line) + '\n' for line in seen_things)
+            with open(things_file.with_name('detections.jsonl'), 'w') as f:
+                f.writelines(json.dumps(line) + '\n' for line in boxes)
         node.destroy_node()
         rclpy.try_shutdown()
+
+
+def watch_boxes(node, on):
+    """
+    Keep each /perception/detections message while `on[0]`; return the list.
+
+    Each kept: [t, frame, [[label, score, u, v, width, height], ...]] (pixels, the box's
+    middle and size): what the detector said, to tell a thing never named because nothing
+    boxed it from one boxed but not matched.
+    """
+    from vision_msgs.msg import Detection2DArray
+    import virtual_goal
+
+    kept = []
+
+    def heard(msg):
+        if not on[0]:
+            return
+        kept.append([virtual_goal.seconds(msg.header.stamp), msg.header.frame_id, [
+            [d.results[0].hypothesis.class_id if d.results else '',
+             round(d.results[0].hypothesis.score, 3) if d.results else 0.0,
+             round(d.bbox.center.position.x, 1), round(d.bbox.center.position.y, 1),
+             round(d.bbox.size_x, 1), round(d.bbox.size_y, 1)] for d in msg.detections]])
+
+    node.create_subscription(Detection2DArray, '/perception/detections', heard, 10)
+    return kept
 
 
 def watch_things(node, on):
     """
     Keep each /world/things message, in the map frame, while `on[0]`; return the list.
 
-    Each kept: [t, [[id, kind, x, y, length, width], ...]] (t: the message's stamp, s).
+    Each kept: [t, [[id, kind, x, y, length, width, vx, vy, height], ...], frames] (t: the
+    message's stamp, s; vx, vy turned into the map frame; the boxes keep odom's axes).
+    `frames`: {'map_odom': [x, y, yaw], 'odom_base': [x, y, yaw]}, the newest of each when
+    the message came: the car's place in odom lets `perception_score.py` put the things
+    on the car's true pose instead, so a map -> odom jump is not scored as perception's.
     """
     from aav_interfaces.msg import Things
     from rclpy.time import Time
@@ -330,19 +366,26 @@ def watch_things(node, on):
     node._course_tf = tf2_ros.TransformListener(buffer, node)   # kept alive with the node
     kept = []
 
+    def pose(parent, child):
+        tf = buffer.lookup_transform(parent, child, Time())
+        tr, q = tf.transform.translation, tf.transform.rotation
+        return [round(tr.x, 3), round(tr.y, 3), round(2.0 * math.atan2(q.z, q.w), 5)]
+
     def heard(msg):
         if not on[0]:
             return
         try:
-            tf = buffer.lookup_transform('map', msg.header.frame_id, Time())
+            map_odom = pose('map', msg.header.frame_id)
+            odom_base = pose(msg.header.frame_id, 'base_link')
         except tf2_ros.TransformException:
             return
-        tr, q = tf.transform.translation, tf.transform.rotation
-        yaw = 2.0 * math.atan2(q.z, q.w)
+        tx, ty, yaw = map_odom
         c, s = math.cos(yaw), math.sin(yaw)
         kept.append([virtual_goal.seconds(msg.header.stamp), [
-            [t.id, t.kind, round(tr.x + c * t.x - s * t.y, 3), round(tr.y + s * t.x + c * t.y, 3),
-             round(t.length, 2), round(t.width, 2)] for t in msg.things]])
+            [t.id, t.kind, round(tx + c * t.x - s * t.y, 3), round(ty + s * t.x + c * t.y, 3),
+             round(t.length, 2), round(t.width, 2),
+             round(c * t.vx - s * t.vy, 3), round(s * t.vx + c * t.vy, 3), round(t.height, 2)]
+            for t in msg.things], {'map_odom': map_odom, 'odom_base': odom_base}])
 
     node.create_subscription(Things, '/world/things', heard, 10)
     return kept

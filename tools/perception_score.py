@@ -26,6 +26,21 @@ messages while the car was within RANGE m of it:
 **Made up**: a thing inside the course's area, MATCH m or more from everything placed, in
 FALSE_LEAST messages or more (one id counted once).
 
+| Also counted | Means |
+|---|---|
+| turned boxes | the messages (and things) where a vehicle-named box within TURN_REACH m of a
+| | placed car lies across it: its long side more than 45° from the car's way |
+| moving statics | things moving MOVING m/s or more in FALSE_LEAST messages or more: everything the
+| | perception course places stands still (a course with walkers counts them too) |
+| each placed thing | kept, off, named and turned, one row each: the car seen from behind apart |
+
+**On the car's true pose** (19 Dec): the things are tracked in odom and the run turned them
+into the map frame by the localization's map -> odom, so a map -> odom jump (1-2 m late in
+the perception course's runs) moved every thing with it and was scored as perception's.
+Where a run kept the frames (`course_run.watch_things`, 19 Dec), the things are put on the
+car's true pose instead (`on_truth`): the score is perception's alone. Older runs are scored
+as they were kept.
+
 Ravensim's cones are plain: the camera's detector (COCO) can't name them. Its person is a
 figure since 19 Dec (models/person; a grey post before, named 0 %), so the car's and the
 person's "named" say something in the simulator. On the real car the
@@ -53,6 +68,8 @@ RANGE = 20.0        # m: a thing counts while the car is this near it
 MATCH = 1.0         # m: a thing this near a placed thing's middle is it (a car: CAR_MATCH)
 CAR_MATCH = 1.5     # m: a car's box is 2 m long: its middle wanders more
 FALSE_LEAST = 3     # messages: a made-up thing must last this long to count
+TURN_REACH = 3.0    # m: a vehicle box this near a placed car's middle may be it, turned
+MOVING = 0.5        # m/s: faster, a thing moves (things-core's still_speed)
 OUT = Path.home() / 'aav-tests' / 'perception'
 NAMED = ('things:=true', 'things_names:=true')   # sim.launch.py: things take the detector's names
 
@@ -77,11 +94,14 @@ class Placed:
 
     kind: str
     middle: tuple
+    heading: float = None   # rad, map: the way it faces (a car's length lies along it)
     in_view: int = 0
     kept: int = 0
     named: int = 0
     first_at: float = None
     off: list = field(default_factory=list)
+    turned: int = 0         # messages with a vehicle box across it (`oddities`)
+    turned_ids: set = field(default_factory=set)
 
     @property
     def found(self):
@@ -90,18 +110,66 @@ class Placed:
 
 def placed_things(course):
     """Return a Placed for each of the course's things and cones."""
-    return ([Placed(t.kind, t.middle()) for t in course.things] +
+    return ([Placed(t.kind, t.middle(), t.pose.yaw if t.kind == 'car' else None)
+             for t in course.things] +
             [Placed('cone', c) for c in course.cones])
 
 
-def car_at(truth, t):
-    """Return the car's (x, y) nearest time `t`; `truth` sorted rows of (s, x, y, yaw)."""
+def pose_at(truth, t):
+    """Return the car's (x, y, yaw) nearest time `t`; `truth` sorted rows of (s, x, y, yaw)."""
     if not truth:
         return None
     i = bisect.bisect_left(truth, (t,))
     near = min((j for j in (i - 1, i) if 0 <= j < len(truth)),
                key=lambda j: abs(truth[j][0] - t))
-    return truth[near][1], truth[near][2]
+    return truth[near][1:4]
+
+
+def car_at(truth, t):
+    """Return the car's (x, y) nearest time `t`; `truth` sorted rows of (s, x, y, yaw)."""
+    pose = pose_at(truth, t)
+    return None if pose is None else pose[:2]
+
+
+def compose(a, b):
+    """Return the 2D pose a * b; each (x, y, yaw)."""
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return (a[0] + c * b[0] - s * b[1], a[1] + s * b[0] + c * b[1], a[2] + b[2])
+
+
+def inverse(a):
+    """Return the 2D pose a's inverse."""
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return (-c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2])
+
+
+def on_truth(messages, truth):
+    """
+    Return `messages` with each thing put on the car's true pose instead of map -> odom.
+
+    A message that kept its frames ({'map_odom', 'odom_base'}, 19 Dec): odom is placed so
+    the car (odom -> base_link) sits on its truth at the message's time, and each thing,
+    its speed and its box's axes move with it. A message without frames stays as it is.
+    """
+    out = []
+    for t, things, *rest in messages:
+        frames = rest[0] if rest else None
+        car = pose_at(truth, t)
+        if not frames or car is None:
+            out.append([t, things, *rest])
+            continue
+        true_odom = compose(car, inverse(frames['odom_base']))
+        move = compose(true_odom, inverse(frames['map_odom']))
+        c, s = math.cos(move[2]), math.sin(move[2])
+        moved = []
+        for thing in things:
+            x, y, *_ = compose(move, (thing[2], thing[3], 0.0))
+            row = list(thing[:2]) + [x, y] + list(thing[4:6])
+            if len(thing) >= 8:
+                row += [c * thing[6] - s * thing[7], s * thing[6] + c * thing[7], *thing[8:]]
+            moved.append(row)
+        out.append([t, moved, {**frames, 'map_odom': list(true_odom)}])
+    return out
 
 
 def score(placed, messages, truth, area):
@@ -112,7 +180,7 @@ def score(placed, messages, truth, area):
     `truth`: the car's (s, x, y, yaw) rows, sorted; `area`: the course's ring (map frame).
     """
     made_up = {}
-    for t, things in messages:
+    for t, things, *_ in messages:
         car = car_at(truth, t)
         if car is None:
             continue
@@ -143,6 +211,41 @@ def score(placed, messages, truth, area):
     return sorted(i for i, n in made_up.items() if n >= FALSE_LEAST)
 
 
+def across(a, b):
+    """Return True when two ways (rad) differ by more than 45°, either end of each alike."""
+    d = (a - b) % math.pi
+    return math.pi / 4 < d < 3 * math.pi / 4
+
+
+def oddities(placed, messages):
+    """
+    Count turned boxes into `placed`'s cars; return the moving statics' ids.
+
+    A box lies along odom's axes: its long side's way in the map frame is map -> odom's yaw
+    (the message's frames), or that plus 90° when it is wider than long. A message without
+    frames counts no turned box. Moving: MOVING m/s or more (vx, vy kept since 19 Dec).
+    """
+    moving = {}
+    for t, things, *rest in messages:
+        axis = rest[0]['map_odom'][2] if rest and rest[0] else None
+        for thing in things:
+            thing_id, kind, x, y, length, width, *speed = thing
+            if len(speed) >= 2 and math.hypot(speed[0], speed[1]) >= MOVING:
+                moving[thing_id] = moving.get(thing_id, 0) + 1
+            if axis is None or not named_right('car', kind):
+                continue
+            if max(length, width) < 1.5 * min(length, width):
+                continue        # near square: no way to tell
+            way = axis + (0.0 if length >= width else math.pi / 2)
+            for p in placed:
+                if (p.heading is not None and
+                        math.hypot(x - p.middle[0], y - p.middle[1]) <= TURN_REACH and
+                        across(way, p.heading)):
+                    p.turned += 1
+                    p.turned_ids.add(thing_id)
+    return sorted(i for i, n in moving.items() if n >= FALSE_LEAST)
+
+
 def rows(placed):
     """Return one row a kind: (kind, placed, found, kept %, first at m, off m, named %)."""
     out = []
@@ -160,8 +263,30 @@ def rows(placed):
     return out
 
 
-def table(placed, made_up):
-    """Return the score as Markdown."""
+def each(placed):
+    """Return one Markdown row a placed thing: where, kept, off, named, turned."""
+    def num(v, digits=0):
+        return '-' if v is None else f'{v:.{digits}f}'
+
+    lines = ['| Thing | At (x, y) | Kept % | Off (m) | Named % | Turned |',
+             '|---|---|---:|---:|---:|---:|']
+    for n, p in enumerate(placed, 1):
+        kept = 100.0 * p.kept / p.in_view if p.in_view else None
+        named = 100.0 * p.named / p.kept if p.kept else None
+        off = statistics.mean(p.off) if p.off else None
+        turned = f'{p.turned} ({len(p.turned_ids)})' if p.heading is not None else '-'
+        lines.append(f'| {n} {p.kind} | {p.middle[0]:.1f}, {p.middle[1]:.1f} | {num(kept)} | '
+                     f'{num(off, 2)} | {num(named)} | {turned} |')
+    return '\n'.join(lines)
+
+
+def table(placed, made_up, moving=None, as_kept=None):
+    """
+    Return the score as Markdown.
+
+    `moving`: the moving statics' ids (`oddities`); `as_kept`: the made-up count in the
+    map frame, where the things were put on the car's true pose (`on_truth`).
+    """
     def num(v, digits=0):
         return '-' if v is None else f'{v:.{digits}f}'
 
@@ -172,7 +297,17 @@ def table(placed, made_up):
                      f'{num(off, 2)} | {num(named)} |')
     lines += ['', f'Made up: {len(made_up)} thing{"" if len(made_up) == 1 else "s"} inside '
               f'the area, {MATCH:g} m or more from everything placed, in {FALSE_LEAST} '
-              'messages or more.']
+              'messages or more' + ('.' if as_kept is None else
+                                    f" (on the car's true pose; {as_kept} by map -> odom).")]
+    cars = [p for p in placed if p.heading is not None]
+    if cars:
+        turned = sum(p.turned for p in cars)
+        ids = len(set().union(*(p.turned_ids for p in cars)))
+        lines.append(f'Turned boxes: {turned} message{"" if turned == 1 else "s"} '
+                     f'({ids} thing{"" if ids == 1 else "s"}): a vehicle box across a car.')
+    if moving is not None:
+        lines.append(f'Moving statics: {len(moving)} thing{"" if len(moving) == 1 else "s"} '
+                     f'moving {MOVING:g} m/s or more in {FALSE_LEAST} messages or more.')
     return '\n'.join(lines)
 
 
@@ -187,14 +322,19 @@ def read_run(folder):
 
 
 def score_folder(course, folder):
-    """Score one run's folder; write its perception.md; return (placed, made_up)."""
-    messages, truth = read_run(folder)
+    """Score one run's folder; write its perception.md; return (placed, made_up, text)."""
+    kept, truth = read_run(folder)
+    as_kept = len(score(placed_things(course), kept, truth, course.ring()))
+    messages = on_truth(kept, truth)
     placed = placed_things(course)
     made_up = score(placed, messages, truth, course.ring())
+    moving = oddities(placed, messages)
+    framed = any(len(m) > 2 for m in kept)
+    text = (table(placed, made_up, moving, as_kept if framed else None) + '\n\n' +
+            each(placed))
     (folder / 'perception.md').write_text(
-        f'# Perception: {course.name}\n\n{len(messages)} things messages.\n\n'
-        + table(placed, made_up) + '\n')
-    return placed, made_up
+        f'# Perception: {course.name}\n\n{len(messages)} things messages.\n\n{text}\n')
+    return placed, made_up, text
 
 
 def main(argv=None):
@@ -210,8 +350,7 @@ def main(argv=None):
         print(f'perception: {e}', file=sys.stderr)
         return 2
     if args.score:
-        placed, made_up = score_folder(course, args.score)
-        print(table(placed, made_up))
+        print(score_folder(course, args.score)[2])
         return 0
 
     import course_run
@@ -228,14 +367,14 @@ def main(argv=None):
             print(f'perception: run {n}: no run: {why}', file=sys.stderr)
             report += [f'## Run {n}: no run ({why})', '']
             continue
-        placed, made_up = score_folder(course, out)
+        placed, made_up, text = score_folder(course, out)
         every += placed
         all_made_up += len(made_up)
         drove = 'the course passed' if result is not None and result.ok else \
             f'the course did not pass{": " + why if why else ""}'
-        report += [f'## Run {n} ({drove})', '', table(placed, made_up), '']
+        report += [f'## Run {n} ({drove})', '', text, '']
         print(f'run {n} ({drove}):')
-        print(table(placed, made_up))
+        print(text)
     if len(every) > len(placed_things(course)):
         report += ['## All runs', '', table(every, list(range(all_made_up))), '']
     (folder / 'perception.md').write_text('\n'.join(report))
