@@ -38,14 +38,14 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 
 | Module | Holds | From |
 |---|---|---|
-| `groups` | `group`, `to_frame`, `Group`, `GroupShape` | `groups.py` |
+| `groups` | `group`, `to_frame`, `Group`, `GroupShape` (`along_sight`, `joins`: far off, the gap reaches further along the line of sight, 19 Dec) | `groups.py` |
 | `ahead` | `ahead`, `Ahead`, `Seconds`, `HORIZONS`, `widest_sigma`: where each thing will be 0.5, 1, 2, 3 s on, its filter run on with no sightings, so the doubt grows (rung 7, 29 Nov) | new |
 | `tracker` | `Tracker` (`step`, `radar`, `expire`, `at`, `rename`), `Track`, `TrackerShape`, `predict` (the motion model per kind, TODO 217, went on 13 Dec: tag `save/things-per-kind-2026-12-13`) | `tracker.py` |
 | `radar` | `clusters`: a cluster cloud's rows as speeds along rays, in odom | `things_node.py` `use_clusters` |
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
 | `tf_wait` | `Waiting`, `Step` (an enum), `decide` | `tf_wait.py` |
 | `naming` | `Namer` (`name`, `name_at`), `Lens`, `CameraMount`, `Axes` (an enum), `Standing` (with its `yaw`), `Place`, `thing_box`, `iou`, `best_label_by`, `CAR_SIZED` | `naming.py`, the Python `ground.py` (now `aav_camera_obstacles`' `ground-core`); the parked car's rules, 17 Dec |
-| `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face). A near-square end (`SQUARE`) grows along the line of sight (17 Dec: it flipped across the road). `Wholes` holds each thing's way while it stays still (17 Dec, below) | new |
+| `whole` | `whole`, `Outline`, `is_vehicle`: a thing the camera named a vehicle goes out with a car's length (4.5 m), grown on the side the lidar can't see; the tracker keeps the face it saw (15 Dec, the parked-car runs: the box was only the near face). A near-square end (`SQUARE`) grows along the line of sight (17 Dec: it flipped across the road). `Wholes` holds each thing's way while it stays still (17 Dec, below). It grows only into what the lidar could have missed (`unseen_at_most`, 19 Dec): a side seen at a glance reaches at most two beams' spacing past its last hit | new |
 | `looks` | `colour`, `caption` | `looks.py` |
 | `cloud` | named columns of a `PointCloud2`, any number type | new |
 
@@ -165,6 +165,7 @@ So ours: about 300 lines of numpy, with tests.
 |---|---|---|
 | `gap` | 0.6 m | cubes this close make one thing |
 | `min_cubes`, `max_size` | 2, 8 m | noise below, walls above |
+| `beam_step`, `graze`, `max_reach` | 0.2°, 3.5°, 2 m | far off, cubes join within `gap` across the line of sight and `r · tan(beam_step) / sin(graze)` along it (`max_reach` at most): a side seen at a glance stays one thing (19 Dec; `graze` π/2: `gap` alone) |
 | `gate` | 2 m | farther from a thing is another thing |
 | `confirm` | 3 | clouds seen before it is listed |
 | `keep`, `keep_blind`, `blind_range` | 3 s, 30 s, 4 m | the memory |
@@ -244,6 +245,20 @@ things on the car's true pose (a map → odom jump is localization's, not percep
 
 The scores: [docs/trials.md](../../../docs/trials.md#the-perception-course-19-dec).
 
+### Moving statics and the parked car's box (19 Dec, 0.8 row 5a)
+
+`pixi run perception`, the cubes recorded beside each run and played through
+`things-core` (`cargo run --release -p things-core --example replay -- CUBES.jsonl`).
+
+| Seen | Cause | Now |
+|---|---|---|
+| 1-2 cube pieces of a parked car's side, 22-30 m off, moving 1-5 m/s for under a second (3-9 a run) | the side seen at a 4-5° glance: one beam every 0.8-1.5 m along it, each hit its own group with `gap` alone, and each hit moves with the car (a beam keeps its bearing) | `groups`: far off, the gap reaches along the line of sight (`beam_step`, `graze`, `max_reach`); across it stays `gap`, so a person beside a car stays apart. 0-1 a run, none of a car |
+| a named parked car's box 4.5 m, its middle 1 m off | `whole` grew every vehicle to a sedan's length, even when the lidar saw its end and its side's last hit (Ravensim's car is our own 2.1 m car) | `whole::unseen_at_most`: a side seen at a glance reaches at most two beams' spacing and a cube past its last hit; `Wholes` holds the smallest bound while it stays still. Seen end on, or under 3.5°: 4.5 m as before. Off 1.0 → 0.2 m |
+
+Walkers and an oncoming car are found moving as soon as before (`sim-check
+--people-only`, `--movers-only`). Grouping costs 0.25 ms for a 695-cube cloud, not 0.15
+(`--example timing`). The scores: [docs/trials.md](../../../docs/trials.md#moving-statics-and-the-parked-cars-box-19-dec).
+
 ## Invariants
 
 - The same answers as the Python modules: `tests/vectors.rs` reads `vectors.json`, a golden
@@ -255,5 +270,7 @@ The scores: [docs/trials.md](../../../docs/trials.md#the-perception-course-19-de
 
 ```sh
 cd ros/perception/aav_things && pixi run cargo test -p things-core
+# recorded cubes through grouping and the tracker: which things moved
+pixi run cargo run --release -p things-core --example replay -- CUBES.jsonl
 pixi run build && colcon test --packages-select aav_things
 ```

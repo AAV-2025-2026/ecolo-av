@@ -252,7 +252,7 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
         scene: (!s.scene.is_empty()).then(|| SceneFile::new(PathBuf::from(&s.scene))),
         names: s.names,
         namer: s.namer,
-        wholes: Wholes::default(),
+        wholes: Wholes::new(s.groups.beam_step),
         min_score: s.min_score,
         lenses: Vec::new(),
         things: node.create_publisher("/world/things".keep_last(10))?,

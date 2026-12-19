@@ -15,7 +15,7 @@
 //! |---|---|---|
 //! | [`ahead`] | [`ahead()`], [`Ahead`], [`Seconds`], [`HORIZONS`]: where each thing will be, its doubt growing (rung 7) | new |
 //! | [`groups`] | [`Group`], [`GroupShape`], [`group`], [`to_frame`] | `groups.py` |
-//! | [`whole`] | [`whole()`], [`Outline`], [`whole::Wholes`]: a named vehicle's box grown from the face the lidar sees to a car's length, on the far side, the way held while it stays still | new (15 Dec) |
+//! | [`whole`] | [`whole()`], [`Outline`], [`whole::Wholes`]: a named vehicle's box grown from the face the lidar sees to a car's length, on the far side, the way held while it stays still, grown only into what the lidar could have missed | new (15 Dec) |
 //! | [`tracker`] | [`Tracker`], [`Track`], [`TrackerShape`], [`RadarCluster`], [`predict`], [`ground_radial_speed`] | `tracker.py` |
 //! | [`radar`] | [`radar::clusters`]: a cluster cloud's rows to [`RadarCluster`]s | `things_node.py` `use_clusters` |
 //! | [`background`] | [`Background`], [`ChunkBackground`], [`new_only`] | `background.py` |

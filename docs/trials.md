@@ -604,7 +604,7 @@ Found and kept: every thing, 100 % (before 3: car 3 kept 47 %, its box turned of
 * **Moving statics**: about the same (3-9 before, 4-8 after). They are not walls: almost
   all are 1-2 cube pieces of car 3's side, 22-30 m off, 1.25 m high, which the lidar's
   rings hit in a different place each look, so each piece moves 1-5 m/s for under a
-  second. Grouping, not tracking: still open (TODO 0.8, row 5).
+  second. Grouping, not tracking: fixed the same day ([below](#moving-statics-and-the-parked-cars-box-19-dec)).
 * **Walls**: none on this course. `things-core`'s test plays a wall coming into view:
   0.75 m/s learnt before, under 0.1 after, coming or going.
 
@@ -621,6 +621,78 @@ Found and kept: every thing, 100 % (before 3: car 3 kept 47 %, its box turned of
   things:=true --launch things_names:=true`): PASS; the walker named a person in 70 % of
   the looks while 2-20 m in front (within 45° of the nose), 66 % on 19 Dec before (8bcac31f9).
 * `pixi run nightly --runs 1`: s-course, s-course-walker and the parked car all PASS.
+
+## Moving statics and the parked car's box (19 Dec)
+
+0.8 row 5a: `pixi run perception`, 3 runs each, one at a time on this MacBook. The fixes:
+`aav_things`' [README](../ros/perception/aav_things/README.md#moving-statics-and-the-parked-cars-box-19-dec-08-row-5a).
+
+### Scores
+
+| Runs | Moving statics | Car named % | Car off (m) | Person named % | Made up |
+|---|---|---|---|---|---|
+| before | 3, 9, 4 | 97, 97, 96 | 1.02, 1.01, 1.00 | 47, 48, 83 | 1, 4, 0 |
+| the grouping | 0, 0, 1 | 100, 100, 100 | 1.03, 1.01, 1.06 | 47, 91, 48 | 1, 1, 1 |
+| **the grouping and the box** | **1, 0, 0** | **100, 100, 100** | **0.21, 0.23, 0.24** | 47, 90, 48 | **0, 0, 0** |
+
+* The moving statics left: a campus stop sign and a thin pole off the lot (20-26 m, 0.8-1.0
+  m/s in 3 messages); none of a car.
+* Person named: the person on the right is named 0 % in 2 runs of 3, before and after:
+  the camera, not the grouping (found and kept 100 %, 0.08-0.10 m off, in every run).
+* The named car's box: 4.50 m long (the median) before, 2.66 m after; Ravensim's car
+  is 2.1 m, 2.35 m as cubes.
+
+### The cause, from the cubes
+
+The cubes and the car's pose recorded beside each run, played through `things-core`
+(`cargo run --example replay`):
+
+| What | Seen |
+|---|---|
+| car 3's near end | dense: a cube every 0.1 m across it |
+| its side, at a 4-5° glance 22-30 m off | one hit every 0.8-1.5 m along it: a beam every 0.2°, so `r · 0.0035 / sin g` apart |
+| with `gap` (0.6 m) alone | each hit (2 cubes, two rings) its own group |
+| each look | the hit moves: a beam keeps its bearing as the car drives on |
+| the tracker | a 2-cube thing moving 1-5 m/s, under a second |
+
+Replayed, all of car 3's and car 1's pieces went with the new grouping (9, 13, 12 to 8,
+11, 8; what is left is off the lot, where the saved map drops it live).
+
+### Moving things still found as fast
+
+`sim-check --people-only` (2 runs each) and `--movers-only` (1 each), before against after:
+
+| Case | Before | After |
+|---|---|---|
+| walker along the road: found; moving (half its speed) | 0.39 s; 0.57, 0.57 s | 0.39-0.40 s; 0.58, 0.58 s |
+| walker crossing: found; moving | 0.40 s; 0.43, 0.36 s | 0.39-0.40 s; 0.39, 0.35 s |
+| speed error, first 6 s (along, crossing) | 0.17-0.18, 0.11-0.12 m/s | 0.18-0.19, 0.10 m/s |
+| oncoming car: held, clear | yes, 1.93 m | yes, 1.92 m |
+| cross traffic | FAIL (never held) | FAIL (never held): the same, not this change |
+
+### Which side was wrong: the box
+
+| Evidence | Says |
+|---|---|
+| the lidar sees car 3's end and its side's last hit, 2.1 m apart | the car ends there |
+| the box grew 2.4 m past it, where beams went on to the ground | the box claimed space the lidar saw empty |
+| Ravensim's car is our own car (2.1 m), as every other virtual car in the twin | a real vehicle; a short car or a cart on campus is the same |
+
+So the box grows only into what the lidar could have missed: past a side's last hit, at
+most two beams' spacing and a cube. Seen end on, or at a glance under 3.5°, it still
+grows to 4.5 m.
+
+`sim-check --parked-car-only` (seen from behind, 1 run; before: the 19 Dec row above):
+
+| | Named | Its box's middle at the closest | Clear | Barrier stops |
+|---|---|---:|---:|---:|
+| before | 17.8 m away | 0.62 m off | 0.94 m | 12 of 1113 ticks |
+| after | 17.8 m away | 0.09 m off | 1.20 m | 0 of 1086 ticks |
+
+Seen end on from behind, its box still goes out 4.5 m; within 6 m, its side seen, it is
+the car's own size.
+
+Cost: grouping a 695-cube cloud 0.15 to 0.25 ms (`--example timing`).
 
 ## The lane layer, gate 1 (18 Dec)
 
