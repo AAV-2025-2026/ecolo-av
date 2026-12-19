@@ -499,6 +499,12 @@ pub enum Input {
     MapEnd,
     /// ① Map: every pass forgotten.
     MapAgain,
+    /// ⑤ Process: what a recording's data allows.
+    ProcJobs(String),
+    /// ⑤ Process: run a job on a recording.
+    ProcRun(String, crate::process::FitJob),
+    /// ⑤ Process: stop the job.
+    ProcStop,
 }
 
 /// A MARK's words from the query: percent-decoded, printable, at most
@@ -573,6 +579,12 @@ impl Input {
             "map_start" => Self::MapStart(crate::record::Place::parse(value("place")?)?),
             "map_end" => Self::MapEnd,
             "map_again" => Self::MapAgain,
+            "proc_jobs" => Self::ProcJobs(value("bag").and_then(plain)?.to_owned()),
+            "proc_run" => Self::ProcRun(
+                value("bag").and_then(plain)?.to_owned(),
+                crate::process::FitJob::parse(value("job")?)?,
+            ),
+            "proc_stop" => Self::ProcStop,
             _ => return None,
         })
     }
@@ -747,6 +759,8 @@ pub struct PlacesView {
     pub map: crate::map_live::MapView,
     /// ② Watch: the graphs' lines and the Body panel (the feed puts them in).
     pub watch: Option<crate::watch::WatchView>,
+    /// ⑤ Process: the recordings, their jobs, the parked rule, the job running.
+    pub process: crate::process::ProcessView,
     /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
     /// says "bake on a laptop".
     pub real_car: bool,
@@ -782,6 +796,7 @@ pub struct Places {
     record: VecDeque<String>,
     strip: crate::record::Strip,
     live: crate::map_live::Live,
+    process: crate::process::Processing,
     /// When ① Map's summary was last made again.
     live_at: Option<Instant>,
 }
@@ -809,6 +824,7 @@ impl Places {
             hall,
             strip: crate::record::Strip::new(enabled, repo.clone()),
             live: crate::map_live::Live::default(),
+            process: crate::process::Processing::new(repo.clone()),
             live_at: None,
             repo,
             scene,
@@ -925,6 +941,9 @@ impl Places {
             Input::MapStart(place) => self.live.start_pass(place, now),
             Input::MapEnd => self.live.end_pass(),
             Input::MapAgain => self.live.clear(),
+            Input::ProcJobs(bag) => self.process.ask_jobs(&bag),
+            Input::ProcRun(bag, job) => self.process.run(&bag, job, now, stamp),
+            Input::ProcStop => self.process.stop("STOP pressed"),
         }
     }
 
@@ -945,6 +964,12 @@ impl Places {
         self.strip.take_marks()
     }
 
+    /// A ⑤ Process job runs on the real car: driving inputs are refused meanwhile.
+    #[must_use]
+    pub fn processing_on_car(&self, kind: Kind) -> bool {
+        self.process.busy() && matches!(kind, Kind::Real | Kind::Stands)
+    }
+
     /// The page is closing: every recorder stops (Ctrl-C to its group).
     pub fn shut(&mut self) {
         self.strip.shut();
@@ -955,10 +980,15 @@ impl Places {
     }
 
     fn beat(&mut self, m: Move, now: Instant, seen: &Seen, news: &News) {
+        let processing = self.processing_on_car(seen.kind);
         match self.held.as_mut() {
             Some(h) if h.m == m => h.beat = now,
             Some(_) => {}
             None if self.needs_release => {}
+            None if processing => {
+                self.said =
+                    Some("a ⑤ Process job runs: STOP it first (no driving meanwhile)".into());
+            }
             None => match self.may_start(seen, news, now) {
                 Ok(n) => {
                     self.held = Some(Held {
@@ -1134,6 +1164,22 @@ impl Places {
         self.start_amcl_in_sim(now, seen, news, stamp);
         self.watch_job(now, stamp);
         self.strip.step(now, stamp);
+        // ⑤ Process: parked means standing, and nobody (the Drive tab, the pedals, a held
+        // move, anyone through the mux) asking for anything.
+        let driving = seen.drive_sending
+            || seen.lab_sending
+            || self.held.is_some()
+            || seen
+                .mux
+                .is_some_and(|c| c.speed.abs() > 1e-6 || c.yaw_rate.abs() > 1e-6);
+        let speed = news
+            .odom_speed
+            .filter(|(_, at)| now.duration_since(*at) < Duration::from_secs(1))
+            .map(|(v, _)| v);
+        self.process.step(seen.kind, speed, driving, now, stamp);
+        for line in self.process.take_record() {
+            self.note(line);
+        }
         if self.live.recording()
             && self
                 .live_at
@@ -1414,6 +1460,7 @@ impl Places {
             strip: self.strip.view(now),
             map: self.live.view(),
             watch: None,
+            process: self.process.view(now),
             real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }

@@ -56,6 +56,7 @@ mod parts;
 #[cfg(feature = "ros")]
 mod parts_ros;
 mod places;
+mod process;
 mod record;
 mod snapshot;
 mod streets;
@@ -2146,7 +2147,13 @@ mod feed {
                     }
                     state.apply(update, now);
                 }
+                // ⑤ Process on the real car: no driving while its job runs (GO's heartbeat
+                // dropped, so the Drive tab lets go within 0.2 s).
+                let processing = places.processing_on_car(state.kind());
                 for (input, at) in inputs.try_iter() {
+                    if processing && input == drive::Input::Go {
+                        continue;
+                    }
                     drive.input(input, at);
                 }
                 for (slot, part) in swaps.try_iter() {
@@ -2206,6 +2213,10 @@ mod feed {
                 }
                 if lab.is_enabled() {
                     for (input, at) in lab_inputs.try_iter() {
+                        // ⑤ Process on the real car: the pedals are refused meanwhile.
+                        if processing && matches!(input, lab::Input::Pedal(_)) {
+                            continue;
+                        }
                         lab.input(input, at, &lab_seen, &stamp);
                     }
                     lab_out = lab.step(now, &lab_seen, &stamp);

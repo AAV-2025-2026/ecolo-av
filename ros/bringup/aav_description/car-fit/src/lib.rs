@@ -6,6 +6,9 @@
 //! | [`springs`] | the body's springs from a drive: each step in the push, least squares, then Nelder-Mead on the step responses | `tools/fit_springs.py` |
 //! | [`steps`] | the steps in a signal | `tools/step_response.py` `steps` |
 //! | [`signals`] | seeded test signals: noise streams, sines, a synthetic drive |
+//! | [`bag`] | a recorded drive's MCAP files and their CDR messages, read with no ROS (Places as the home, step 5) | |
+//! | [`drive`] | a bag's series for the fits, and the jobs its data allows (still stretches, hard stops, steering steps) | |
+//! | [`lag`] | an actuator's first-order lag and dead time from what was asked and what it did | |
 //! | [`gauss`] | a small seeded generator both the Python and these tests use, so the shared vectors need no stored samples | |
 //!
 //! The Python tools stay until a Rust tool reads a bag as they do
@@ -15,7 +18,10 @@
 #![warn(missing_docs, clippy::missing_errors_doc)]
 
 pub mod allan;
+pub mod bag;
+pub mod drive;
 pub mod gauss;
+pub mod lag;
 pub mod signals;
 pub mod springs;
 mod stats;

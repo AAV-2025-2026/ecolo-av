@@ -285,6 +285,15 @@ up to 19 pills (the walker one at about 1 m/s), a stop sign named, every line an
 panel filled; ① Map's two passes along the S: 982 cells, 14 % static (each pass saw
 different ground), 6 moved.
 
+**⑤ Process** (18 Dec; Places as the home, step 5; `web-app/src/process.rs`): the last 12
+tagged recordings (`recording.yaml`), WHAT CAN IT DO? (`do=proc_jobs&bag=`: `car-fit jobs`),
+then a button per job its data allows (`do=proc_run&bag=&job=allan|springs|steer_lag`: `nice
+-n 19 cargo run --release` of `car-fit`, its lines into `<bag>/fit/<job>.yaml`), STOP
+(`do=proc_stop`). On the real car (REAL or STANDS) only while parked: standing under
+0.05 m/s for 10 s with nobody driving (the Drive tab, the pedals, a held move, the mux
+passing anything); the moment that breaks the job gets Ctrl-C through its group, and while
+it runs GO's heartbeat, the Lab's pedals and the held moves are dropped.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards

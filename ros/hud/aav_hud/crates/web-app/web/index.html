@@ -287,6 +287,14 @@ details.why code{white-space:pre-wrap}
     </div>
     <p class="note">Watch never drives: a test drives only from ③ Test. Each place shows what matters there (Ben, 18 Dec): the Lab the noise and naming things,
     the Hall steering, speed and braking, the Test track the same with the model's line, the Campus the map and the controls.</p></div>
+  <div class="card" id="pl-process" hidden><h2>⑤ Process <span class="st" id="pr-parked">-</span></h2>
+    <p class="say" id="pr-say"></p>
+    <table class="jobs"><thead><tr><th>Recording</th><th>Place, step</th><th>Marks</th><th>What its data allows</th><th>Fits written</th></tr></thead><tbody id="pr-rows"></tbody></table>
+    <div class="row"><button id="pr-stop" class="stop">STOP THE JOB</button></div>
+    <pre id="pr-lines" style="max-height:200px;overflow:auto;font-size:12px"></pre>
+    <p class="note">car-fit on a recording, one job at a time, at low priority: the IMU's noise (a still stretch of 30 s or more), the springs (hard stops),
+    the steering's lag (steering steps). On the car only while parked (standing 10 s, nobody driving); anyone driving stops the job, and no one drives while it runs.
+    Each fit goes in the recording's <code>fit/</code> folder. The car's numbers are taken only by RUN ALL's checks, never by hand.</p></div>
   <p class="note">Map a place: record it, bake it. The tests that run there are on the <b>Tests</b> tab, each open once its place is mapped.</p>
   <div id="pl-lab">
   <p id="lab-off" class="warn"></p>
@@ -1342,6 +1350,31 @@ function watchNow(s, p) {
     $("w-model").textContent = model ? "The model's line: the springs' pitch and roll (dotted). Speed and steering get theirs once the car is fitted (⑤ Process, RUN ALL)." : "";
   }
 }
+// ⑤ Process: the recordings, what each allows, the job.
+$("pr-stop").onclick = () => plAct("proc_stop");
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("button[data-proc]");
+  if (b && !b.disabled) plAct(b.dataset.proc, "&bag=" + encodeURIComponent(b.dataset.bag) + (b.dataset.job ? "&job=" + b.dataset.job : ""));
+});
+const JOB_WORDS = {allan: "IMU NOISE", springs: "SPRINGS", steer_lag: "STEERING LAG"};
+function processNow(p, own) {
+  $("pl-process").hidden = plStep !== "process" || !p || !p.process;
+  if ($("pl-process").hidden) return;
+  const pr = p.process, parked = !pr.parked.Err;
+  $("pr-parked").textContent = parked ? "may run" : "not now: " + pr.parked.Err;
+  $("pr-parked").className = "st " + (parked ? "ok" : "bad");
+  $("pr-say").textContent = pr.said || "";
+  $("pr-stop").disabled = !own || !pr.running;
+  $("pr-rows").innerHTML = pr.recordings.map(r => {
+    const j = r.jobs;
+    const allows = !j ? `<button data-proc="proc_jobs" data-bag="${esc(r.name)}"${own ? "" : " disabled"}>WHAT CAN IT DO?</button>`
+      : ["allan", "springs", "steer_lag"].map(k => j[k].ok
+          ? `<button data-proc="proc_run" data-bag="${esc(r.name)}" data-job="${k}"${own && parked && !pr.running ? "" : " disabled"}>${JOB_WORDS[k]}</button> <small>${esc(j[k].what)}</small>`
+          : `<span class="note">${JOB_WORDS[k]}: ${esc(j[k].why)}</span>`).join("<br>");
+    return `<tr><td>${esc(r.name)}</td><td>${esc(r.place)}, ${esc(r.step)}</td><td>${r.marks}</td><td>${allows}</td><td>${esc(r.fits.join(", "))}</td></tr>`;
+  }).join("") || `<tr><td colspan="5" class="note">No recording here yet: press ● REC on any step.</td></tr>`;
+  $("pr-lines").textContent = (pr.running ? `${JOB_WORDS[pr.running[1]]} on ${pr.running[0]}, ${Math.round(pr.running[2])} s\n` : "") + pr.lines.join("\n");
+}
 // ① Map, live: the cells from above, the car in the middle.
 function mapNow(p, own) {
   $("pl-map").hidden = plStep !== "map" || !p;
@@ -1505,14 +1538,14 @@ function placesTab(s) {
   $("pl-off").textContent = place === "lab" || p ? "" : off;
   $("tg-hall-on").hidden = !p; $("pl-lot").hidden = !p;
   if (!p) {
-    stripNow(null, false); mapNow(null, false); watchNow(s, null);
+    stripNow(null, false); mapNow(null, false); watchNow(s, null); processNow(null, false);
     for (const n of ["hall", "campus"]) $("pl-" + n).hidden = true;
     $("tg-hall-why").textContent = off; $("tg-lot-why").textContent = off; $("pl-job").hidden = true; $("tl-job").hidden = true;
     return;
   }
   const own = !!(s.car && s.car.own);
   document.querySelectorAll("#pl-hall button, #pl-lot button[data-pl], #pl-campus button, #tg-hall button").forEach(b => b.disabled = !own);
-  stripNow(p, own); mapNow(p, own); watchNow(s, p);
+  stripNow(p, own); mapNow(p, own); watchNow(s, p); processNow(p, own);
   // Each page shows only its own tool's box (one tool runs at a time, from any page).
   jobBox(place === "lab" ? null : p, place, "pl-job", "pl-job-st", "pl-lines");
   $("pl-said").textContent = p.said || "";

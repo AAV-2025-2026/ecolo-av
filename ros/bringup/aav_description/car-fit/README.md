@@ -10,6 +10,9 @@ Fit the car from its own data, in Rust, with no ROS. Two tools, ported from Pyth
 | `springs` | the body's springs from a drive: the steps in the push, least squares, then Nelder-Mead on the step responses; `vehicle.yaml`'s lines | `tools/fit_springs.py` ([the body on springs](../../../../docs/vehicle-model.md#the-body-on-springs)) |
 | `steps` | the steps in a signal | `tools/step_response.py` `steps` |
 | `gauss` | SplitMix64 and Box-Muller: one seeded stream in Rust and Python | |
+| `bag` | a recording's MCAP files (its folder and `before/`) and their CDR messages, read with no ROS: `Imu`, `Odometry`, `AckermannDriveStamped`, `ActuatorState`, `TwistStamped`. Uncompressed chunks (the record strip's and `tools/record.sh`'s); a zstd chunk (a mapping drive) is skipped and said | new (Places as the home, step 5) |
+| `drive` | a bag's series for the fits; the jobs its data allows: a still stretch of 30 s+ (noise), hard stops of 1.5 m/s²+ (springs), steering steps (lag); `vehicle.yaml`'s wheelbase and centre of mass height | new |
+| `lag` | an actuator's first-order lag and dead time from asked against done: a grid search, the residual against the signal's spread | new |
 
 The level body's self-check uses `allan` live
 ([the design](../../../../docs/designs/2026-12-18_level-body.md), D17, D20).
@@ -19,6 +22,10 @@ The level body's self-check uses `allan` live
 ```sh
 car-fit springs drive.csv --cg-height 0.55 [--wheelbase 1.561]   # vehicle.yaml's body_springs: lines
 car-fit allan still.csv [--rate 200] [--tau-min 0.2]             # each axis's noise; the model's keys
+car-fit springs bags/<rec> --vehicle ../config/vehicle.yaml       # the same from a bag (MCAP, no ROS)
+car-fit allan bags/<rec> [--from S --to S]                       # the longest still stretch, or this one
+car-fit lag bags/<rec> [--what steer|throttle|brake]             # the lag and dead time; the residual
+car-fit jobs bags/<rec>                                          # what the data allows (JSON; the web page's ⑤ Process)
 ```
 
 | CSV | Columns |
@@ -36,9 +43,11 @@ copies none.
   curve point, fit, tone, quality count, model key and fitted spring.
 - Betsi's 12 tests (`tools/tests/test_allan.py`) are ported with the same pass marks
   (`tests/allan.rs`); `test_fit_springs.py`'s five too (`tests/springs.rs`).
-- The Python tools stay until a Rust tool reads a bag and writes `allan.py`'s report, YAML
-  and picture (design D21); then they go, with a `save/` tag.
-- No ROS, no dependencies; `cargo fmt` and `cargo clippy -D warnings` clean.
+- The Python tools stay until the Rust matches them on the same bags (`car-fit` reads bags
+  since 18 Dec; `allan.py`'s picture and report are not ported yet); then they go, with a
+  `save/` tag.
+- No ROS, no dependencies (the MCAP and CDR readers are ours, `bag.rs`); `cargo fmt` and
+  `cargo clippy -D warnings` clean. A short or odd message is an error, never a panic.
 
 ## Verification
 
