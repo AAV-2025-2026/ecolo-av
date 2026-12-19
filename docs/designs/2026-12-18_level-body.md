@@ -28,7 +28,7 @@ This design measures the tilt with the IMU and takes it out of the lidar's pictu
  /localization/      │      │      └──► /localization/level_body/status       (5 Hz)
   odom/local ────────┘      │                 │                   │
                             │                 ▼                   ▼
- vehicle.yaml: the springs, │       the Body tab (web)    the watchdog: WARN only
+ vehicle.yaml: the springs, │   the body panel (0.8)      the watchdog: WARN only
  the pivots, the delays ────┘
                                      /tf ──► voxel_map (level_body:=true): each cloud
                                              levelled with the tilt at its own stamp,
@@ -40,7 +40,7 @@ This design measures the tilt with the IMU and takes it out of the lidar's pictu
 | `level_body` | a new Rust node (`aav_level_body`): the body's tilt from the IMU, the masts from the springs, the frames, the IMU's self-check |
 | the `body` frames | `base_link → body` (the body's sway) and `body → body_lidar` (the lidar's mast): **leaf frames**, the URDF unchanged |
 | `voxel_map` | the costmap's lidar reader: with `level_body:=true` its lidar mount rides `body_lidar` at each cloud's stamp; `deskew:=true` moves each point to the stamp |
-| the Body tab | the web page: pitch, roll and yaw, measured against predicted; the last step against the model; the self-check; the still window's Allan curve |
+| the body panel | **0.8**: the body panel of each place's Watch screen ([Places home](2026-12-18_places-home.md)); 0.7 publishes everything it needs on the status topic |
 | `car-fit` | a Rust crate, no ROS: Betsi's Allan maths and `fit_springs`, ported |
 
 ---
@@ -149,7 +149,7 @@ pitch acceleration); `fit_springs` reads only rates today.
 | D16 | **Ravensim's IMU gets the body's lever arm** (step 3): with `body_springs:=true`, the IMU's point acceleration from its sprung position, not only the plane's | else the simulator can't test D5 (review H3) |
 | D17 | **The self-check while standing**: each still window (30 s, cut at 60 s): gx and gy's mean (the module zeroes their bias when still: a mean off 0 by over 0.005 rad/s says its still filter stopped), each axis's spread against the first window of the run and against `measured.as_found`, the 10 Hz line's size (Goertzel), and the window's Allan curve | the module as the car runs it (review M11). The Allan curve shows only short taus: white noise and the line's hump |
 | D18 | **A warning only**: WARN on the status; the watchdog's `status_level_body` (`stop: false`), added only with `level_body:=true` | news, not a stop; no stale input when it is off (review M12) |
-| D19 | **The Body tab**: the status's values (DiagnosticStatus keys) drawn: three rows (pitch, roll, yaw), measured, predicted and the difference, 20 s lines; **the last step response against the model**; the 10 Hz line's size; the self-check; the Allan curve | so the car can check the springs and the mast against the line (Ben, 18 Dec) |
+| D19 | **The status carries everything a screen needs**: pitch, roll and yaw, measured, predicted and the difference; **the last step response against the model**; the 10 Hz line's size; the self-check's state; the Allan curve. The screen itself is **0.8**: the body panel of each place's Watch screen ([Places home](2026-12-18_places-home.md); Ben, 18 Dec: moved out of 0.7) | so the car can check the springs and the mast against the line (Ben, 18 Dec) |
 | D20 | **`car-fit`**: a Rust crate, no ROS, beside `car-model`: `allan` (Betsi's `allan_core.py`) and `springs` (`fit_springs.py`), matched to the Python by shared vectors (1e-9), Betsi's 12 tests ported; `level_body` uses its Allan maths live | Ben asked for it (TODO 5c); one place for "fit the car from data" |
 | D21 | **The Python stays** until a Rust tool reads a bag and writes `allan.py`'s report, YAML and picture; then it goes, with a `save/` tag | the maths can match before the tool does |
 | D22 | **Switches**: `level_body:=false`, `deskew:=false` by default (`sim.launch.py`, `car.launch.py`, `navigation.launch.py`). Off: no node, no frames, `voxel_map` as today | a challenger beside today's default (CLAUDE.md) |
@@ -196,7 +196,7 @@ p, q, f: the reading turned into `base_link`'s axes by the IMU's mount (`vehicle
 
 ---
 
-## The status and the Body tab
+## The status (for the body panel, 0.8)
 
 `/localization/level_body/status` (`diagnostic_msgs/DiagnosticStatus`, 5 Hz, name
 `level_body`; OK, WARN with the reason, STALE):
@@ -235,7 +235,7 @@ p, q, f: the reading turned into `base_link`'s axes by the IMU's mount (`vehicle
 | 4 | `aav_level_body`: `level-core` (the filter, the slope, the masts, the cap, stale, the self-check, the history) and `level-node` | `cargo test -p level-core`; the node's colcon test |
 | 5 | the launch switches, the contract, the watchdog's input | the launch tests; `test_interfaces` |
 | 6 | `voxel_map` on `body_lidar` at the stamp; deskew | `cargo test`; the node's colcon test |
-| 7 | the Body tab | `cargo test -p web-app` |
+| 7 | **0.8: the Places Watch panel** ([Places home](2026-12-18_places-home.md)): the body panel draws the status | its own design |
 | 8 | the scores: s-course twice, the false ground ring | the runs |
 | 9 | `car-fit` fits τ and the pivots (needs a drive) | after rung 4 |
 
