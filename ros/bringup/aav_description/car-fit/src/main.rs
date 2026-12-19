@@ -343,9 +343,29 @@ fn check_and_take(args: &[String]) -> Result<(), String> {
         return Err("the checks did not pass: nothing taken, the old numbers stay".into());
     };
     let tag = format!("{stamp} (car-fit check, {} runs)", bags.len());
-    let new = checks::set_actuator(&text, &format!("{which}_lag"), tau, &tag)
-        .and_then(|t| checks::set_actuator(&t, &format!("{which}_dead_time"), dead, &tag))
-        .ok_or(format!("{vehicle}: {which}'s lines not found"))?;
+    // A capped brake's line says what the brakes did beside the law's number it keeps.
+    let tag_for = |taken: f64, measured: Option<f64>| match measured {
+        Some(m) if (m - taken).abs() > 1e-9 => {
+            format!("{tag}; measured {m:.3} s, capped at the stopping law's")
+        }
+        _ => tag.clone(),
+    };
+    let measured = report.measured;
+    let new = checks::set_actuator(
+        &text,
+        &format!("{which}_lag"),
+        tau,
+        &tag_for(tau, measured.map(|m| m.0)),
+    )
+    .and_then(|t| {
+        checks::set_actuator(
+            &t,
+            &format!("{which}_dead_time"),
+            dead,
+            &tag_for(dead, measured.map(|m| m.1)),
+        )
+    })
+    .ok_or(format!("{vehicle}: {which}'s lines not found"))?;
     let dir = keep_old(vehicle, stamp, &text, &bags, &words)?;
     std::fs::write(vehicle, new).map_err(|e| format!("{vehicle}: {e}"))?;
     println!(
@@ -378,6 +398,14 @@ fn keep_old(
     let mut scores = format!("# the numbers before {stamp}, and why they were replaced\nbags:\n");
     for b in bags {
         scores.push_str(&format!("  - {b:?}\n"));
+    }
+    // What was measured, beside what was taken (a capped brake's differ), as numbers.
+    let measured: Vec<&String> = words.iter().filter(|w| w.contains("_measured: ")).collect();
+    if !measured.is_empty() {
+        scores.push_str("measured:\n");
+        for w in measured {
+            scores.push_str(&format!("  {}\n", w.replace("_measured", "")));
+        }
     }
     scores.push_str("report: |\n");
     for w in words {

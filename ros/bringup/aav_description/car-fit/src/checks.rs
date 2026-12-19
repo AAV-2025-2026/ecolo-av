@@ -8,7 +8,7 @@
 //! | 2 | they agree | each number's spread (max − min) under [`AGREE`] of its mean, each run fitted alone |
 //! | 3 | the fit explains the data | the residual under [`RESIDUAL`] of the signal's spread, each run |
 //! | 4 | closer than the old, held out | fitted on all runs but the last; the last replayed through the model: the gap with the new numbers smaller than with the old |
-//! | 5 | the stop check | a number that shortens the planned stop (a brake's lag or dead time) may not shrink: the stopping law's margin kept (review H1); a slower brake is taken (more careful). Steering's, the throttle's and the springs don't change a stop |
+//! | 5 | the stop check | a number that shortens the planned stop (a brake's lag or dead time) may not shrink: a brake quicker than the stopping law assumes is **capped** at the law's number (the deceleration the locks plan around; review H1), the measured one kept beside it (what the brakes did); a slower brake is taken (more careful). Steering's, the throttle's and the springs don't change a stop |
 //!
 //! The jobs: an actuator's lag and dead time ([`check`], `lag`); the body's springs, pitch
 //! or roll, with their delay ([`check_springs`], `springs`).
@@ -89,8 +89,12 @@ pub struct Report {
     pub actuator: Actuator,
     /// Each run's fit (`None`: nothing to fit in it).
     pub fits: Vec<Option<LagFit>>,
-    /// The numbers fitted on all runs but the held-out one: (lag, dead time).
+    /// The numbers to take: (lag, dead time). The measured ones, or for a brake quicker
+    /// than the stopping law assumes, the law's (the cap; check 5).
     pub new: Option<(f64, f64)>,
+    /// The numbers fitted on all runs but the held-out one: (lag, dead time), what the
+    /// actuator did. Always kept and shown, capped or not.
+    pub measured: Option<(f64, f64)>,
     /// The old numbers.
     pub old: (f64, f64),
     /// Every check.
@@ -102,6 +106,12 @@ impl Report {
     #[must_use]
     pub fn take(&self) -> bool {
         self.new.is_some() && self.checks.iter().all(|c| c.pass)
+    }
+
+    /// The brake was quicker than the stopping law assumes: taken at the law's numbers.
+    #[must_use]
+    pub fn capped(&self) -> bool {
+        self.new.is_some() && self.new != self.measured
     }
 }
 
@@ -198,8 +208,8 @@ pub fn check(actuator: Actuator, runs: &[Run], old: (f64, f64)) -> Report {
         ),
         _ => (None, Vec::new()),
     };
-    let new = joint(&fitted);
-    let closer = match (held, new) {
+    let measured = joint(&fitted);
+    let closer = match (held, measured) {
         (Some(r), Some(n)) => {
             let gap = |p: (f64, f64)| lag::gap(&r.asked_t, &r.asked, &r.did_t, &r.did, p.0, p.1);
             match (gap(n), gap(old)) {
@@ -218,33 +228,48 @@ pub fn check(actuator: Actuator, runs: &[Run], old: (f64, f64)) -> Report {
             |(n, o)| format!("the last run's gap: new {n:.4}, old {o:.4} (RMS)"),
         ),
     });
-    // The stopping law plans with these numbers: a quicker brake than it assumes would
-    // shorten every planned stop, its margin spent by the data alone (review H1). A slower
-    // one only makes the plans more careful, and is the car as it is.
-    let shorter = actuator == Actuator::Brake
-        && new.is_some_and(|(tau, dead)| tau < old.0 - 1e-9 || dead < old.1 - 1e-9);
+    // The stopping law plans with these numbers: a brake quicker than it assumes would
+    // shorten every planned stop, its margin spent by the data alone (review H1). So the
+    // law's number is the cap (Ben, 19 Dec: "set that to the max. It still gives us what
+    // that force is"): taken at most as quick as assumed, the measured kept beside it. A
+    // slower one only makes the plans more careful, and is the car as it is.
+    let new = measured.map(|m| stop_capped(actuator, m, old));
+    let capped = new != measured;
     checks.push(Check {
         number: 5,
         name: "the stop check",
-        pass: !shorter,
-        found: if actuator == Actuator::Brake {
-            if shorter {
-                "the brake would be quicker than the stopping law assumes: its stops would \
-                 shorten, so not taken by the data alone"
-                    .into()
-            } else {
+        pass: true,
+        found: match (actuator, measured) {
+            (Actuator::Brake, Some((tau, dead))) if capped => format!(
+                "the brake measured quicker (lag {tau:.3} s, dead time {dead:.3} s) than the \
+                 stopping law assumes ({:.3}, {:.3}): capped at the law's, the stops planned \
+                 no shorter; the measured kept",
+                old.0, old.1
+            ),
+            (Actuator::Brake, _) => {
                 "the brake no quicker than assumed: the stops planned no shorter".into()
             }
-        } else {
-            format!("the {} doesn't lengthen a stop", actuator.name())
+            _ => format!("the {} doesn't lengthen a stop", actuator.name()),
         },
     });
     Report {
         actuator,
         fits,
         new,
+        measured,
         old,
         checks,
+    }
+}
+
+/// The numbers to take from the `measured` (lag, dead time): a brake's each no quicker
+/// than the stopping law's `old` (the cap); every other actuator's as measured.
+#[must_use]
+pub fn stop_capped(actuator: Actuator, measured: (f64, f64), old: (f64, f64)) -> (f64, f64) {
+    if actuator == Actuator::Brake {
+        (measured.0.max(old.0), measured.1.max(old.1))
+    } else {
+        measured
     }
 }
 
@@ -270,8 +295,23 @@ pub fn words(r: &Report) -> Vec<String> {
         (true, Some((tau, dead))) => {
             out.push(format!("{}_lag: {tau:.3}", r.actuator.name()));
             out.push(format!("{}_dead_time: {dead:.3}", r.actuator.name()));
+            if r.capped() {
+                out.push(
+                    "# CAPPED at the stopping law's numbers: what the locks plan around; \
+                     the brakes did the measured"
+                        .into(),
+                );
+            }
         }
         _ => out.push("# NOT TAKEN: the old numbers stay".into()),
+    }
+    // What the actuator did, always, capped or not taken.
+    if let Some((tau, dead)) = r.measured {
+        out.push(format!("{}_lag_measured: {tau:.3}", r.actuator.name()));
+        out.push(format!(
+            "{}_dead_time_measured: {dead:.3}",
+            r.actuator.name()
+        ));
     }
     out
 }
@@ -773,7 +813,7 @@ mod tests {
         let r = check(Actuator::Steer, &runs, (0.1, 0.0));
         assert!(!r.take());
         assert!(!r.checks[1].pass, "{:?}", r.checks[1]);
-        assert!(words(&r).last().is_some_and(|l| l.contains("NOT TAKEN")));
+        assert!(words(&r).iter().any(|l| l.contains("NOT TAKEN")));
     }
 
     #[test]
@@ -819,16 +859,37 @@ mod tests {
     }
 
     #[test]
-    fn a_quicker_brake_fails_the_stop_check() {
-        // Assumed 0.6 s and 0.1 s, found 0.4 and 0.06: every planned stop would shorten.
+    fn a_quicker_brake_is_capped_at_the_stopping_law() {
+        // Assumed 0.6 s and 0.1 s, found 0.4 and 0.06: taken at the law's, the stops planned
+        // no shorter; the measured kept and shown.
         let runs: Vec<Run> = (0..3).map(|k| run(0.4, 0.06, 30 + k, 0.002)).collect();
         let r = check(Actuator::Brake, &runs, (0.6, 0.1));
-        assert!(!r.checks[4].pass);
-        assert!(!r.take());
-        // A slower brake than assumed passes it: the plans only get more careful.
-        let r = check(Actuator::Brake, &runs, (0.2, 0.0));
         assert!(r.checks[4].pass, "{:#?}", words(&r));
-        assert!(r.take(), "{:#?}", words(&r));
+        assert!(r.take() && r.capped(), "{:#?}", words(&r));
+        assert_eq!(r.new, Some((0.6, 0.1)));
+        let (tau, dead) = r.measured.expect("measured");
+        assert!((tau - 0.4).abs() < 0.03 && (dead - 0.06).abs() < 0.03);
+        let w = words(&r);
+        assert!(w.contains(&"brake_lag: 0.600".to_owned()), "{w:#?}");
+        assert!(
+            w.iter().any(|l| l.starts_with("brake_lag_measured: 0.4")),
+            "{w:#?}"
+        );
+        assert!(w.iter().any(|l| l.starts_with("# CAPPED")), "{w:#?}");
+        // Only the quicker number is capped: a slower lag with a quicker dead time.
+        assert_eq!(
+            stop_capped(Actuator::Brake, (0.7, 0.02), (0.6, 0.1)),
+            (0.7, 0.1)
+        );
+        // A slower brake than assumed is taken as measured: the plans only more careful.
+        let r = check(Actuator::Brake, &runs, (0.2, 0.0));
+        assert!(r.take() && !r.capped(), "{:#?}", words(&r));
+        assert_eq!(r.new, r.measured);
+        // The steering is never capped: it doesn't change a stop.
+        assert_eq!(
+            stop_capped(Actuator::Steer, (0.1, 0.0), (0.6, 0.1)),
+            (0.1, 0.0)
+        );
     }
 
     /// `test_fit_springs.py`'s drive, its IMU's rates made by the model itself with `p`
