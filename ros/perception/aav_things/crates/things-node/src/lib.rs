@@ -70,6 +70,9 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         gap: d.number("gap", g.gap)?,
         min_cubes: d.count("min_cubes", g.min_cubes as u32)? as usize,
         max_size: d.number("max_size", g.max_size)?,
+        beam_step: d.number("beam_step", g.beam_step)?,
+        graze: d.number("graze", g.graze)?,
+        max_reach: d.number("max_reach", g.max_reach)?,
     };
     let tracker = TrackerShape {
         gate: d.number("gate", t.gate)?,

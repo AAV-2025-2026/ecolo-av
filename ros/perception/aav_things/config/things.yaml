@@ -10,6 +10,12 @@ things:
     gap: 0.6                # m: cubes this close make one thing
     min_cubes: 2            # fewer is noise
     max_size: 8.0           # m: longer is a wall or a building, not a thing
+    # 19 Dec (TODO 0.8 row 5a): far off, the gap reaches further along the line of sight.
+    # A parked car's side 25 m ahead is hit by a beam every 1.1 m; with gap alone it fell
+    # apart into pieces the tracker took as moving 1-5 m/s.
+    beam_step: 0.0034906585 # rad: the lidar's step round (0.2°, the VLP-16 at 10 Hz)
+    graze: 0.0610865238     # rad: a surface seen this steep (3.5°) or more stays one group
+    max_reach: 2.0          # m: the most the gap reaches along the line of sight
     # The tracker (tracker.py TrackerShape)
     gate: 2.0               # m: farther is another thing
     position_noise: 0.15    # m: a group's middle, one sigma

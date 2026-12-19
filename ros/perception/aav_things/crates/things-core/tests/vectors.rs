@@ -134,7 +134,12 @@ fn the_same_things_as_the_python() {
                 "{at}: kept"
             );
             let odom = pose(&frame["pose"]);
-            let groups = to_frame(&group(&points, &GroupShape::default()), odom);
+            // The Python's grouping: `gap` alone, the same along the line of sight (19 Dec).
+            let python_groups = GroupShape {
+                graze: std::f64::consts::FRAC_PI_2,
+                ..GroupShape::default()
+            };
+            let groups = to_frame(&group(&points, &python_groups), odom);
             let want_groups = want["groups"].as_array().expect("groups");
             assert_eq!(groups.len(), want_groups.len(), "{at}: groups");
             for (g, w) in groups.iter().zip(want_groups) {

@@ -128,6 +128,162 @@ fn a_lone_cube_is_noise_and_a_wall_is_not_a_thing() {
     assert!(group(&points, &GroupShape::default()).is_empty());
 }
 
+// --- far off: a side at a glance (TODO 0.8 row 5a) -------------------------------------
+
+/// The Python's grouping: `gap` alone, along the line of sight too.
+fn gap_alone() -> GroupShape {
+    GroupShape {
+        graze: PI / 2.0,
+        ..GroupShape::default()
+    }
+}
+
+/// What the roof lidar sees of a parked car (Ravensim's, 2.1 x 1.0 m) beside the road,
+/// the viewer at (`viewer_x`, 0) in odom looking along x: its near end, 1.0 m across at
+/// x 31.25, and its side along y -2.1 from x 31.25 to 33.35, hit only where a beam lands
+/// (0.2° apart round, fixed to the viewer, which drives straight along x). The cubes in
+/// base_link, two rings each (0.2 m and 1.1 m up): `pixi run perception`'s car 3.
+fn parked_car_seen_from(viewer_x: f64) -> Vec<[f64; 3]> {
+    let (near, far, side) = (31.25, 33.35, -2.1);
+    let mut out = Vec::new();
+    for k in 0..=10 {
+        let y = side - 0.1 * f64::from(k);
+        out.extend([[near - viewer_x, y, 0.2], [near - viewer_x, y, 1.1]]);
+    }
+    let step = 0.2_f64.to_radians();
+    for k in 1..2000 {
+        let x = viewer_x + -side / (f64::from(k) * step).tan();
+        if x > near && x <= far {
+            out.extend([[x - viewer_x, side, 0.2], [x - viewer_x, side, 1.1]]);
+        }
+    }
+    out
+}
+
+#[test]
+fn a_side_seen_at_a_glance_stays_one_group() {
+    // 25-30 m off, a beam on the side every 0.8-1.5 m: with `gap` alone it fell apart.
+    for viewer_x in [2.0, 5.0, 8.0] {
+        let points = parked_car_seen_from(viewer_x);
+        let found = group(&points, &GroupShape::default());
+        assert_eq!(found.len(), 1, "from x {viewer_x}: {found:?}");
+        // More than the end alone (0.25 m deep): the side's hits are in it.
+        assert!(found[0].length > 0.75, "from x {viewer_x}: {found:?}");
+    }
+    let apart = group(&parked_car_seen_from(5.0), &gap_alone());
+    assert!(apart.len() > 1, "{apart:?}");
+}
+
+#[test]
+fn far_off_a_person_beside_a_car_stays_apart() {
+    // 25 m ahead, 1 m apart across the line of sight: two things, as with `gap` alone.
+    let points = [
+        cubes(25.0, 0.0, 2.0, 1.0, 1.5),
+        cubes(25.0, 1.75, 0.5, 0.5, 1.7),
+    ]
+    .concat();
+    assert_eq!(group(&points, &GroupShape::default()).len(), 2);
+    // Near, the gap is `gap`: 0.8 m along the line of sight is two things.
+    let near = [
+        cubes(5.0, 0.0, 0.5, 0.5, 1.0),
+        cubes(6.3, 0.0, 0.5, 0.5, 1.0),
+    ]
+    .concat();
+    assert_eq!(group(&near, &GroupShape::default()).len(), 2);
+    // Far, the same 0.8 m along it is one: the beams there land further apart.
+    let far = [
+        cubes(25.0, 0.0, 0.5, 0.5, 1.0),
+        cubes(26.3, 0.0, 0.5, 0.5, 1.0),
+    ]
+    .concat();
+    assert_eq!(group(&far, &GroupShape::default()).len(), 1);
+}
+
+#[test]
+fn the_reach_along_the_line_of_sight_grows_with_the_range() {
+    let shape = GroupShape::default();
+    assert!(close(shape.along_sight(5.0), shape.gap, 1e-12));
+    let at_25 = shape.along_sight(25.0);
+    assert!(at_25 > 1.3 && at_25 < 1.5, "{at_25}");
+    assert!(close(shape.along_sight(1000.0), shape.max_reach, 1e-12));
+    assert!(close(gap_alone().along_sight(25.0), shape.gap, 1e-12));
+    // Symmetric: a pair joins the same either way round.
+    let (a, b) = ([25.0, 1.0, 0.5], [26.2, 1.1, 0.5]);
+    assert!(shape.joins(a, b) && shape.joins(b, a));
+}
+
+/// The things moving `speed` m/s or more at any look, driving past `look(viewer_x)` at
+/// 1.5 m/s from x 0 to 10, 10 looks a second, grouped by `shape`.
+fn moving_while_passing(
+    shape: &GroupShape,
+    look: impl Fn(f64, f64) -> Vec<[f64; 3]>,
+    speed: f64,
+) -> Vec<(f64, u32)> {
+    let mut tracker = Tracker::default();
+    let mut out = Vec::new();
+    for k in 0..=66 {
+        let t = 0.1 * f64::from(k);
+        let viewer_x = 1.5 * t;
+        let pose = Pose2 {
+            x: viewer_x,
+            y: 0.0,
+            yaw: 0.0,
+        };
+        let groups = to_frame(&group(&look(viewer_x, t), shape), pose);
+        tracker.step(t, &groups, [viewer_x, 0.0]);
+        out.extend(
+            tracker
+                .at(t)
+                .iter()
+                .filter(|th| th.x[2].hypot(th.x[3]) >= speed)
+                .map(|th| (t, th.id)),
+        );
+    }
+    out
+}
+
+#[test]
+fn a_parked_cars_side_is_never_a_thing_moving() {
+    // 19 Dec, pixi run perception: 1-2 cube pieces of the side, hit in a new place each
+    // look, were tracked moving 1-5 m/s for under a second, 4-8 times a run. Counted as
+    // the score counts (`perception_score.py`): moving in 3 looks or more. (One look may
+    // still: the side's last hit slides with the viewer, so the first three looks' middles
+    // move 0.75 m/s before the tracker holds the near end.)
+    let look = |viewer_x: f64, _t: f64| parked_car_seen_from(viewer_x);
+    let in_3_looks = |moving: Vec<(f64, u32)>| {
+        let mut ids: Vec<u32> = moving.iter().map(|(_, id)| *id).collect();
+        ids.sort_unstable();
+        let mut counted: Vec<u32> = ids.clone();
+        counted.dedup();
+        counted.retain(|id| ids.iter().filter(|i| *i == id).count() >= 3);
+        counted
+    };
+    let ours = in_3_looks(moving_while_passing(&GroupShape::default(), look, 0.5));
+    assert!(ours.is_empty(), "{ours:?}");
+    // With `gap` alone the pieces move: the fault this guards.
+    assert!(!in_3_looks(moving_while_passing(&gap_alone(), look, 0.5)).is_empty());
+}
+
+#[test]
+fn a_walker_far_off_is_found_moving_as_soon_as_before() {
+    // A person 25-35 m ahead crossing at 1.4 m/s, and the parked car beside the road:
+    // the walker is moving 1 m/s or more on the same look as with `gap` alone.
+    let look = |viewer_x: f64, t: f64| {
+        let mut points = parked_car_seen_from(viewer_x);
+        let walker = cubes(36.0 - viewer_x, -4.0 + 1.4 * t, 0.5, 0.5, 1.7);
+        points.extend(walker);
+        points
+    };
+    let first = |shape: &GroupShape| {
+        moving_while_passing(shape, look, 1.0)
+            .first()
+            .map(|(t, _)| *t)
+    };
+    let (ours, before) = (first(&GroupShape::default()), first(&gap_alone()));
+    assert!(ours.is_some(), "never found moving");
+    assert!(ours <= before, "ours {ours:?}, gap alone {before:?}");
+}
+
 #[test]
 fn nothing_and_nans_give_nothing() {
     let shape = GroupShape::default();

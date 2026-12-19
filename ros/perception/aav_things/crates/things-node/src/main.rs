@@ -36,7 +36,8 @@
 //!                                         (`ahead`: the doubt growing)
 //!             /world/things/markers       visualization_msgs/MarkerArray, odom: a box in its
 //!                                         kind's colour, a speed arrow, and its words
-//! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size; the
+//! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size,
+//!             beam_step, graze, max_reach (the gap along the line of sight); the
 //!             tracker's (gate ... small_slack, moving_chi2, mover_keep_ratio,
 //!             grow_slack); radar,
 //!             rate, background, background_slack,
