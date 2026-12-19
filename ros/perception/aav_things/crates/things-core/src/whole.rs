@@ -22,6 +22,15 @@
 //! the parked car's middle (the far side changed), and turned across the road when the
 //! seen side's middle slid 0.7 m/s for half a second (taken as moving). Only a thing
 //! moving [`MOVING_FOR`] s on end goes by its speed.
+//!
+//! A first look may be wrong (19 Dec, `pixi run perception`: 1 run in 3 grew a parked
+//! car's box across the road for its whole pass, 548 messages). The thing started as the
+//! roof's 2.1 x 1.1 m, which the table takes as an end; a second later 2.5 m of its side
+//! was seen, but the way was held. So the way along x or y is chosen again on stronger
+//! evidence: a long side seen [`REVISE_LONGER`] m longer than the one it was chosen on,
+//! and a side at that ([`END_FACE`] or more), for [`REVISE_FOR`] s on end. The evidence
+//! only grows, so it never flips back and forth; the side it grows to (away from the
+//! viewer) is chosen again only with the axis.
 
 /// m: a typical car's length (a sedan 4.5-4.9 m; the campus's parked cars).
 pub const CAR_LENGTH: f64 = 4.5;
@@ -31,6 +40,11 @@ pub const END_FACE: f64 = 2.2;
 pub const MOVING: f64 = 0.5;
 /// s: [`Wholes`] takes a thing as moving once it has been [`MOVING`] this long on end.
 pub const MOVING_FOR: f64 = 1.0;
+/// m: the way is chosen again on a long side seen this much longer than the one it was
+/// chosen on.
+pub const REVISE_LONGER: f64 = 0.3;
+/// s: ... and taken the other way for this long on end.
+pub const REVISE_FOR: f64 = 0.5;
 /// A seen end whose short side is more than this share of its long one is near square:
 /// which side is the depth can't be told, so the line of sight decides (17 Dec: the
 /// parked car's grown box flipped across the road as an angled end grew).
@@ -133,8 +147,12 @@ fn grown(seen: Outline, grow: Grow) -> Outline {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Held {
     grow: Grow,
+    /// m: the seen box's long side when `grow` was chosen: the evidence it stands on.
+    long: f64,
     /// s: when it last began moving, while it still is.
     moving_since: Option<f64>,
+    /// s: since when a longer side has said the other axis, while it still does.
+    other_since: Option<f64>,
 }
 
 /// [`whole`] for each thing by its id, the way its box grows held while it stays still.
@@ -145,8 +163,9 @@ pub struct Wholes {
 
 impl Wholes {
     /// The box to publish for thing `id` at `now` (s): [`whole`], but the way it grows is
-    /// chosen once, the first time it is a vehicle to grow, then kept until it has moved
-    /// [`MOVING_FOR`] s on end; while moving, its speed decides.
+    /// chosen the first time it is a vehicle to grow, then kept until it has moved
+    /// [`MOVING_FOR`] s on end (while moving, its speed decides), or until a side
+    /// [`REVISE_LONGER`] m longer has said the other axis for [`REVISE_FOR`] s on end.
     pub fn outline(
         &mut self,
         id: u32,
@@ -161,6 +180,7 @@ impl Wholes {
             }
             return seen;
         }
+        let long = seen.length.max(seen.width);
         let fast = seen.vx.hypot(seen.vy) >= MOVING;
         let held = self.held.get(&id).copied();
         let moving_since = match (fast, held.and_then(|h| h.moving_since)) {
@@ -169,12 +189,39 @@ impl Wholes {
             (true, None) => Some(now),
         };
         let moving = moving_since.is_some_and(|since| now - since >= MOVING_FOR);
-        let grow = match held {
-            Some(h) if !moving => h.grow,
-            _ => way(seen, viewer, moving),
+        let fresh = way(seen, viewer, moving);
+        let next = match held {
+            Some(h) if !moving => {
+                // A longer side, seen as a side, saying the other axis: stronger evidence.
+                let stronger = !fast
+                    && fresh.along_x != h.grow.along_x
+                    && long > END_FACE
+                    && long >= h.long + REVISE_LONGER;
+                let other_since = stronger.then(|| h.other_since.unwrap_or(now));
+                if other_since.is_some_and(|since| now - since >= REVISE_FOR) {
+                    Held {
+                        grow: fresh,
+                        long,
+                        moving_since,
+                        other_since: None,
+                    }
+                } else {
+                    Held {
+                        moving_since,
+                        other_since,
+                        ..h
+                    }
+                }
+            }
+            _ => Held {
+                grow: fresh,
+                long,
+                moving_since,
+                other_since: None,
+            },
         };
-        self.held.insert(id, Held { grow, moving_since });
-        grown(seen, grow)
+        self.held.insert(id, next);
+        grown(seen, next.grow)
     }
 
     /// Forget every thing not in `ids` (the things listed now).
@@ -315,5 +362,98 @@ mod tests {
         // Forgotten: chosen again, from where the viewer is now.
         let out = wholes.outline(3, "car", end, [10.0, 0.0], 0.1);
         assert!(out.x < end.x);
+    }
+
+    #[test]
+    fn a_wrong_first_look_is_put_right_by_a_longer_side() {
+        // 19 Dec, pixi run perception run 2: the parked car (2.1 m long, along x) first
+        // seen as its roof, 2.14 x 1.09: an end by the table, so it grew across the road
+        // (2.1 x 4.5, its middle 1.7 m off), and stayed so for its whole pass.
+        let mut wholes = Wholes::default();
+        let viewer = [20.0, 0.0];
+        let roof = seen(37.3, -3.0, 2.14, 1.09);
+        let first = wholes.outline(9, "truck", roof, viewer, 0.0);
+        assert!(
+            (first.width - CAR_LENGTH).abs() < 1e-12,
+            "the first look: across"
+        );
+        // Then 2.5 m of its side: one look, or a few under REVISE_FOR, keep the way ...
+        let side = seen(37.4, -3.0, 2.5, 1.1);
+        for k in 1..=4 {
+            let out = wholes.outline(9, "truck", side, viewer, 0.1 * f64::from(k));
+            assert!((out.width - CAR_LENGTH).abs() < 1e-12, "look {k}");
+        }
+        // ... half a second on end turns it along the side, grown away from the viewer.
+        let out = wholes.outline(9, "truck", side, viewer, 0.6);
+        assert!((out.length - CAR_LENGTH).abs() < 1e-12 && (out.width - 1.1).abs() < 1e-12);
+        assert!(out.x > side.x);
+        // Then held again: the viewer passing its middle moves nothing (581f4aa8a).
+        for (k, x) in [37.0, 40.0, 45.0].into_iter().enumerate() {
+            let later = wholes.outline(9, "truck", side, [x, 0.0], 0.7 + 0.1 * k as f64);
+            assert_eq!(later, out, "the viewer at x {x}");
+        }
+    }
+
+    #[test]
+    fn a_side_no_longer_than_the_first_never_turns_it() {
+        // The end first (1.8 wide, 0.4 deep): along x. A side under END_FACE, or one not
+        // REVISE_LONGER longer than the first look's, leaves it be however long.
+        let mut wholes = Wholes::default();
+        let end = seen(8.0, 1.0, 0.4, 1.8);
+        let first = wholes.outline(2, "car", end, [0.0, 0.0], 0.0);
+        assert!((first.length - CAR_LENGTH).abs() < 1e-12);
+        for (l, w) in [(0.5, 2.0), (2.3, 0.9)] {
+            let mut wholes = wholes.clone();
+            for k in 1..=20 {
+                let out = wholes.outline(
+                    2,
+                    "car",
+                    seen(8.0, 1.0, l, w),
+                    [0.0, 0.0],
+                    0.1 * f64::from(k),
+                );
+                assert!(
+                    (out.length - CAR_LENGTH).abs() < 1e-12,
+                    "{l} x {w}, look {k}"
+                );
+            }
+        }
+        // A long side across, seen 2.6 m: turned.
+        let mut out = first;
+        for k in 1..=7 {
+            out = wholes.outline(
+                2,
+                "car",
+                seen(8.0, 1.0, 0.5, 2.6),
+                [0.0, 0.0],
+                0.1 * f64::from(k),
+            );
+        }
+        assert!((out.width - CAR_LENGTH).abs() < 1e-12);
+    }
+
+    #[test]
+    fn it_never_flips_back_on_the_weaker_look() {
+        // Turned once on a 2.5 m side, a 2.2 m look the other way (the end again) never
+        // turns it back: the evidence only grows.
+        let mut wholes = Wholes::default();
+        let viewer = [20.0, 0.0];
+        wholes.outline(9, "truck", seen(37.3, -3.0, 2.14, 1.09), viewer, 0.0);
+        let side = seen(37.4, -3.0, 2.5, 1.1);
+        let mut out = side;
+        for k in 1..=6 {
+            out = wholes.outline(9, "truck", side, viewer, 0.1 * f64::from(k));
+        }
+        assert!((out.length - CAR_LENGTH).abs() < 1e-12);
+        for k in 7..=30 {
+            let back = wholes.outline(
+                9,
+                "truck",
+                seen(37.3, -3.0, 2.14, 1.09),
+                viewer,
+                0.1 * f64::from(k),
+            );
+            assert!((back.length - CAR_LENGTH).abs() < 1e-12, "look {k}");
+        }
     }
 }
