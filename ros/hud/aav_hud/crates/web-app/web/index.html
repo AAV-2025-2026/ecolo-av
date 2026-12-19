@@ -70,6 +70,8 @@ details.why code{white-space:pre-wrap}
 .vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 250px;gap:6px;height:calc(100vh - 116px);min-height:560px}
 .slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
 .slot[hidden]{display:none}
+/* hidden wins over a class's display (the Inside bar, the Watch layouts) */
+[hidden]{display:none !important}
 .slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
 .slot .sh b{letter-spacing:.05em;text-transform:uppercase}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .slot .sh a,.slot .sh button{font-size:13px;padding:1px 8px;margin:0}
@@ -250,14 +252,14 @@ details.why code{white-space:pre-wrap}
   </div>
 </section>
 <section id="places" class="on">
-  <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="campus">Campus</button></div>
+  <div class="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="lot">Test track</button><button data-place="campus">Campus</button></div>
   <div class="card strip" id="rec-strip"><div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
     <span class="steps"><button data-plstep="map">① Map</button><button data-plstep="watch" class="on">② Watch</button><button data-plstep="test">③ Test</button><button data-plstep="process">⑤ Process</button></span>
     <b id="rec-dot" class="st">④ REC off</b><span id="rec-time">-</span><span id="rec-size" class="note"></span><span id="rec-free" class="note"></span>
     <button id="rec-go" class="go">● REC</button><input id="rec-words" placeholder="what happened (MARK)" maxlength="80" style="width:16em"><button id="rec-mark">MARK</button><button id="rec-stop" class="stop">■ STOP</button></div>
     <p class="note" id="rec-say"></p>
     <p class="note">④ Record, on every step: REC keeps the last minute from before it too (the IMU, odometry and commands 60 s; the lidar and cameras 10 s), so press it after a good hard stop. MARK puts your words in the bag. Recording only listens: it sends nothing to the car.</p></div>
-  <div class="card" id="pl-map" hidden><h2>① Map, live <span class="st" id="map-st">-</span></h2>
+  <div class="card" id="pl-maplive" hidden><h2>① Map, live <span class="st" id="map-st">-</span></h2>
     <div class="row"><button id="map-start" class="go">START PASS</button><button id="map-end" class="stop">END PASS</button><button id="map-again">START AGAIN</button></div>
     <canvas id="map-view" style="width:100%;height:420px"></canvas>
     <p class="say" id="map-say"></p>
@@ -374,6 +376,14 @@ details.why code{white-space:pre-wrap}
     <div id="pl-areas-list" class="chips"></div></div>
   </div>
   </div>
+  </div>
+  <div id="pl-track" hidden>
+  <div class="card"><h2>Test track</h2>
+    <p class="say" id="pl-track-say"></p>
+    <p class="note">Any parking lot (Ben, 18 Dec). ① Map: drive round it first (a pass, or the Campus page's RECORD THE DRIVE), BAKE it on a laptop,
+    Approve it in the map editor: the lot then shows ✓, and its area is the geofence. Then lay out the cones from the list. ③ Test: <b>Virtual</b> runs the course
+    on Ravensim's car any time; <b>Real</b> stays grey until the lot is ✓. ② Watch: speed, braking and turning with the model's line.</p></div>
+  <div id="pl-track-slot"></div>
   </div>
   <div class="card" id="pl-job" hidden><h2>Running <span class="st" id="pl-job-st">-</span></h2>
     <p class="say" id="pl-said"></p>
@@ -1392,7 +1402,7 @@ function processNow(p, own) {
 }
 // ① Map, live: the cells from above, the car in the middle.
 function mapNow(p, own) {
-  $("pl-map").hidden = plStep !== "map" || !p;
+  $("pl-maplive").hidden = plStep !== "map" || !p;
   if (!p || plStep !== "map") return;
   const m = p.map;
   for (const id of ["map-start", "map-end", "map-again"]) $(id).disabled = !own;
@@ -1547,6 +1557,10 @@ function placesTab(s) {
   document.querySelectorAll("[data-side]").forEach(b => b.classList.toggle("on", b.dataset.side === side));
   $("pl-lab").hidden = place !== "lab";
   for (const n of ["hall", "campus"]) $("pl-" + n).hidden = place !== n;
+  // The Test track (step 7) is the Tests tab's Lot, in its own place: one panel, moved to where it shows.
+  $("pl-track").hidden = place !== "lot";
+  const lotHome = place === "lot" && tab === "places" ? $("pl-track-slot") : $("tg-lot");
+  for (const id of ["tg-lot-why", "pl-lot"]) if ($(id).parentNode !== lotHome) lotHome.insertBefore($(id), lotHome.id === "tg-lot" ? $("tl-job") : null);
   for (const n of ["bench", "hall", "lot"]) $("tg-" + n).hidden = tgroup !== n;
   const p = s.places;
   const off = "Off: start aav_web with --places REPO (car.launch.py places:=true; the virtual car: sim.launch.py places:=true).";
@@ -1587,12 +1601,16 @@ function placesTab(s) {
   if (!p.baked) document.querySelectorAll("#tg-hall button[data-plhold], #tg-hall button[data-pl='amcl_from_ndt']").forEach(b => b.disabled = true);
   $("pl-virtual").hidden = side !== "virtual"; $("pl-real").hidden = side !== "real";
   coursesNow(); campusNow();
+  // Drawn while it shows: a canvas drawn hidden has no size (the panel moves between tabs).
+  if (courses && $("pl-lot").offsetParent) drawLot();
   // A lot's Real test opens once the Campus page shows the lot ✓ (joined and approved: the
   // map joiner); Virtual always (Ravensim builds it).
   const lotArea = areas && (areas.areas || []).find(a => a.id === "lot:" + lotPick);
   const lotMapped = !!(lotArea && lotArea.state === "joined");
   $("tg-lot-why").textContent = side === "real" && !lotMapped ? `Greyed out: ${lotPick || "this lot"} is not ✓ yet (Places tab, Campus: drive it, BAKE it on a laptop, Approve it in the map editor).` : "";
   if (side === "real" && !lotMapped) document.querySelectorAll("#pl-real button[data-pl='lot_record']").forEach(b => b.disabled = true);
+  $("pl-track-say").textContent = `${lotPick || "No lot picked"}: ${lotMapped ? "mapped ✓ (its area is the geofence)" : "not mapped yet: ① Map first"} · ` +
+    (side === "real" ? (lotMapped ? "Real: set the cones out, then RECORD" : "Real: greyed out until ✓") : "Virtual: RUN drives the course on Ravensim's car");
   if (place === "campus") {
     const m = s.monitor || {pills: [], doing: "", cubes: []};
     $("pl-campus-doing").textContent = `${(m.cubes || []).length} cubes, ${m.pills.length} things` + (m.doing ? " · " + m.doing : "");

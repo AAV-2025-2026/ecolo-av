@@ -2440,8 +2440,47 @@ mod tests {
             assert!(page.contains(&format!("data-tab=\"{t}\"")), "{t}");
         }
         // The steps on every place, and the strip.
-        for id in ["rec-strip", "pl-map", "pl-watch", "pl-test", "pl-process"] {
+        for id in [
+            "rec-strip",
+            "pl-maplive",
+            "pl-watch",
+            "pl-test",
+            "pl-process",
+        ] {
             assert!(page.contains(&format!("id=\"{id}\"")), "{id}");
+        }
+    }
+
+    #[test]
+    fn no_id_twice_on_the_page() {
+        // Two elements with one id: $() finds the first, and the other's drawing throws
+        // (the Hall's map canvas and ① Map's card, 19 Dec).
+        let page = page();
+        let mut seen = std::collections::BTreeSet::new();
+        for part in page.split(" id=\"").skip(1) {
+            let id = part.split('"').next().unwrap_or_default();
+            assert!(seen.insert(id.to_string()), "id {id} twice");
+        }
+    }
+
+    #[test]
+    fn the_test_track_is_a_place() {
+        // Places as the home, step 7: the Lot's panel (cones, Real / Virtual) in its own place,
+        // the strip's place `test_track`, Real greyed until the lot is mapped.
+        let page = page();
+        let places = page.find("data-place=\"lab\"").unwrap_or(usize::MAX);
+        let track = page
+            .find("data-place=\"lot\">Test track<")
+            .unwrap_or(usize::MAX);
+        let campus = page.find("data-place=\"campus\"").unwrap_or(usize::MAX);
+        assert!(places < track && track < campus && campus < usize::MAX);
+        for w in [
+            "id=\"pl-track\"",
+            "id=\"pl-track-slot\"",
+            "\"test_track\"",
+            "!lotMapped",
+        ] {
+            assert!(page.contains(w), "{w}");
         }
     }
 

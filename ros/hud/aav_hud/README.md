@@ -299,6 +299,14 @@ it runs GO's heartbeat, the Lab's pedals and the held moves are dropped.
 **INSIDE**: one button opening a bar of the inner tabs (Nodes, ROS, Hops, Parts, Views),
 the last one picked remembered. Every tab and its address (`/#nodes`...) is as before.
 
+**The Test track** (19 Dec; Places as the home, step 7): the fourth place (Lab, Hall, Test
+track, Campus). Its panel is the Tests tab's Lot, moved to where it shows: the lot and the
+course (cones, gates, the start from the course file), Real / Virtual, Virtual RUN
+(`do=lot_run`, `tools/course_run.py`), Real RECORD greyed until the Campus page shows the lot
+✓ (its area is the geofence). The strip records it as `test_track`; ② Watch is layout C with
+the model's line. Tried 19 Dec: `aav_web --places` alone (domain 177), Virtual RUN of the
+s-course from the page: PASSED, 5 of 5 gates, no cone, 109 s, 142 m.
+
 **The Lab's direct route** (14 Dec, TODO 12): with `--esp32 ws://HOST:PORT/ws`,
 `GET /api/lab/esp32` names the Rust ESP32's `/direct` socket (`ws://HOST:PORT/direct`,
 the board's `wifi-control` or the virtual ESP32). When it answers, the pedal cards
