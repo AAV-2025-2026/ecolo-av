@@ -20,6 +20,9 @@ cleanup() {
 trap cleanup EXIT
 git -C "$root" worktree add --quiet --detach "$tree" HEAD
 echo "like-ci: $(git -C "$tree" log --oneline -1) in $tree, as CI sees it"
+# The stand-ins' check sources the built workspace (only ROS's settings are read): borrow
+# this computer's, as CI builds first. Build output, never a file the tests may need.
+if [[ -d "$root/install" ]]; then ln -s "$root/install" "$tree/install"; fi
 cd "$tree"
 # The launch files and tests find models/ and maps/ through the project root: point it here.
 PIXI_PROJECT_ROOT="$tree" bash tools/test.sh "$@"
