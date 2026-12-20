@@ -115,6 +115,10 @@ BUILDINGS = ROOT / 'tools' / 'campus_buildings.yaml'
 BASE_Z = -0.08                       # the foot of every building
 UNDER_Z = -0.05                      # the pavement under everything
 LOT_Z, ROAD_Z, PAINT_Z = -0.03, -0.01, -0.005
+# A lot's own paint (its stall lines) lies as thin on the lot as a road's on the road. At
+# PAINT_Z it stood 2.5 cm proud of the lot: a wheel crossing a stall line tipped the car
+# 1 degree for a cloud, and the lidar's cubes 30 m off rose 0.5-0.9 m (19 Dec).
+LOT_PAINT_Z = LOT_Z + (PAINT_Z - ROAD_Z)
 GRASS_Z, PATH_Z, KERB_TOP_Z = KERB_HEIGHT, KERB_HEIGHT + 0.004, KERB_HEIGHT + 0.006
 # What the raised ground is, cell by cell.
 PAVEMENT, GRASS, GREEN_AREA, WATER_AREA = 0, 1, 2, 3
@@ -1542,7 +1546,7 @@ def build(campus, box, looks=None):
     stalls = stall_lines(aisles, lot_mask & grid.free & (road_mask == 0), grid)
     for a, b in stalls:
         for shape in strip_quads([a, b], STALL_LINE, corners=False):
-            meshes['edge'].flat(shape, PAINT_Z)
+            meshes['edge'].flat(shape, LOT_PAINT_Z)
     report['stalls'] = len(stalls)
 
     # What's on the raised ground. Painted on a grid, not laid on top: a park's outline takes

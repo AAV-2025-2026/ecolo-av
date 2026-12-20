@@ -94,6 +94,14 @@ def test_pavement_is_under_the_car_and_the_grass_a_foot_up():
     assert c.GRASS_Z < c.PATH_Z < c.KERB_TOP_Z
 
 
+def test_paint_is_as_thin_on_a_lot_as_on_a_road():
+    # 19 Dec: stall lines 2.5 cm proud of the lot tipped the car a degree as a wheel
+    # crossed one, and the lidar's far cubes rose up to 0.9 m.
+    assert 0.0 < c.PAINT_Z - c.ROAD_Z <= 0.005
+    assert c.LOT_PAINT_Z - c.LOT_Z == pytest.approx(c.PAINT_Z - c.ROAD_Z)
+    assert c.LOT_PAINT_Z < c.ROAD_Z
+
+
 def test_rectangles_cover_a_mask_exactly():
     mask = np.zeros((6, 8), dtype=bool)
     mask[1:4, 2:5] = True
