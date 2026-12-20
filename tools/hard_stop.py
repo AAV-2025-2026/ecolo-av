@@ -4,7 +4,8 @@ A hard stop in Ravensim, scored.
 Does the level body follow the body's real sway, and does the voxel map put cubes on the
 empty road ahead while the car pitches (the false ground ring)?
 
-    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [--seed N] [name:=value ...]
+    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [--seed N] [--runs 1]
+                       [--replays 64] [name:=value ...]
 
 Ravensim's road world, headless, with the body on springs and the level body on
 (`body_springs:=true level_body:=true`; `name:=value` adds or overrides a launch argument):
@@ -21,7 +22,13 @@ Kept from the level body's checks of 18 Dec, which found the false ground ring g
 Ravensim and the level body reading 45 % high (the odometry's acceleration 0.17 s late).
 
 Its inputs and the truth as they came go into `raw.json` beside it, for a replay without
-ROS (level-core's `replay` example).
+ROS (level-core's `replay` example). The verdict on the level body is the replays' (20 Dec):
+one run's peak is mostly the gyro's noise (±20 %), so each run is replayed `--replays`
+times, each with a fresh draw of the gyro's pitch-axis noise, and judged on the mean over
+every run (within 10 %); once more with no gyro noise, the model's own error
+(`hard_stop_score.py`). `--runs N` does N live stops (the rest of the noise: the
+accelerometer's, the odometry's; each run ±7 %). The false ground ring is judged on each
+live run. With more than one run, each has its own folder `run-<n>`; `summary.json`.
 
 Subscribes: /vehicle/sim/truth, /vehicle/sim/sprung, /localization/odom/local (Odometry),
 /sensors/imu/data, /vehicle/sim/imu (Imu), /localization/level_body/status (DiagnosticStatus),
@@ -42,7 +49,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticStatus
 from geometry_msgs.msg import TwistStamped
-from hard_stop_score import ahead, ring_scores, sway_scores, verdict
+from hard_stop_score import ahead, over_seeds, pool, ring_scores, sway_scores, verdict
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -173,14 +180,9 @@ class Watch:
         return False
 
 
-def run(args):
-    """Start the world, do the stop, score it."""
-    out = args.out or os.path.expanduser(
-        f"~/aav-tests/hard-stop/{time.strftime('%Y-%m-%d-%H%M%S')}")
+def run(args, out, seed):
+    """Start the world, do one stop, score it; its result."""
     os.makedirs(out, exist_ok=True)
-    os.environ['ROS_DOMAIN_ID'] = str(args.domain)
-    os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
-    seed = args.seed if args.seed is not None else random.randint(1, 100000)
     launch_args = LAUNCH + [f'sim_speed:={args.speed}', f'noise_seed:={seed}'] + args.launch
     with open(os.path.join(out, 'launch.log'), 'w') as log:
         launch = subprocess.Popen(['ros2', 'launch', 'aav_bringup', 'sim.launch.py',
@@ -220,14 +222,16 @@ def run(args):
     sway = sway_scores([(t - t0, true, level) for t, true, level
                         in paired(watch.sway, watch.level)])
     ring = ring_scores(watch.clouds)
-    result.update({'sway': sway, 'ring': ring, 'verdict': verdict(sway, ring) or 'good'})
+    raw = dict(watch.raw, t0=t0, sway=watch.sway, level=watch.level)
+    with open(os.path.join(out, 'raw.json'), 'w') as f:
+        json.dump(raw, f)
+    result.update({'seed': seed, 'sway': sway, 'ring': ring,
+                   'replays': over_seeds(raw, args.replays) if sway else {},
+                   # The peak is judged on the replays' mean, over every run (pooled).
+                   'ring_verdict': verdict(sway, ring, peak_limit_pct=math.inf)})
     with open(os.path.join(out, 'hard_stop.json'), 'w') as f:
         json.dump(result, f, indent=1)
-    with open(os.path.join(out, 'raw.json'), 'w') as f:
-        json.dump(dict(watch.raw, t0=t0, sway=watch.sway, level=watch.level), f)
-    print(json.dumps(result, indent=1))
-    print(f"hard stop: {result['verdict']} ({out})")
-    return 0 if result['verdict'] == 'good' else 1
+    return result
 
 
 def main(argv=None):
@@ -237,11 +241,29 @@ def main(argv=None):
     parser.add_argument('--domain', type=int, default=176, help='ROS domain (at most 232)')
     parser.add_argument('--seed', type=int,
                         help="the sensors' noise seed (default: a new one each run)")
+    parser.add_argument('--replays', type=int, default=64,
+                        help="fresh gyro noise draws a run, replayed (the verdict's mean)")
+    parser.add_argument('--runs', type=int, default=1,
+                        help='live stops, each on its own seed (the next run: seed + 1)')
     parser.add_argument('launch', nargs='*', help='more launch arguments, name:=value')
     args = parser.parse_args(argv)
     if not 0 < args.domain <= 232:
         parser.error('--domain: 1 to 232')
-    return run(args)
+    if args.runs < 1 or args.replays < 1:
+        parser.error('--runs and --replays: 1 or more')
+    out = args.out or os.path.expanduser(
+        f"~/aav-tests/hard-stop/{time.strftime('%Y-%m-%d-%H%M%S')}")
+    os.environ['ROS_DOMAIN_ID'] = str(args.domain)
+    os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
+    first = args.seed if args.seed is not None else random.randint(1, 100000)
+    runs = [run(args, out if args.runs == 1 else os.path.join(out, f'run-{i + 1}'), first + i)
+            for i in range(args.runs)]
+    summary = pool(runs)
+    with open(os.path.join(out, 'summary.json'), 'w') as f:
+        json.dump(summary, f, indent=1)
+    print(json.dumps(summary, indent=1))
+    print(f"hard stop: {summary['verdict']} ({out})")
+    return 0 if summary['verdict'] == 'good' else 1
 
 
 if __name__ == '__main__':
