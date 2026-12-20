@@ -67,7 +67,9 @@
 //!                                      state, reason, cap_mps, left_m, warnings,
 //!                                      wait_behind (m to what the car waits behind,
 //!                                      why and its thing's id; '-' none: the planner
-//!                                      holds the lane)
+//!                                      holds the lane), round_person (the thing's id
+//!                                      while going round a person, '-' none: the
+//!                                      planner's pass goes wider)
 //!             /world/road_ahead        aav_interfaces/RoadAhead (map), road_rate_hz: the
 //!                                      plan's next road_length m from the car, its stops,
 //!                                      its end, the speed limit by the stopping law; with
@@ -1604,6 +1606,15 @@ impl BehaviourNode {
             ),
             None => "-".to_string(),
         };
+        // Going round a person (20 Dec): the planner's pass is wider than a box's.
+        let person = match self
+            .traffic
+            .slow_for
+            .filter(|_| fresh && self.traffic.round_person)
+        {
+            Some(id) => format!("thing {id}"),
+            None => "-".to_string(),
+        };
         let Some(d) = &self.decision else {
             return;
         };
@@ -1623,7 +1634,7 @@ impl BehaviourNode {
             message: format!("{}{why}", d.state),
             values: diagnostic(d)
                 .into_iter()
-                .chain([("wait_behind", behind)])
+                .chain([("wait_behind", behind), ("round_person", person)])
                 .map(|(key, value)| KeyValue {
                     key: key.into(),
                     value,

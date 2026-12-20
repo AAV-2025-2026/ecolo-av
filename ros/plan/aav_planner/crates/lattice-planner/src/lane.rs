@@ -512,6 +512,15 @@ impl LaneRouter {
         held
     }
 
+    /// The same router, going round a person: its pass wider than a box's
+    /// ([`PassSettings::round_person`]; the behaviour says so, 20 Dec).
+    #[must_use]
+    pub fn round_person(&self) -> Self {
+        let mut wide = self.clone();
+        wide.settings.pass = wide.settings.pass.map(PassSettings::round_person);
+        wide
+    }
+
     /// The lane's centre from `start` to `goal` (before rounding), and the stop lines met
     /// on it (Lanelet2 only); None off the lane map.
     fn centre_line(&self, start: &Pose, goal: &Pose) -> Option<WithStops<(f64, f64)>> {

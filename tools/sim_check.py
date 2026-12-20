@@ -142,7 +142,8 @@ docs/history/league-results-2026-11-16.md).
                                             a box coming the other way). --pass-wait-case
                                             NAME (repeatable) picks; --pass-wait-runs N
                                             each; --pass-wait-only skips the road world's
-                                            run)
+                                            run; --pass-wait-no-lanes: no lane map, as
+                                            in a lot (box, parked-car))
     pixi run sim-check --people           (29 Nov, rung 7: the stop for people. Three
                                             runs: a parked box beside the lane (never
                                             stopped for), a walker on the sidewalk walking
@@ -4306,13 +4307,16 @@ def main():
         cases = [args[i + 1] for i, a in enumerate(args[:-1]) if a == '--pass-wait-case']
         runs = (int(args[args.index('--pass-wait-runs') + 1])
                 if '--pass-wait-runs' in args else 1)
+        # --pass-wait-no-lanes: no lane map, as in a lot (the plan ± 0.3 m is the lane).
+        lanes = [] if '--pass-wait-no-lanes' in args else ['lane_map:=world']
+        word = '-no-lanes' if not lanes else ''
         for case in cases or PASS_WAIT:
             for run in range(runs):
-                logs.append(f'{stem}-pass-wait-{case}-{run + 1}{ext}')
+                logs.append(f'{stem}-pass-wait-{case}{word}-{run + 1}{ext}')
                 stops = [] if case == 'stop-line' else ['map_stops:=false']
-                session(['behaviour:=true', 'things:=true', 'lidar:=true', 'lane_map:=world']
+                session(['behaviour:=true', 'things:=true', 'lidar:=true'] + lanes
                         + stops, [lambda probe, k=case: check_pass_wait(probe, k)], logs[-1],
-                        f'pass or wait: {case}, run {run + 1}')
+                        f'pass or wait: {case}{word}, run {run + 1}')
     if {'--people', '--people-only'} & set(args):
         # Rung 7 (29 Nov): one run a case, as the movers (the road world's fence is near
         # past 60 m). The behaviour reads the things; the stop for people is on (people).

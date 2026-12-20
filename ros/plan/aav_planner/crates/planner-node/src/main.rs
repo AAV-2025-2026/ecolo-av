@@ -28,7 +28,10 @@
 //!                                         behind traffic, a queue, a person; TODO 0.8
 //!                                         5e), heard in the last 1 s, each plan holds the
 //!                                         lane: its centre as it is, no pass, no lattice
-//!                                         round what blocks it (the status's held: true)
+//!                                         round what blocks it (the status's held: true);
+//!                                         while its round_person is not '-' (going round
+//!                                         a person, 20 Dec), the pass goes wider than a
+//!                                         box's (the status's round_person: true)
 //! Publishes   /plan                       nav_msgs/Path: each path found
 //!             drivers/nav/planner/status  diagnostic_msgs/DiagnosticStatus, one a plan: the
 //!                                         times, iterations, length, cusps, error; with

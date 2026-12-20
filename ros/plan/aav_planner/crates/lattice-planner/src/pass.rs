@@ -14,7 +14,8 @@
 //! |---|---|
 //! | blocked | each lane-line pose where the car's padded outline doesn't fit (the search's own check) |
 //! | stretches | the blocked poses in runs, `margin` m added each side; runs closer than `merge` m are one |
-//! | shift | for each stretch, the smallest left step (every `step` m) whose whole ramp-hold-ramp fits; then `clearance` more if that fits too. No more than the room to the left kerb, plus `shoulder` where no kerb is marked |
+//! | shift | for each stretch, the smallest left step (every `step` m) whose whole ramp-hold-ramp fits; then up to `clearance` more, the widest that fits (every `step` m). No more than the room to the left kerb, plus `shoulder` where no kerb is marked |
+//! | a person | [`PassSettings::round_person`]: more clearance than a box's (20 Dec) |
 //! | ramps | a half cosine, at least `comfort` times the turning radius's curvature away (shorter only where the car is already close: never sharper than the radius) |
 //! | can't | the goal inside a stretch, or no shift up to the kerb fits (the other lane is taken too): [`NoRoom`], the caller's fallback |
 //!
@@ -32,7 +33,7 @@ pub struct PassSettings {
     pub margin: f64,
     /// m between the shifts tried.
     pub step: f64,
-    /// m more than the least shift that fits, when that fits too.
+    /// m more than the least shift that fits: the widest up to this that fits too.
     pub clearance: f64,
     /// A ramp's sharpest curvature is the turning radius's over this (2: twice the radius).
     pub comfort: f64,
@@ -65,6 +66,22 @@ impl Default for PassSettings {
             // the tarmac. With 0.75 m: a pass at 2.2 m, 1.2 m between the bodies, the
             // outline 0.46 m past the tarmac's edge.
             shoulder: 0.75,
+        }
+    }
+}
+
+/// m more than the least shift that fits, round a person ([`PassSettings::round_person`]).
+pub const PERSON_CLEARANCE: f64 = 1.5;
+
+impl PassSettings {
+    /// The same, round a person: wider than round a box ([`PERSON_CLEARANCE`]). 20 Dec,
+    /// `sim-check --pass-wait`'s person (a 1.8 m post, 4.5 m road): with a box's
+    /// clearance, 1.46, 0.81 and 0.67 m between the post and the car; the check wants 0.7.
+    #[must_use]
+    pub fn round_person(self) -> Self {
+        Self {
+            clearance: self.clearance.max(PERSON_CLEARANCE),
+            ..self
         }
     }
 }
@@ -262,12 +279,16 @@ pub fn plan(
             .map(|k| k as f64 * settings.step)
             .find(|&d| clear(bump(d)))
             .ok_or(NoRoom)?;
-        let wider = (least + settings.clearance).min(most);
-        let chosen = if wider > least && clear(bump(wider)) {
-            wider
-        } else {
-            least
-        };
+        // The widest up to the clearance more that fits: the whole of it (or up to the
+        // kerb), else a step at a time, not all or nothing (20 Dec: a person on a narrow
+        // road was passed at the least).
+        let widest = (least + settings.clearance).min(most).max(least);
+        let steps = ((widest - least) / settings.step).floor() as usize;
+        let chosen = std::iter::once(widest)
+            .chain((1..=steps).rev().map(|k| least + k as f64 * settings.step))
+            .filter(|&d| d > least)
+            .find(|&d| clear(bump(d)))
+            .unwrap_or(least);
         bumps.push(bump(chosen));
     }
     Ok(Some(Pass {
@@ -352,6 +373,46 @@ mod tests {
         .expect("room")
         .expect("a pass");
         assert!((pass.shift() - 1.5).abs() < 1e-9, "{}", pass.shift());
+    }
+
+    #[test]
+    fn with_too_little_room_for_all_the_clearance_it_goes_as_wide_as_fits() {
+        let (line, along) = straight(80.0);
+        let fits = boxed(30.0, 31.0, -0.5, 0.5);
+        // The least is 1.0; room for 1.6 of the 2.0 wanted: 1.6, up to the kerb.
+        let pass = plan(&line, &along, 3.6, &PassSettings::default(), &fits, &|_| {
+            1.6
+        })
+        .expect("room")
+        .expect("a pass");
+        assert!((pass.shift() - 1.6).abs() < 1e-9, "{}", pass.shift());
+        // Something else beside it, from 2.05 m left: 1.5 (a step in), not all or nothing.
+        let beside = boxed(30.0, 31.0, 2.05, 2.5);
+        let both = |p: &Pose| fits(p) && beside(p);
+        let pass = plan(&line, &along, 3.6, &PassSettings::default(), &both, &|_| {
+            4.0
+        })
+        .expect("room")
+        .expect("a pass");
+        assert!((pass.shift() - 1.5).abs() < 1e-9, "{}", pass.shift());
+    }
+
+    #[test]
+    fn a_person_is_passed_wider_than_a_box() {
+        let (line, along) = straight(80.0);
+        let fits = boxed(30.0, 31.0, -0.25, 0.25);
+        let settings = PassSettings::default();
+        let shift = |s: &PassSettings| {
+            plan(&line, &along, 3.6, s, &fits, &|_| 4.0)
+                .expect("room")
+                .expect("a pass")
+                .shift()
+        };
+        let (boxed_by, person_by) = (shift(&settings), shift(&settings.round_person()));
+        assert!(
+            (person_by - boxed_by - (PERSON_CLEARANCE - settings.clearance)).abs() < 1e-9,
+            "{boxed_by} {person_by}"
+        );
     }
 
     #[test]

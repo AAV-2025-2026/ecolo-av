@@ -55,6 +55,27 @@ const BEHAVIOUR_TOPIC: &str = "/drivers/nav/behaviour/state";
 /// says so at 5 Hz).
 const HOLD_FOR: f64 = 1.0;
 
+/// How a plan takes the lane, by the behaviour's state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LaneMode {
+    /// As planned: a pass round what is parked in it.
+    Free,
+    /// Waiting behind something: the lane held, nothing gone round (TODO 0.8 5e).
+    Hold,
+    /// Going round a person: the pass wider than a box's (20 Dec).
+    RoundPerson,
+}
+
+impl LaneMode {
+    fn apply(self, lanes: Arc<LaneRouter>) -> Arc<LaneRouter> {
+        match self {
+            Self::Free => lanes,
+            Self::Hold => Arc::new(lanes.holding()),
+            Self::RoundPerson => Arc::new(lanes.round_person()),
+        }
+    }
+}
+
 /// Builds the node `planner` on `executor` and spins it until the executor is halted
 /// (Ctrl-C in its own program; the group halts every part's).
 ///
@@ -176,6 +197,8 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         failures: 0,
         behind_heard: None,
         held: false,
+        person_heard: None,
+        wide: false,
     };
     let worker = node.create_worker(core);
     let full = if latched {
@@ -245,11 +268,11 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                     }
                 };
                 // Waiting behind something in the lane: hold it, go round nothing.
-                let hold = worker
-                    .run(|s: &mut Core| s.holding())
+                let mode = worker
+                    .run(|s: &mut Core| s.lane_mode())
                     .await
-                    .unwrap_or(false);
-                let lanes = lanes.map(|l| if hold { Arc::new(l.holding()) } else { l });
+                    .unwrap_or(LaneMode::Free);
+                let lanes = lanes.map(|l| mode.apply(l));
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_thread = Arc::clone(&stop);
                 let (done, finished) = oneshot::channel();
@@ -329,11 +352,11 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                         return goal.aborted_with(through_error(code + 100, "see the status"));
                     }
                 };
-                let hold = worker
-                    .run(|s: &mut Core| s.holding())
+                let mode = worker
+                    .run(|s: &mut Core| s.lane_mode())
                     .await
-                    .unwrap_or(false);
-                let lanes = lanes.map(|l| if hold { Arc::new(l.holding()) } else { l });
+                    .unwrap_or(LaneMode::Free);
+                let lanes = lanes.map(|l| mode.apply(l));
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_thread = Arc::clone(&stop);
                 let (done, finished) = oneshot::channel();
@@ -469,6 +492,11 @@ struct Core {
     behind_heard: Option<f64>,
     /// The last plan held the lane.
     held: bool,
+    /// s: when the behaviour last said it goes round a person (its state's
+    /// `round_person`, 20 Dec): the pass is wider than a box's.
+    person_heard: Option<f64>,
+    /// The last plan went round a person, wide.
+    wide: bool,
 }
 
 /// Poses as a Path's, each with `header`.
@@ -607,13 +635,26 @@ impl Core {
             .iter()
             .any(|v| v.key == "wait_behind" && v.value != "-" && !v.value.is_empty());
         self.behind_heard = behind.then(|| self.now());
+        let person = msg
+            .values
+            .iter()
+            .any(|v| v.key == "round_person" && v.value != "-" && !v.value.is_empty());
+        self.person_heard = person.then(|| self.now());
     }
 
-    /// Whether plans hold the lane now: the behaviour said it waits behind something.
-    fn holding(&mut self) -> bool {
+    /// How plans take the lane now: held (the behaviour waits behind something), wide
+    /// round a person (it goes round one), or as they are.
+    fn lane_mode(&mut self) -> LaneMode {
         let now = self.now();
         self.held = self.behind_heard.is_some_and(|t| now - t <= HOLD_FOR);
-        self.held
+        self.wide = !self.held && self.person_heard.is_some_and(|t| now - t <= HOLD_FOR);
+        if self.held {
+            LaneMode::Hold
+        } else if self.wide {
+            LaneMode::RoundPerson
+        } else {
+            LaneMode::Free
+        }
     }
 
     /// Nav2's partial update: a rectangle of new costs.
@@ -835,6 +876,8 @@ impl Core {
             kv("cut", cut.to_string()),
             // The behaviour waits behind something: the lane held, nothing gone round.
             kv("held", self.held.to_string()),
+            // The behaviour goes round a person: the pass wider than a box's.
+            kv("round_person", self.wide.to_string()),
         ];
         if how.is_some() {
             values.push(kv("stops", stops.len().to_string()));

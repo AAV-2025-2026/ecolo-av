@@ -305,6 +305,8 @@ pub struct Answer {
     pub slow: Option<(f64, f64)>,
     /// The thing gone round slowly (its id).
     pub slow_for: Option<u32>,
+    /// Going round a person: the planner's pass is wider than a box's (20 Dec).
+    pub round_person: bool,
 }
 
 impl Answer {
@@ -329,6 +331,7 @@ impl Answer {
         if let Some(id) = beside {
             self.slow = Some((s.slow, 0.0));
             self.slow_for = Some(id);
+            self.round_person = true;
         }
         self
     }
@@ -581,14 +584,17 @@ pub fn decide(things: &[Standing], road: &Road, body: &Body, s: &TrafficSettings
         .iter()
         .take_while(|t| wait.is_none_or(|w| t.near < w.near))
         .find_map(|t| match t.verdict {
-            Verdict::GoRoundSlowly => Some(((s.slow, t.near - s.slow_before), t.id)),
-            Verdict::GoRound if !road.lanes => Some(((s.lot_slow, t.near - s.slow_before), t.id)),
+            Verdict::GoRoundSlowly => Some(((s.slow, t.near - s.slow_before), t.id, true)),
+            Verdict::GoRound if !road.lanes => {
+                Some(((s.lot_slow, t.near - s.slow_before), t.id, false))
+            }
             _ => None,
         });
     Answer {
         wait,
-        slow: slow.map(|(v, _)| v),
-        slow_for: slow.map(|(_, id)| id),
+        slow: slow.map(|(v, _, _)| v),
+        slow_for: slow.map(|(_, id, _)| id),
+        round_person: slow.is_some_and(|(_, _, person)| person),
     }
 }
 
@@ -900,6 +906,8 @@ mod tests {
     fn a_person_long_still_or_anything_without_lanes_is_passed_slowly() {
         let a = one(thing(1, "person", 20.0, false, 40.0), &[]);
         assert!(a.wait.is_none());
+        // Round a person, the planner's pass goes wider (20 Dec).
+        assert!(a.round_person);
         let (v, from) = a.slow.expect("slowly");
         assert!(
             (v - 0.5).abs() < 1e-9 && (from - 11.75).abs() < 1e-9,
@@ -915,6 +923,7 @@ mod tests {
         let s = TrafficSettings::default();
         let a = decide(&[thing(1, "unknown", 20.0, false, 10.0)], &lot, &BODY, &s);
         assert!(a.wait.is_none() && a.slow.is_some_and(|(v, _)| (v - 1.0).abs() < 1e-9));
+        assert!(!a.round_person, "a box in a lot is no person");
         // A gate's cone 1.5 m beside the plan: not in the way.
         let mut cone = thing(2, "traffic cone", 20.0, false, 10.0);
         (cone.length, cone.width, cone.at.1) = (0.3, 0.3, 1.5);
@@ -1051,6 +1060,8 @@ mod tests {
         let none = Answer::default();
         let kept = none.kept_slow(Some(6), std::slice::from_ref(&person), &s);
         assert_eq!((kept.slow, kept.slow_for), (Some((s.slow, 0.0)), Some(6)));
+        // Beside them the pass stays wide: no narrower replan while passing.
+        assert!(kept.round_person);
         person.at.0 = -2.5;
         assert!(none.kept_slow(Some(6), &[person], &s).slow.is_none());
         assert!(none.kept_slow(Some(6), &[], &s).slow.is_none());
