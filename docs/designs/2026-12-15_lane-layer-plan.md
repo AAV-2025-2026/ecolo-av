@@ -2,8 +2,8 @@
 
 * **Author:** Ben Woodhead
 * **Status:** Building: steps 1-8b and 10 built (18 Dec); gate 1 passed (step 7); gate 2
-  run 19 Dec, not passed (University Drive 29 % over `lanes.yaml`, from the lot exit;
-  three causes fixed on the way: [gate 2](#gate-2-19-dec)); steps 9 and 11 wait for it. A build plan for the accepted design, not a
+  not passed 19 Dec (twice), **passed 20 Dec** once the campus's joins bent least
+  ([gate 2](#gate-2-19-dec)); steps 9 and 11 are a TODO row (not small). A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -288,6 +288,7 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | Fixed | | (1) a "detour" route the lattice drove anyway: the lattice's own path decides; (2) a lane at a kerb: its centre between its line and the edge line, as `lanes.yaml`'s (was 0.25 m nearer the kerb); joins eased between; (3) the route line simplified to 5 cm before its corners are rounded. On University Drive the two lines now lie 0.00 m apart (median), bending alike (a test) |
 | Left | | lot P4's aisles are lanes in the layer (none in `lanes.yaml`), with joins at 1.3-1.8 m radius, tighter than the car: the two legs from P4 sway 0.147 / 0.110 and 0.152 / 0.133. Next: those joins no tighter than the car, or lots left to the lattice; gate 2 again |
 | Again (afternoon) | | the importer's joins in P4 were never tighter than the car (the planner's rounding was, 1.7 m of 95); the aisles' way turned 150° more. So the lots go to the lattice: a lane's `kind` is `parking_aisle` (OpenStreetMap's `service=parking_aisle`), kept in the map, left out of the planner's routing. Out of the lot now ties (0.111 / 0.111), onto University Drive 0.133 / 0.097. **Still not passed**: University +29 % (0.045 / 0.035), campus +18 % (0.124 / 0.105), outside the spread ([Trials](../trials.md#the-lane-layer-gate-2-again-19-dec-afternoon)). Steps 9 and 11 wait; next, the turns |
+| Third time (20 Dec) | | the turns: `campus_lanelet.py`'s joins kept the widest radius, so a right turn swung past its lane and back at full lock (onto University Drive: -91° against -67°). Now the join that bends least (90 %: 1.13 to 0.75 1/m). **Passed**: lot 0.022 / 0.021, University 0.038 / 0.037 (+3 %), campus 0.108 / 0.100 (+8 %); in the lane on the campus 97 % against 91 % ([Trials](../trials.md#the-lane-layer-gate-2-the-third-time-20-dec)). Steps 9 and 11 are bigger than one change (the launch defaults, `chunks-1` made again or `lanemap:=world` moved, worlds with no lane layer): a TODO row |
 
 ## Self-review (15 Dec)
 

@@ -830,7 +830,7 @@ Sway: m/s² RMS, the whole tour. Every leg reached on every map.
 | Gate | Must hold | Result |
 |---|---|---|
 | **1, format** | the same lanes as Lanelet2 (centres within 5 cm, the same stop lines: the step 2 and 3 tests); every leg driven; sway within one run's noise of Lanelet2's | **passes**: 12/12 legs; sway 0.046 against 0.048 and 0.129 against 0.123, inside one leg's run-to-run spread (0.11 to 0.15 on the campus's first leg) |
-| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | not run here: [gate 2](#the-lane-layer-gate-2-19-dec) (19 Dec), 3 runs a leg: not passed (University 29 % over, after three fixes); [again](#the-lane-layer-gate-2-again-19-dec-afternoon), lots left to the lattice: not passed (University 29 %, campus 18 % over) |
+| 2, quality | 3 runs a leg on the lot, the campus and University; sway at most 10 % above `lanes.yaml`'s | not run here: [gate 2](#the-lane-layer-gate-2-19-dec) (19 Dec), 3 runs a leg: not passed (University 29 % over, after three fixes); [again](#the-lane-layer-gate-2-again-19-dec-afternoon), lots left to the lattice: not passed (University 29 %, campus 18 % over); [the third time](#the-lane-layer-gate-2-the-third-time-20-dec) (20 Dec), the joins bending least: **passed** (lot +5 %, University +3 %, campus +8 %) |
 
 How it ran: `pixi run measure controllers --trackers mpc --tours university campus --runs 2
 --launch path:=lane_lanemap` (and `path:=lane`; `path:=lane lane_graph:=lanelet2 --runs 1`),
@@ -996,7 +996,8 @@ So the service roads are not the cause.
 
 The gap is now on the turns: onto University Drive from P4's exit road, and the campus's
 two long legs. Next: compare the two maps' plans turn by turn there (`lanelets --curves
---dump`), the way the University Drive straight was fixed; then gate 2 again.
+--dump`), the way the University Drive straight was fixed; then gate 2 again. Done 20 Dec:
+[the third time](#the-lane-layer-gate-2-the-third-time-20-dec).
 
 ### What Ben must run
 
@@ -1022,6 +1023,93 @@ whose `lanemap/` this branch's importer made: the same lanes, with kinds); `--to
 --launch path:=lane`; `tools/lane_score.py` on each `results.json`. The runs:
 `log/controller-compare/20261219-102618` (the lane layer), `-104801` (`lanes.yaml`),
 `-111834` (the lane layer, lot), `-112859` (the service-road trial).
+
+## The lane layer, gate 2, the third time (20 Dec)
+
+The turns were left. The campus was made again from fresh OpenStreetMap data (19 Dec,
+`maps/osm/`), so every map here is that one.
+
+**Result: passed.** Every leg reached; sway within 10 % of `lanes.yaml`'s on the lot,
+University Drive and the campus. The lane layer also keeps its lane better.
+
+### Where the turns swayed
+
+`lanelets --dump=DIR` writes each drive's poses (replanned every 10 m, as the navigator
+does); put through the sway filter, the worst 10 m were the turn onto University Drive
+from P4's exit road. The curvature there, metre by metre:
+
+| Map | The turn onto University Drive |
+|---|---|
+| `lanes.yaml` | one right turn (curvature up to 0.28 1/m), then a gentle 0.06 back onto the road |
+| the lane layer | right, **left** (0.11), right at full lock past the road's heading (**-91°** against -67°), then **left as hard** (0.24) back onto it |
+
+The cause is in `campus_lanelet.py`'s joins (`turn_join`). It kept the **widest** join
+that reached the lane. For a right turn that is an S: the turn at the car's radius, then
+the swing back at the car's radius too. Where one arc fitted, a slightly wider S could win.
+
+| Joins on the campus | Before | After |
+|---|---|---|
+| S-shaped (the curvature changes sign) | 839 of 2,099 | 726 of 2,092 |
+| how much each bends (the sum of its curvature's changes), 90 % | 1.13 1/m | **0.75 1/m** |
+
+### The fix
+
+| Part | What |
+|---|---|
+| `turn_join` | keeps the join that **bends least**, not the widest; each of an S's two arcs has its own radius, so the swing back can be wide |
+| landing | a join may land up to 4 m past the nearest landing (`EASE_PAST`): the lane after the junction starts a little later; a lane a turn-round runs into keeps the nearest |
+| tests | `test_campus_lanelet.py`: the right turn swings back gently and bends under 0.6 of before; one arc, never an S, where one fits; `bend` |
+
+Onto University Drive the turn now goes right once (to -80°) and eases back in two small
+steps (0.12 1/m). The campus was made again (`pixi run campus`); its lane layer is the one
+measured here, byte for byte. `lattice-planner --test lanemap`: 6 of 6.
+
+### Sway (m/s² RMS, the whole tour) and legs
+
+| Map | Lot | University | Campus |
+|---|---|---|---|
+| `lanes.yaml` | 12/12, **0.021** (0.020-0.022) | 9/9, **0.037** (0.033-0.042) | 9/9, **0.100** (0.098-0.102) |
+| the lane layer, the joins before | - | 9/9, 0.044 (0.043-0.045) | 9/9, 0.125 (0.121-0.129) |
+| **the lane layer, the joins now** | 12/12, **0.022** (0.021-0.023) | 9/9, **0.038** (0.036-0.040) | 9/9, **0.108** (0.105-0.110) |
+| the lane layer against `lanes.yaml` | +5 %, a tie | **+3 %** | **+8 %** |
+
+Brackets: the three runs' lowest and highest. The lot has no lanes on either map (the
+lattice alone), so the joins can't change it: its run is this morning's.
+
+### Per leg (mean of 3 runs)
+
+| Leg | `lanes.yaml` | the joins before | the joins now |
+|---|---|---|---|
+| University: onto University Drive (from P4) | 0.104 | 0.128 | **0.108** |
+| University: down University Drive | 0.008 | 0.008 | 0.008 |
+| University: round the bend south | 0.025 | 0.029 | 0.027 |
+| Campus: out of the lot (from P4) | 0.089 | 0.119 | **0.099** |
+| Campus: along the road | 0.101 | 0.130 | **0.115** |
+| Campus: round the bend | 0.101 | 0.120 | **0.101** |
+
+### Keeping the lane (by `lanes.yaml`'s lanes)
+
+| Map | University: in the lane, over the centre line | Campus: in the lane, over the centre line, crossings, past the kerb |
+|---|---|---|
+| `lanes.yaml` | 100 %, 0 % | 91 %, 8 %, 6, 0 % |
+| the lane layer, the joins now | 100 %, 0 % | **97 %, 3 %**, 4, 0 % |
+
+### What next
+
+Gate 2 passed, but steps 9 (the lane layer the default) and 11 (`lanes.yaml` removed)
+are not small: the default is read by `sim.launch.py`, `car.launch.py` and navigation; on
+the campus `lanemap:=world` still opens `chunks-1`, made on 18 Dec from the old download
+(no aisle kinds, the old joins); and a world with a lane map but no lane layer would be
+refused. They are a TODO row. Until then the default stays `lanes.yaml`.
+
+How it ran: one at a time, alone on this Mac: `AAV_SIM_DOMAIN=150 pixi run measure
+controllers --trackers mpc --tours university campus --runs 3 --launch
+path:=lane_lanemap lanemap:=<tiles>`, the tiles a copy of `maps/campus/chunks` with the
+new lane layer (`tile-layers --lanemap`); the same with `maps/campus/chunks` itself (the
+joins before); `lanes.yaml`: `--tours lot university campus --launch path:=lane`; the lot:
+`--tours lot --launch path:=lane_lanemap`. `tools/lane_score.py` on each `results.json`.
+The runs: `log/controller-compare/20261220-115948` (now), `-122424` (before), `-070218`
+(`lanes.yaml`), `-082223` (the lot).
 
 ## The diffusion planner (gone 13 Dec)
 
