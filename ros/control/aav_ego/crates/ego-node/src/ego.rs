@@ -18,7 +18,7 @@ use ego_core::road_ahead::{allowed, cap, StopOnLine, Strip};
 use ego_core::stop_ahead::{stop_point, MAX_TIME};
 use ego_core::stop_law::{StopCurve, INPUT_DELAY};
 use ego_core::trace::{trace, Twin};
-use ego_core::{fmt_g, round_half_even};
+use ego_core::{clocks_disagree, fmt_g, round_half_even};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::RoadAhead;
 use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
@@ -97,6 +97,8 @@ struct Ego {
     cmd_key: Option<CommandKey>,
     /// ns, when the command arrived.
     cmd_time: i64,
+    /// ns, the last command's stamp: a held one is sent again unchanged.
+    last_stamp: i64,
     last_tick: Option<i64>,
     mode: LeadMode,
     lead: LagLead,
@@ -304,6 +306,7 @@ pub fn start(node: &Node) -> Result<Running> {
         cmd: None,
         cmd_key: None,
         cmd_time: 0,
+        last_stamp: 0,
         last_tick: None,
         mode,
         lead: LagLead::new(times, lead_limits),
@@ -537,7 +540,8 @@ impl Ego {
     fn on_stamped(&mut self, msg: &TwistStamped) {
         let now = self.now();
         let t = ns(&msg.header.stamp);
-        if t != 0 && (now - t).abs() as f64 * 1e-9 > 0.5 {
+        let last = std::mem::replace(&mut self.last_stamp, t);
+        if clocks_disagree(t, last, now) {
             log_warn!(
                 self.logger.throttle(Duration::from_secs(10)),
                 "cmd_vel stamp is more than 0.5 s from this clock: check chrony on every \

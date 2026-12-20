@@ -53,6 +53,7 @@ from hard_stop_score import ahead, over_seeds, pool, ring_scores, sway_scores, v
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
+from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
@@ -189,7 +190,10 @@ def run(args, out, seed):
                                    *launch_args], cwd=ROOT, start_new_session=True,
                                   stdout=log, stderr=subprocess.STDOUT)
         rclpy.init()
-        node = rclpy.create_node('hard_stop')
+        # Sim time: its keyboard commands carry the simulator's stamps (wall time read as
+        # a clock fault: ego's "check chrony", 20 Dec).
+        node = rclpy.create_node('hard_stop', parameter_overrides=[
+            Parameter('use_sim_time', Parameter.Type.BOOL, True)])
         watch = Watch(node)
         result = {'launch': launch_args}
         try:

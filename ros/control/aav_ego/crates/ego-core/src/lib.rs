@@ -173,3 +173,39 @@ mod tests {
         assert_eq!(round_half_even(3.5), 4.0);
     }
 }
+
+/// ns: a command's stamp this far from ego's clock says the clocks disagree.
+pub const CLOCK_OFF: i64 = 500_000_000;
+
+/// True if a command's stamp says this computer's clock and its sender's disagree.
+///
+/// Only a new stamp counts: the smoother sends the follower's last command again, its
+/// stamp unchanged, for up to its `velocity_timeout` (1 s) after the follower stops, so a
+/// held stamp ages past 0.5 s without any clock being wrong (found in the simulator, 20
+/// Dec: every goal's end warned "check chrony"). Stamp 0 means unstamped: never.
+#[must_use]
+pub fn clocks_disagree(stamp: i64, last_stamp: i64, now: i64) -> bool {
+    stamp != 0 && stamp != last_stamp && (now - stamp).abs() > CLOCK_OFF
+}
+
+#[cfg(test)]
+mod clock_tests {
+    use super::clocks_disagree;
+
+    #[test]
+    fn only_a_new_stamp_far_off_says_the_clocks_disagree() {
+        let s = 1_000_000_000_000;
+        assert!(!clocks_disagree(s, 0, s + 100_000_000), "fresh");
+        assert!(
+            clocks_disagree(s, 0, s + 800_000_000),
+            "a new stamp 0.8 s old"
+        );
+        assert!(
+            clocks_disagree(s + 800_000_000, 0, s),
+            "a new stamp 0.8 s ahead"
+        );
+        // The smoother's held command: its stamp again, 0.8 s on.
+        assert!(!clocks_disagree(s, s, s + 800_000_000));
+        assert!(!clocks_disagree(0, 0, s), "unstamped");
+    }
+}

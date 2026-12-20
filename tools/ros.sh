@@ -51,4 +51,12 @@ esac
 if [[ -f "$HOME/.config/aav/cyclonedds.xml" ]]; then
   export CYCLONEDDS_URI="${CYCLONEDDS_URI:+$CYCLONEDDS_URI,}file://$HOME/.config/aav/cyclonedds.xml"
 fi
+if [[ "${1:-}" == cargo ]]; then
+  # rclrs's build script passes `-L <prefix>/lib` for every prefix on AMENT_PREFIX_PATH, and
+  # macOS's linker warns for each that has none ("ld: directory not found for option -L"):
+  # our launch-only packages install no lib/. An empty one each keeps the build quiet.
+  for prefix in install/*/; do
+    [[ -d "${prefix}lib" ]] || mkdir -p "${prefix}lib"
+  done
+fi
 exec "$@"

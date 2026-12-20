@@ -279,8 +279,10 @@ class Page:
 def build_window(env):
     """Build the developer window first, so it opens as soon as each scene's Ravensim runs."""
     say('building the developer window, if it changed (the first time: 2-5 min)...')
-    built = subprocess.run(['cargo', 'build', '--release', '--features', 'ros',
-                            '--manifest-path', 'ros/view/aav_dev_window/Cargo.toml'],
+    # Through ros.sh: it gives our launch-only packages the lib/ rclrs links against.
+    built = subprocess.run(['tools/ros.sh', '--local', 'cargo', 'build', '--release',
+                            '--features', 'ros', '--manifest-path',
+                            'ros/view/aav_dev_window/Cargo.toml'],
                            cwd=ROOT, env=env)
     if built.returncode != 0:
         say('the developer window did not build: the captions stay in the terminal')
