@@ -57,6 +57,7 @@ Hardware choices are the hardware lead's ([hardware layer](docs/hardware-layer.m
 |---|---|
 | The Orin on JetPack 7.2, after every car computer is backed up and a restore proven ([the runbook](docs/car-computer-upgrade.md)) | ⬜ |
 | The ESP32 on a fixed address on the router | ⬜ |
+| The ESP32 firmware on esp-hal 1.3 (20 Dec) on the bench before its next flash on the car: QEMU passes, no board yet ([the bench](docs/esp32-bench.md), [why](docs/rust-firmware.md#the-toolchain-installed-15-oct)) | 🟡 |
 | What each stop cuts; the brake on power loss; the e-stop input (B3, B4, Q3, Q6) | ⬜ |
 | CAN: U7 fitted, the actuators' wire counts, the rotors ([CAN plan](docs/can-plan.md)) | ⬜ |
 | Power: 5 V for the Pis, the 12 V rail, the Orin's supply, a wiring diagram, a 1 h soak | ⬜ |

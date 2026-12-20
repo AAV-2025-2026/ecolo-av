@@ -92,6 +92,25 @@ rm -rf build/*/target/release/build/rclrs-* build/*/target/release/.fingerprint/
 pixi run build
 ```
 
+## Rust's version
+
+Two Rusts, each pinned in one place:
+
+| Rust | Version | Pinned in | Builds |
+|---|---|---|---|
+| Pixi's (conda-forge) | **1.100.1** (since 20 Dec; 1.98.1 before) | `pixi.toml`: `rust` and every `rust-std-*` | the ROS nodes, the tools, the Pico 2 boards, the views in a browser |
+| Espressif's Xtensa Rust | **1.100.0.0**, toolchain `esp-1.100.0.0` (since 20 Dec; `esp` 1.97.0.0 before) | `tools/esp32.sh` and the board's `rust-toolchain.toml` | the ESP32 board only (`pixi run esp tools` installs it) |
+
+**What moved on 20 Dec** (Ben, 19 Dec: a quiet lab and sim period):
+
+| What | Before | After |
+|---|---|---|
+| criterion (`pixi run benchmark`) | 0.7 | 0.8 |
+| esp-hal, and its release train (`esp-rtos`, `esp-radio`...) | 1.2.2 | 1.3.0: **QEMU only so far; bench-test it on the board before it goes on the car** |
+| Every `Cargo.lock` | | `cargo update` within each crate's version range; rclrs stays at the fork's rev |
+| Clippy's new finds | | fixed the Rust way: an iterator for an index loop, a dependency only ROS needs made optional |
+| The benchmarks | | the same within 2.5 % (38 of them, 20 Dec, Ben's Mac) |
+
 ## rclrs from Ben's fork
 
 **Since 20 Dec, every Rust package builds rclrs 0.8.0 plus one fix**, from Ben's fork,
