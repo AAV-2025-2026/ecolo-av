@@ -402,3 +402,20 @@ def test_a_lots_aisle_and_the_joins_into_it_are_tagged_parking_aisle():
     assert north and all(tags['service'] == 'parking_aisle' for tags in north)
     joins = [tags for _, _, tags in osm.relations if 'turn' in tags]
     assert joins and all(tags.get('service') == 'parking_aisle' for tags in joins)
+
+
+def test_a_hairpin_whose_lines_cross_is_left_out_and_counted():
+    # 19 Dec: a campus driveway on OpenStreetMap goes 6 m north, then doubles back at
+    # about 150 deg; its lane's left and right lines crossed and lanemap-import refused.
+    hairpin = {'points': [[-154.6, 348.0], [-153.4, 354.0], [-122.0, 309.5]],
+               'width': 3.5, 'oneway': True, 'name': 'Driveway'}
+    osm, report = campus_lanelet.build(roads() + [hairpin])
+    assert report['crossed'] == 1
+    assert report['lanes'] == 4              # the T's lanes, the hairpin's left out
+    assert campus_lanelet.build(roads())[1]['crossed'] == 0
+
+
+def test_lines_cross_finds_a_crossing_but_not_a_shared_end():
+    assert campus_lanelet.lines_cross([(0, 0), (2, 2)], [(0, 2), (2, 0)])
+    assert not campus_lanelet.lines_cross([(0, 0), (2, 0)], [(0, 1), (2, 1)])
+    assert not campus_lanelet.lines_cross([(0, 0), (1, 0)], [(1, 0), (1, 1)])

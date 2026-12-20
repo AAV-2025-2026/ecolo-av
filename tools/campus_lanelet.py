@@ -93,6 +93,7 @@ class Osm:
     ways: list = field(default_factory=list)        # (id, [node ids], tags)
     relations: list = field(default_factory=list)   # (id, [(kind, role, ref)], tags)
     next_id: int = 1
+    crossed: int = 0                                # lanes left out: their lines cross
 
     def new_id(self) -> int:
         self.next_id += 1
@@ -391,6 +392,25 @@ def heading(a, b) -> float:
     return math.atan2(b[1] - a[1], b[0] - a[0])
 
 
+def lines_cross(a, b) -> bool:
+    """
+    Return whether two polylines cross.
+
+    Touching at an end point doesn't count, as lanemap-import's validator
+    (`validate::segments_cross`).
+    """
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    for p1, p2 in zip(a, a[1:]):
+        for q1, q2 in zip(b, b[1:]):
+            d1, d2 = side(q1, q2, p1), side(q1, q2, p2)
+            d3, d4 = side(p1, p2, q1), side(p1, p2, q2)
+            if d1 * d2 < -1e-12 and d3 * d4 < -1e-12:
+                return True
+    return False
+
+
 def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
                cut=(0.0, 0.0), later=(0.0, 0.0)) -> list[Lane]:
     """
@@ -431,12 +451,18 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
         # way, across the whole road): the k-th line from the right edge, offset to the left.
         right_edge = -width / 2.0
         lane = (width / 2.0 if not road['oneway'] else width) / count
+        edges = [trim(offset(started, right_edge + k * lane), 0.0, far)
+                 for k in range(count + 1)]
+        if any(lines_cross(a, b) for a, b in zip(edges, edges[1:])):
+            # A hairpin sharper than the lane is wide (OpenStreetMap's way doubling back):
+            # its lines cross, a lane no car can drive. Left out, counted (`crossed`).
+            osm.crossed += count
+            continue
         lines = []
-        for k in range(count + 1):
+        for k, points_k in enumerate(edges):
             # The right edge (and a one-way road's left) is the kerb (18 Dec: the line lies
             # there, so the lane layer's readers keep EDGE_INSET inside it, as lanes.yaml's
             # edge line); a two-way road's middle solid; between lanes, dashed.
-            points_k = trim(offset(started, right_edge + k * lane), 0.0, far)
             if k == 0 or (k == count and road['oneway']):
                 lines.append(osm.line(points_k, kind='curbstone', subtype='high'))
             else:
@@ -647,7 +673,7 @@ def build(roads: list, radius: float = None) -> tuple[Osm, dict]:
     stops = sum(1 for _, _, tags in osm.relations if tags.get('subtype') == 'traffic_sign')
     started_later = sum(1 for m in later.values() if m > 0)
     return osm, {'roads': len(roads), 'lanes': len(lanes), **joins, 'stops': stops,
-                 'started_later': started_later}
+                 'started_later': started_later, 'crossed': osm.crossed}
 
 
 def to_xml(osm: Osm, datum) -> str:
