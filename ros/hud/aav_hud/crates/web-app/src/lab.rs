@@ -600,7 +600,7 @@ impl Lab {
                 self.note(format!("{stamp} steering: {p:?} at {position:?}"));
             }
             Input::Save => self.save(stamp),
-            Input::Pedal(p) => self.pedal_beat(p, now, seen),
+            Input::Pedal(p) => self.pedal_beat(p, now, seen, stamp),
             Input::LetGo => self.let_go(now),
             Input::Record => self.record_pass(now),
             Input::Bake => self.bake(stamp),
@@ -645,7 +645,7 @@ impl Lab {
         self.note(format!("{stamp} steering saved:\n{text}"));
     }
 
-    fn pedal_beat(&mut self, p: Pedal, now: Instant, seen: &Seen) {
+    fn pedal_beat(&mut self, p: Pedal, now: Instant, seen: &Seen, stamp: &str) {
         let pd = &mut self.pedals;
         match pd.held {
             Some((held, at, _)) if held == p => pd.held = Some((p, at, now)),
@@ -654,6 +654,10 @@ impl Lab {
             None => match self::may_press(p, now, seen, self.stands, self.wheels_up, pd.rest_until)
             {
                 Ok(()) => {
+                    // The last press's trace, still in its 3 s after the let-go: kept,
+                    // cut short, not lost.
+                    self.finish_trace(stamp);
+                    let pd = &mut self.pedals;
                     if p == Pedal::SteerSteps {
                         self.steer_events.0 = true;
                     }
@@ -961,10 +965,16 @@ impl Lab {
         if now.duration_since(g) < TRACE_AFTER {
             return;
         }
-        let Some((mut trace, start, _, _)) = self.pedals.trace.take() else {
+        self.finish_trace(stamp);
+    }
+
+    /// The trace taken so far, summed up into the record and the checklist's words
+    /// (after [`TRACE_AFTER`], or cut short by the next press).
+    fn finish_trace(&mut self, stamp: &str) {
+        let Some((mut trace, start, gone, _)) = self.pedals.trace.take() else {
             return;
         };
-        trace.held_s = g.duration_since(start).as_secs_f64();
+        trace.held_s = gone.map_or(0.0, |g| g.duration_since(start).as_secs_f64());
         trace.summarise();
         let line = format!(
             "{stamp} pedal {:?}: held {:.1} s; throttle peak {:?}, moved after {:?} s; brake \
@@ -1420,6 +1430,28 @@ mod tests {
             k += 1;
         }
         sent
+    }
+
+    #[test]
+    fn a_press_right_after_another_keeps_the_first_ones_trace() {
+        let mut lab = lab("cut", true);
+        let mut s = seen(Kind::Real);
+        s.throttle = Some((0.1, 0.1));
+        let t = Instant::now();
+        let mut at = t;
+        while at < t + Duration::from_secs(2) {
+            lab.input(Input::Pedal(Pedal::Accelerate), at, &s, "s");
+            let _ = lab.step(at, &s, "s");
+            at += Duration::from_millis(50);
+        }
+        lab.input(Input::LetGo, at, &s, "s");
+        let _ = lab.step(at, &s, "s");
+        // BRAKE at once, inside the accelerate's 3 s after the let-go.
+        at += Duration::from_millis(100);
+        lab.input(Input::Pedal(Pedal::Brake), at, &s, "s");
+        let e = lab.evidence();
+        assert!(e.accelerate.is_some_and(|w| w.contains("10 %")));
+        assert!(lab.take_record().iter().any(|l| l.contains("Accelerate")));
     }
 
     #[test]
