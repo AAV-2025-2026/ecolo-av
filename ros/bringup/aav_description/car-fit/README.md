@@ -18,6 +18,7 @@ Python went on 19 Dec, kept at the git tag `save/allan-python-2026-12-19`):
 | `drive` | a bag's series for the fits; the jobs its data allows: a still stretch of 30 s+ (noise), hard stops of 1.5 m/s²+ (springs), steering steps (lag); `vehicle.yaml`'s wheelbase and centre of mass height | new |
 | `checks` | the data's checks before numbers are taken (Places as the home, 5b): 3 runs, they agree (spread under 15 %), the residual under 30 %, a held-out run closer than the old numbers, the stop check (a brake quicker than the stopping law assumes is taken at the law's numbers, a cap, review H1; the measured ones printed as `brake_lag_measured:`, written on the line and kept in `scores-<what>.yaml`'s `measured:`; a slower one is taken); for an actuator's lag and dead time and for the body's pitch and roll (Hz, damping, gyration, delay); `car-fit check ... --take STAMP` writes `vehicle.yaml`'s lines, the old file into `versions/STAMP/` with `scores-<what>.yaml` | new |
 | `lag` | an actuator's first-order lag and dead time from asked against done: a grid search, the residual against the signal's spread | new |
+| `verdict` | plain verdicts for the Lab's checklist (20 Dec): a still recording's noise against `imu_yahboom.yaml` (same, noisier, quieter within 1.5x, keyed on the white noise; the walk shown within 3x, never judged); the steering's lag + dead time against RUN ALL's turn-arounds (up to 0.15 s fine, to 0.35 s slower sweeps, then the steering itself) and the `check ... --take` line | new |
 
 The level body's self-check uses `allan` live
 ([the design](../../../../docs/designs/2026-12-18_level-body.md), D17, D20).
@@ -32,6 +33,8 @@ car-fit springs bags/<rec> --vehicle ../config/vehicle.yaml       # the same fro
 car-fit allan bags/<rec> [--from S --to S]                       # the longest still stretch, or this one
 car-fit allan bags/<rec> --start 0                               # the whole recording, as allan.py read it (--start, --end: s from the first)
 car-fit lag bags/<rec> [--what steer|throttle|brake]             # the lag and dead time; the residual
+car-fit lag bags/<rec> --what steer [--runs B B B] [--stamp DATE] # + the verdict and the line that takes it
+car-fit allan bags/<rec> --against config/sensors/imu_yahboom.yaml  # + the noise against Betsi's: same, noisier, quieter
 car-fit jobs bags/<rec>                                          # what the data allows (JSON; the web page's ⑤ Process)
 car-fit check bags/a bags/b bags/c --what steer --vehicle V [--take 2026-12-19]   # the checks; taken into V
 car-fit check bags/a bags/b bags/c --what pitch --vehicle V      # the same for the body (pitch, roll), brake, throttle

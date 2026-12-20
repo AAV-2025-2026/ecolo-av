@@ -12,6 +12,7 @@
 //! | [`report`] | one still recording's whole report: `report.json`, `imu_yahboom.yaml`'s lines, the Allan picture as SVG | `tools/allan.py` (Betsi's tool) |
 //! | [`npz`] | NumPy's `.npz` still recordings (`allan.py --save-npz`), read with no Python | |
 //! | [`lag`] | an actuator's first-order lag and dead time from what was asked and what it did | |
+//! | [`verdict`] | plain verdicts for the Lab: the IMU's noise against `imu_yahboom.yaml` (same, noisier, quieter); the steering's lag against RUN ALL's turn-arounds | |
 //! | [`gauss`] | a small seeded generator both the Python and these tests use, so the shared vectors need no stored samples | |
 //!
 //! The Python tools went on 19 Dec, once `car-fit allan` wrote `allan.py`'s report on the
@@ -33,3 +34,4 @@ pub mod signals;
 pub mod springs;
 mod stats;
 pub mod steps;
+pub mod verdict;

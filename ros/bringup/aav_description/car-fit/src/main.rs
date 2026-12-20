@@ -5,6 +5,9 @@
 //! car-fit allan <bag|still.csv|still.npz> [--rate HZ] [--tau-min S] [--from S --to S]
 //!     [--start S] [--end S] [--out DIR] [--source TEXT] [--no-files]   report.json, allan.svg
 //! car-fit lag <bag> [--what steer|throttle|brake]             the actuator's lag and dead time
+//!     (steer: the verdict against RUN ALL's turn-arounds, and the line that takes it:
+//!     [--runs <bag> <bag> <bag>] [--vehicle F] [--stamp DATE])
+//! car-fit allan ... --against imu_yahboom.yaml                 the noise against the file's: same, noisier, quieter
 //! car-fit jobs <bag>                                           what the drive allows (JSON)
 //! car-fit csv <bag>                                            the drive the springs read, as CSV
 //! car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle F [--take STAMP]
@@ -22,7 +25,7 @@ use std::process::ExitCode;
 
 use car_fit::allan::AXES;
 use car_fit::springs::{self, MAST_SMOOTH};
-use car_fit::{checks, drive, lag, npz, report};
+use car_fit::{checks, drive, lag, npz, report, verdict};
 
 fn flag(args: &[String], name: &str) -> Option<f64> {
     args.iter()
@@ -230,6 +233,9 @@ fn run(args: &[String]) -> Result<(), String> {
             )
             .map_err(|e| e.to_string())?;
             println!("{}", allan_lines(&a).join("\n"));
+            if let Some(file) = word(args, "--against") {
+                println!("{}", against_lines(&a, file)?.join("\n"));
+            }
             if !args.iter().any(|a| a == "--no-files") {
                 allan_files(path, &a, args)?;
             }
@@ -252,6 +258,25 @@ fn run(args: &[String]) -> Result<(), String> {
                 100.0 * f.residual(),
                 f.dead
             );
+            if which == "steer" {
+                let bags: Vec<String> = args
+                    .iter()
+                    .position(|a| a == "--runs")
+                    .map(|i| {
+                        args[i + 1..]
+                            .iter()
+                            .take_while(|a| !a.starts_with("--"))
+                            .cloned()
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let vehicle = word(args, "--vehicle").unwrap_or(VEHICLE_FILE);
+                let stamp = word(args, "--stamp").unwrap_or("<date>");
+                println!(
+                    "{}",
+                    verdict::steer_lines(f.tau, f.dead, &bags, vehicle, stamp).join("\n")
+                );
+            }
             Ok(())
         }
         "jobs" => {
@@ -290,6 +315,32 @@ fn run(args: &[String]) -> Result<(), String> {
         "check" => check_and_take(args),
         other => Err(format!("car-fit: {other}? {USAGE}")),
     }
+}
+
+/// The vehicle file the take line names when `--vehicle` isn't given (from the repository's root).
+const VEHICLE_FILE: &str = "ros/bringup/aav_description/config/vehicle.yaml";
+
+/// The measured noise against an IMU model file (`--against imu_yahboom.yaml`): a row each,
+/// then `# verdict: ...`.
+fn against_lines(a: &report::Analysis, file: &str) -> Result<Vec<String>, String> {
+    let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+    let held = verdict::ImuFile::parse(&text).ok_or(format!(
+        "{file}: needs gyro_white, gyro_bias_walk, accel_white, accel_bias_walk"
+    ))?;
+    let (rows, overall) = verdict::imu_against(&a.model, &held);
+    let name = Path::new(file)
+        .file_name()
+        .map_or(file.into(), |n| n.to_string_lossy());
+    let mut out = vec![format!(
+        "# against {name} (Betsi's, 2 h still), {:.0} min here:",
+        a.quality.seconds / 60.0
+    )];
+    out.extend(rows.iter().map(|r| format!("#   {}", r.line())));
+    out.push(match overall {
+        Some(v) => format!("# verdict: {}: {}", v.word(), verdict::imu_words(v)),
+        None => "# verdict: none (every axis suppressed or missing)".into(),
+    });
+    Ok(out)
 }
 
 const USAGE: &str = "usage: car-fit springs|allan|lag|jobs|csv <bag folder, .mcap, .csv or (allan) .npz> [options]; car-fit check <bag> <bag> <bag> --what steer|throttle|brake|pitch|roll --vehicle vehicle.yaml [--take STAMP]";
