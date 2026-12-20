@@ -441,7 +441,7 @@ async fn main(spawner: Spawner) -> ! {
     #[cfg(not(feature = "qemu"))]
     {
         let timg0 = TimerGroup::new(p.TIMG0);
-        esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
+        esp_rtos::start(timg0.timer0);
     }
 
     // The watchdog first: from here on, a hang anywhere resets the chip.

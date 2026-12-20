@@ -175,15 +175,24 @@ def test_the_build_script_writes_the_keys_the_check_reads():
 
 
 def test_esp_tools_need_all_three(tmp_path):
-    line = cdc.check_esp_tools(tmp_path, 'stable-aarch64-apple-darwin\nesp\n')
+    line = cdc.check_esp_tools(tmp_path, 'stable-aarch64-apple-darwin\nesp-1.100.0.0\n')
     assert line.status == 'MISSING'
     (tmp_path / 'vendor/esp').mkdir(parents=True)
     (tmp_path / 'vendor/esp/export-esp.sh').write_text('')
     (tmp_path / 'vendor/cargo-tools/bin').mkdir(parents=True)
     (tmp_path / 'vendor/cargo-tools/bin/espflash').write_text('')
-    assert cdc.check_esp_tools(tmp_path, 'stable\nesp\n').status == 'OK'
-    assert cdc.check_esp_tools(tmp_path, 'stable\nespresso\n').status == 'MISSING'
+    toolchain = tmp_path / cdc.ESP_TOOLCHAIN_FILE
+    toolchain.parent.mkdir(parents=True)
+    toolchain.write_text('[toolchain]\nchannel = "esp-1.100.0.0"\n')
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp-1.100.0.0\n').status == 'OK'
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp-1.100.0.0 (active)\n').status == 'OK'
+    # An older Xtensa Rust under another name isn't the one the board asks for.
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp\n').status == 'MISSING'
     assert cdc.check_esp_tools(tmp_path, None).status == 'MISSING'
+
+
+def test_esp_toolchain_is_the_boards():
+    assert cdc.esp_toolchain(cdc.ROOT).startswith('esp-')
 
 
 def test_secrets_are_compared_never_shown():

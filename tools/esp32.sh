@@ -24,18 +24,21 @@
 # The ESP32 has Xtensa cores, which the stock Rust (and Pixi's) can't build for. `tools`
 # installs, for this user only (no admin rights):
 #   - espup and espflash, at fixed versions, into vendor/cargo-tools/bin (git ignores it);
-#   - with espup: the Xtensa Rust toolchain "esp" into ~/.rustup/toolchains/esp, and the
+#   - with espup: the Xtensa Rust toolchain esp-<version> into ~/.rustup/toolchains/, and the
 #     Xtensa GCC linker beside it;
 #   - vendor/esp/export-esp.sh: the two environment variables the build needs.
-# It needs rustup (https://rustup.rs): espup adds the "esp" toolchain to it.
+# It needs rustup (https://rustup.rs): espup adds the esp-<version> toolchain to it.
 # docs/rust-firmware.md has the details.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
 ESPUP_VERSION=0.19.0
-ESPFLASH_VERSION=4.7.0          # needs rustc 1.95 or newer: Pixi's is 1.98 (21 Nov)
-XTENSA_RUST_VERSION=1.97.0.0     # 1.100.0.0 builds, but its firmware never boots in QEMU (21 Nov)
+ESPFLASH_VERSION=4.7.0          # needs rustc 1.95 or newer: Pixi's is 1.100 (20 Dec)
+XTENSA_RUST_VERSION=1.100.0.0    # esp-hal 1.3 needs 1.100 (20 Dec); 1.100 with esp-hal 1.2 never booted in QEMU (21 Nov)
+# The toolchain is named by its version, as the board's rust-toolchain.toml says, so a
+# checkout still on the older "esp" (1.97) keeps building with its own.
+ESP_TOOLCHAIN=esp-$XTENSA_RUST_VERSION
 XTENSA_GCC_VERSION=16.2.0_20261109
 
 # Espressif's QEMU fork (GPL-2.0; a tool here, never linked in), from Espressif's
@@ -59,7 +62,7 @@ ELF=$BOARD/target/xtensa-esp32-none-elf/release/spine-esp32-umod
 
 have_toolchain() {
   [[ -f $EXPORT_FILE ]] && command -v rustup >/dev/null &&
-    rustup toolchain list | grep -qE '^esp( |$)'
+    rustup toolchain list | awk '{print $1}' | grep -qxF "$ESP_TOOLCHAIN"
 }
 
 need_toolchain() {
@@ -71,7 +74,7 @@ need_toolchain() {
   . "$EXPORT_FILE"
   # The esp toolchain's own cargo and rustc first: under `pixi run`, Pixi's stock Rust
   # comes first on PATH, and cargo would build with its rustc.
-  PATH="$(dirname "$(rustup which --toolchain esp rustc)"):$PATH"
+  PATH="$(dirname "$(rustup which --toolchain "$ESP_TOOLCHAIN" rustc)"):$PATH"
   export PATH
 }
 
@@ -137,12 +140,12 @@ case "${1:-}" in
     cargo install --locked --root "$ROOT/vendor/cargo-tools" \
       "espup@$ESPUP_VERSION" "espflash@$ESPFLASH_VERSION"
     mkdir -p "$(dirname "$EXPORT_FILE")"
-    "$TOOLS/espup" install --targets esp32 \
+    "$TOOLS/espup" install --targets esp32 --name "$ESP_TOOLCHAIN" \
       --toolchain-version "$XTENSA_RUST_VERSION" \
       --crosstool-toolchain-version "$XTENSA_GCC_VERSION" \
       --export-file "$EXPORT_FILE"
     echo "Installed: espup and espflash in vendor/cargo-tools/bin; Xtensa Rust" \
-         "$XTENSA_RUST_VERSION in ~/.rustup/toolchains/esp; $EXPORT_FILE."
+         "$XTENSA_RUST_VERSION in ~/.rustup/toolchains/$ESP_TOOLCHAIN; $EXPORT_FILE."
     ;;
   build)
     shift

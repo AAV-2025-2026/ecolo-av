@@ -94,7 +94,7 @@ open loop.
 
 | Part | How |
 |---|---|
-| The brain | `spine-core`'s `Spine::step`, every 10 ms, on Embassy (`esp-rtos` 0.4, `esp-hal` 1.2) |
+| The brain | `spine-core`'s `Spine::step`, every 10 ms, on Embassy (`esp-rtos` 0.5, `esp-hal` 1.3 since 20 Dec: QEMU only so far, bench-test it before the car) |
 | The devices | `spine-board`: the same two Jrk G2s, the DAC and the PCA9555, on the same I2C bus at 100 kHz |
 | The Motor-Pi's frames | `legacy-link` (new crate): the frame, the C++'s resync, the C++'s Jrk and DAC targets |
 | The RC receiver | `ibus`, on UART2, read from its 128-byte FIFO each tick |
@@ -134,13 +134,21 @@ installs Espressif's, for one user, with no admin rights. It needs `rustup`.
 | What | Version | Where | Size |
 |---|---|---|---|
 | `espup`, the installer | 0.19.0 | `vendor/cargo-tools/bin` (git ignores it) | 10 MB |
-| `espflash`, the flasher | 4.3.0 (4.4+ need rustc 1.95) | `vendor/cargo-tools/bin` | 10 MB |
-| Xtensa Rust, toolchain `esp` | 1.97.0.0 | `~/.rustup/toolchains/esp` | 1.4 GB, with the next two |
-| Xtensa GCC (the linker) | 16.2.0_20260914 | `~/.rustup/toolchains/esp/xtensa-esp-elf` | |
-| Espressif's LLVM libraries | esp-21.1.3_20260408 | `~/.rustup/toolchains/esp/xtensa-esp32-elf-clang` | |
+| `espflash`, the flasher | 4.7.0 (4.4+ need rustc 1.95) | `vendor/cargo-tools/bin` | 10 MB |
+| Xtensa Rust, toolchain `esp-1.100.0.0` | 1.100.0.0 (20 Dec; 1.97.0.0, toolchain `esp`, before) | `~/.rustup/toolchains/esp-1.100.0.0` | 1.4 GB, with the next two |
+| Xtensa GCC (the linker) | 16.2.0_20261109 | `~/.rustup/toolchains/esp-1.100.0.0/xtensa-esp-elf` | |
+| Espressif's LLVM libraries | esp-22.1.4_20260825 | `~/.rustup/toolchains/esp-1.100.0.0/xtensa-esp32-elf-clang` | |
 | The two environment variables | — | `vendor/esp/export-esp.sh` (`LIBCLANG_PATH`, `PATH`) | |
 
-The board's `rust-toolchain.toml` picks `esp`; `tools/esp32.sh` reads the export file.
+The board's `rust-toolchain.toml` picks `esp-1.100.0.0`; `tools/esp32.sh` reads the export file.
+The toolchain is named by its version, so a checkout still on the old `esp` (1.97) builds
+with its own. After pulling the 20 Dec change, run `pixi run esp tools` once more.
+
+!!! warning "esp-hal 1.3 is not on the hardware yet (20 Dec)"
+    esp-hal 1.3.0 needs Xtensa Rust 1.100. It builds, and passes `pixi run esp qemu-check`
+    and `first-check --qemu`. The update over WiFi now writes through esp-hal's own flash
+    driver (`esp-storage` went). Bench-test it on the board ([the bench](esp32-bench.md))
+    before it goes on the car.
 
 | Command | Does |
 |---|---|

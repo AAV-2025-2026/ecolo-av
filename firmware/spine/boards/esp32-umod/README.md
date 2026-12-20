@@ -82,7 +82,7 @@ The direction output is pin P00 of the PCA9555, not an ESP32 pin.
 | `web/` (29 Nov) | the AAV pages' one look: `aav.css`, `raven.svg` (our own raven), `aav.js` (the header's words, SUN); 5.3 KB together. The bench page (the virtual ESP32's today, `wifi-control` later) and the Orin's page put them in; `page.html` does not yet |
 | `src/wifi_secrets.rs.example` | copy it to `src/wifi_secrets.rs` (git ignores it) for `wifi-status`; `UPDATE_PASSWORD` for `wifi-update` |
 | `build.rs` | the build's commit and features for the `hb` line; the WiFi credentials' copy |
-| `rust-toolchain.toml` | the `esp` toolchain |
+| `rust-toolchain.toml` | the `esp-1.100.0.0` toolchain (Xtensa Rust 1.100.0.0; `pixi run esp tools`) |
 
 ## Invariants
 
@@ -235,9 +235,14 @@ Read only, off by default, **never flashed yet**. The plan's step 8
 The radio's heap sits in `dram2`, the RAM the bootloader used: beside the statics it
 pushed them past the end of DRAM, and the link failed.
 
-The crates: `esp-radio` 1.0.0-beta.1 (WiFi), `esp-alloc` 0.11 (its heap), `embassy-net`
-0.9.1, `picoserve` 0.20.1 (HTTP and WebSocket). They resolve with esp-hal 1.2.2 and
-esp-rtos 0.4.0 as they are; `build-std` builds `alloc` too.
+The crates: `esp-radio` 1.0.0-rc.0 (WiFi), `esp-alloc` 0.12 (its heap), `embassy-net`
+0.9.1, `picoserve` 0.20.1 (HTTP and WebSocket). They resolve with esp-hal 1.3.0 and
+esp-rtos 0.5.0 as they are; `build-std` builds `alloc` too.
+
+**esp-hal 1.3 (20 Dec): QEMU only so far.** It came with Xtensa Rust 1.100 and the rest of
+Espressif's release (`esp-rtos` 0.5, `esp-radio` 1.0.0-rc.0...). The QEMU checks pass;
+the update's flash writes now go through esp-hal's own driver. Bench-test it on the board
+before the next flash on the car. The sizes above are from esp-hal 1.2.
 
 ## Update over WiFi (`wifi-update`)
 
