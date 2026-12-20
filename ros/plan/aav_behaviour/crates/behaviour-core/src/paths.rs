@@ -399,6 +399,11 @@ pub struct Nearby {
     /// path must enter to hold the car (infinity: all of it). People's is short: further
     /// on, the stop for people (`people::safe_speed`) slows the car for them instead.
     pub ahead: f64,
+    /// rad: past `ahead`, a thing whose path comes onto the road at least this steeply
+    /// across it still holds the car: cross traffic, a person crossing far up the road. One
+    /// walking alongside does not, even on a road ahead skewed 0.24 rad (15 Dec). Infinity:
+    /// never.
+    pub across: f64,
 }
 
 impl Default for Nearby {
@@ -409,6 +414,7 @@ impl Default for Nearby {
             step: 0.25,
             moving: MOVING,
             ahead: f64::INFINITY,
+            across: std::f64::consts::FRAC_PI_4,
         }
     }
 }
@@ -464,13 +470,14 @@ impl HoldPatience {
     }
 
     /// The tighter rule: nothing near holds the car for being near (radius 0); only
-    /// what will be on the road's first `ahead` m within `within` s.
+    /// what will be on the road's first `ahead` m within `within` s, however it comes.
     #[must_use]
     pub fn gap_rule(&self, nearby: Nearby) -> Nearby {
         Nearby {
             radius: 0.0,
             within: py_min(self.within, nearby.within),
             ahead: py_min(self.ahead, nearby.ahead),
+            across: f64::INFINITY,
             ..nearby
         }
     }
@@ -484,8 +491,9 @@ impl HoldPatience {
 /// base_link (empty: none). A thing at least `nearby.moving` m/s holds the car if it is
 /// within `nearby.radius` (its centre, less half its narrow side), or if at its speed it
 /// is within `half_width` + half its narrow side of the road's line, no more than
-/// `nearby.ahead` m along it from the car, at some time 0, step, ... up to
-/// `nearby.within` s. A still thing never holds it: the planner passes it.
+/// `nearby.ahead` m along it from the car (further on: only coming onto it at least
+/// `nearby.across` rad across it), at some time 0, step, ... up to `nearby.within` s. A
+/// still thing never holds it: the planner passes it.
 #[must_use]
 pub fn moving_near(
     things: &[Seen],
@@ -510,6 +518,20 @@ pub fn moving_near(
     };
     // m of the road left from the car's foot on it: what is left past `ahead` is beyond.
     let car_left = path_left(road, 0.0, 0.0).0;
+    let total = py_sum(
+        road.windows(2)
+            .map(|w| hypot(w[1].0 - w[0].0, w[1].1 - w[0].1)),
+    );
+    // Whether a thing moving (vx, vy) where `left` m of the road are left goes across it
+    // at least `nearby.across` rad.
+    let steep = |left: f64, vx: f64, vy: f64| {
+        if road.len() < 2 {
+            return false;
+        }
+        let (_, _, hx, hy) = point_at(road, total - left);
+        let sine = (hx * vy - hy * vx).abs() / hypot(vx, vy);
+        py_min(1.0, sine).asin() >= nearby.across
+    };
     let mut nearest = f64::INFINITY;
     for t in things.iter().filter(|t| hypot(t.vx, t.vy) >= nearby.moving) {
         let (dx, dy) = (t.x - cx, t.y - cy);
@@ -522,7 +544,7 @@ pub fn moving_near(
         let on_road = |k: usize| {
             let k = k as f64;
             let (left, off) = path_left(road, px + vx * k * nearby.step, py + vy * k * nearby.step);
-            off <= lane && car_left - left <= nearby.ahead
+            off <= lane && (car_left - left <= nearby.ahead || steep(left, vx, vy))
         };
         if gap <= nearby.radius || (!road.is_empty() && (0..=steps).any(on_road)) {
             nearest = py_min(nearest, py_max(0.0, gap));
@@ -913,6 +935,34 @@ mod tests {
             ..walker
         };
         assert!(near(along, person).is_finite());
+        // Past 10 m, one crossing still holds it (sim-check --movers' cross traffic, an
+        // unnamed box: a person by its name, 22 m out at 3 m/s; 19 Dec); on the gap rule,
+        // not.
+        let cross = Seen {
+            x: 24.0,
+            y: -10.0,
+            vx: 0.0,
+            vy: 3.0,
+            length: 1.0,
+            width: 1.0,
+        };
+        assert!(near(cross, person).is_finite());
+        let gap = HoldPatience::new(10.0, 10.0, 1.0, 8.0).gap_rule(person);
+        assert_eq!(near(cross, gap), f64::INFINITY);
+        // Coming onto it at a slant under 45 degrees (13 degrees to this road), as the skewed
+        // walker: the person stop's.
+        let slant = Seen {
+            y: -7.5,
+            vx: -2.0,
+            vy: 1.0,
+            ..cross
+        };
+        assert_eq!(near(slant, person), f64::INFINITY);
+        let whole_road = Nearby {
+            ahead: f64::INFINITY,
+            ..person
+        };
+        assert!(near(slant, whole_road).is_finite());
     }
 
     #[test]

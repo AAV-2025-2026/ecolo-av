@@ -34,3 +34,5 @@ its `sum()` is below). The Python stays, as the default.
 **13 Dec 2026 (Ben: "the final cleanup for real"):** moved from `ros/drivers/aav_behaviour_rs` to `ros/plan/aav_behaviour` (the folders by the car's parts), and renamed `aav_behaviour_rs` → `aav_behaviour` (the Rust node takes the plain name). No code changed.
 
 **17 Dec 2026 (0.6 timing fixes):** ours, new: `paths.rs` `HoldPatience`: after `moving_patience` s of holds by something moving, only a gap on the road's first `moving_gap_ahead` m within `moving_gap_within` s holds the car (a pacing walker held it 50-110 s on `s-course-walker`); the node's four `moving_*` parameters.
+
+**19 Dec 2026 (0.8, cross traffic):** ours, new: `paths.rs` `Nearby::across` and the node's `person_hold_across` (0.785 rad): past `person_hold_ahead`, a thing whose path comes onto the road at 45° or more across it still holds the car. `sim-check --movers`' cross traffic (an unnamed box, so a person) had not held since 15 Dec; the gap rule leaves it off.

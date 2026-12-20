@@ -668,7 +668,7 @@ Replayed, all of car 3's and car 1's pieces went with the new grouping (9, 13, 1
 | walker crossing: found; moving | 0.40 s; 0.43, 0.36 s | 0.39-0.40 s; 0.39, 0.35 s |
 | speed error, first 6 s (along, crossing) | 0.17-0.18, 0.11-0.12 m/s | 0.18-0.19, 0.10 m/s |
 | oncoming car: held, clear | yes, 1.93 m | yes, 1.92 m |
-| cross traffic | FAIL (never held) | FAIL (never held): the same, not this change |
+| cross traffic | FAIL (never held) | FAIL (never held): the same, not this change ([fixed below](#cross-traffic-held-again-19-dec)) |
 
 ### Which side was wrong: the box
 
@@ -693,6 +693,89 @@ Seen end on from behind, its box still goes out 4.5 m; within 6 m, its side seen
 the car's own size.
 
 Cost: grouping a 695-cube cloud 0.15 to 0.25 ms (`--example timing`).
+
+## Cross traffic held again (19 Dec)
+
+`sim-check --movers`: cross traffic failed, the car never held (above). It held on 17 and
+29 Nov.
+
+### Where the chain broke
+
+| Link | Found |
+|---|---|
+| the test | not changed: the box 22 m ahead, 12 m right, 3 m/s across |
+| the things | found it moving; no camera name, so `unknown` |
+| who it is | unnamed and moving is a person (`Who::of`, 29 Nov) |
+| the hold for a person | since 15 Dec (39596b7fd, a walker alongside on a skewed road held the car): only the road's first 10 m (`person_hold_ahead`) |
+| so | the box crossed 19 m out: never on the first 10 m, no hold |
+
+The proof: the same run with `person_hold_ahead` 1000 m held it (WAIT(moving), 19.7 m clear).
+
+### The fix
+
+Past the first 10 m, a thing still holds the car if its path comes onto the road
+**across** it: 45° or more to the road there (`Nearby::across`, `person_hold_across`).
+
+| Case | Angle to the road | Holds? |
+|---|---|---|
+| cross traffic | 90° | yes |
+| the 15 Dec walker alongside, road skewed 0.24 rad | about 15° | no |
+| the long wait's gap rule (`moving_patience`) | any | no: first 8 m only, as before |
+
+Nothing that held before stops holding: this only adds holds.
+
+### Scores (19 Dec, `--movers-only`, 3 runs)
+
+| Mover | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| oncoming car | held (person), 1.99 m clear | held, 2.00 m | held, 1.98 m |
+| person along the roadside | not held (as it should), 4.23 m | 4.23 m | 4.38 m |
+| cross traffic | **WAIT(moving)**, 19.71 m | **WAIT(moving)**, 19.51 m | **WAIT(moving)**, 19.08 m |
+
+Also after the fix, all PASS:
+
+| Check | Runs | Result |
+|---|---|---|
+| `sim-check --people-only` (rung 7) | 2 | box and walker alongside: no false stop; crossing walker 1.37, 0.90 m clear |
+| `sim-check --pass-oncoming-only --no-cameras` | 3 | goal reached; 0.15-0.18 m out while the other was ahead; no stop zone |
+| `course s-course` | 1 | passed, 111 s, closest cone 3.18 m |
+| `course s-course-walker` | 1 | passed, 151 s, closest cone 1.26 m |
+| `perception` | 1 + 3 | passed; 0 made up, 0 moving statics |
+
+## Clouds tipped by a lot's paint (19 Dec)
+
+Seen in the perception course: in a few clouds, the cubes far off came out 0.5-0.9 m
+higher than in the clouds before and after.
+
+### What the recordings say
+
+One run recorded: the raw lidar, `/perception/voxel_map/cubes` and `ground`.
+
+| Look | Found |
+|---|---|
+| the voxel map's cubes | 2-3 clouds a run lifted, more the further right: a tilt of about 1°, not a lift |
+| its fitted road | flat in every cloud but those: there tilted 0.95° roll, 0.46° pitch, the same numbers each time |
+| the raw lidar cloud (Ravensim) | tilted the same, in the same clouds |
+| `/perception/voxels/cubes` | never tilted: each cloud is cut to its own fitted road |
+
+So the voxel map did as designed (its cubes go out "as the body leans now"). The lean was
+the simulator's.
+
+### Why Ravensim tipped
+
+| Number | Value |
+|---|---|
+| one wheel up h: roll = h / 2 / track (0.75 m), pitch = h / 2 / wheelbase (1.561 m) | h = 2.5 cm for both |
+| a lot's height (`campus_world.py` `LOT_Z`) | -0.03 m |
+| its stall lines (`PAINT_Z`) | -0.005 m: **2.5 cm proud** |
+
+A wheel crossing a stall line rose 2.5 cm for a cloud. A road's paint is 5 mm.
+
+### The fix
+
+A lot's stall lines lie 5 mm over the lot (`LOT_PAINT_Z`), as a road's over the road.
+The campus world must be made again to take it (`pixi run campus`): not done here, it
+writes the main checkout's `maps/`. Left in TODO (0.8, 5f).
 
 ## The lane layer, gate 1 (18 Dec)
 

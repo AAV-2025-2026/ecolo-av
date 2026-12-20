@@ -263,7 +263,10 @@ What it gives (the car's half width 0.5 m + 0.2 m margin):
 - **The worst case, not the likely one.** The things' prediction (`ahead`, below) is not
   used here.
 - The 10 m moving hold (above) is then for named vehicles only; what walks onto the road
-  ahead still holds the car (`moving_within`).
+  ahead still holds the car (`moving_within`): onto its first 10 m (`person_hold_ahead`,
+  15 Dec), or further on if it comes across the road, 45° or more to it
+  (`person_hold_across`, 19 Dec: cross traffic, an unnamed box and so a person, had not
+  held the car since 15 Dec; [trials](trials.md#cross-traffic-held-again-19-dec)).
 - **Off:** `people:=false` (`sim.launch.py`, `navigation.launch.py`): the 10 m hold for
   everyone, as before.
 

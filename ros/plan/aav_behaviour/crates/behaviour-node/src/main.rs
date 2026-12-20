@@ -34,7 +34,9 @@
 //!                                      moving_hold, a moving thing within moving_radius m
 //!                                      or on the road ahead within moving_within s holds
 //!                                      the car (WAIT, reason moving; a person only on
-//!                                      the road's first person_hold_ahead m); with people, a
+//!                                      the road's first person_hold_ahead m, or coming
+//!                                      onto it person_hold_across rad or more across
+//!                                      it); with people, a
 //!                                      person (named person or bicycle, or anything
 //!                                      unnamed that moves) whose reachable circle meets
 //!                                      the car's path before it could stop is a person
@@ -164,6 +166,9 @@ struct Params {
     /// m along the road from the car: a person's path must enter this much of it to hold
     /// the car (further on, the person stop slows it).
     person_hold_ahead: f64,
+    /// rad: further on, a person whose path comes onto the road at least this steeply
+    /// across it still holds the car (`Nearby::across`).
+    person_hold_across: f64,
     /// Virtual things (the peer-to-peer world): s before their silence holds the car, or
     /// `None` (off).
     virtual_timeout: Option<f64>,
@@ -366,6 +371,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // A walker alongside far up the road is the person stop's, not a hold (15 Dec: rung
     // 7's walker 21 m out held the car when a skewed road ahead swung across it).
     let person_hold_ahead = d.number("person_hold_ahead", 10.0)?;
+    // Further on, one crossing the road still holds it (19 Dec: sim-check --movers' cross
+    // traffic, an unnamed box and so a person, never held the car from 15 Dec).
+    let person_hold_across = d.number("person_hold_across", std::f64::consts::FRAC_PI_4)?;
     // /world/virtual/things (virtual_things:=true; the peer-to-peer world): a second,
     // separate tracker; only its stops and holds join, and its silence holds the car.
     let virtual_on = d.flag("virtual_things", false)?;
@@ -390,6 +398,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         people: None,
         person_gap,
         person_hold_ahead,
+        person_hold_across,
     };
     let goal_topics = d.names("goal_status_topics", &["/navigate_to_pose/_action/status"])?;
     for (name, hz) in [
@@ -890,6 +899,7 @@ impl BehaviourNode {
             let person_rule = Nearby {
                 radius: 0.0,
                 ahead: self.p.person_hold_ahead,
+                across: self.p.person_hold_across,
                 ..self.p.nearby
             };
             let full = py_min(near(&others, self.p.nearby), near(&persons, person_rule));
