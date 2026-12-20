@@ -275,7 +275,9 @@ def test_a_right_turn_between_stop_lines_has_no_room_at_the_cars_radius():
     a left turn has room (6.25 m), and lands by it.
     """
     pieces, past = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R)
-    assert past == pytest.approx(4.15, abs=0.05)
+    # The nearest landing is 4.15 m past (both arcs at R); EASE_PAST more lets it swing
+    # back wider (20 Dec).
+    assert 4.15 < past <= 4.15 + campus_lanelet.EASE_PAST + 0.05
     assert all(abs(k) <= 1.0 / R + 1e-9 for _, k in pieces)
     x, y, h = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
     assert (x, y) == pytest.approx((-1.75, -4.5 - past), abs=1e-6)
@@ -285,6 +287,44 @@ def test_a_right_turn_between_stop_lines_has_no_room_at_the_cars_radius():
     assert max(abs(k) for _, k in pieces) == pytest.approx(1.0 / 6.25)   # the widest
     x, y, _ = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
     assert (x, y) == pytest.approx((1.75, 4.5), abs=1e-6)
+
+
+def test_a_right_turn_swings_back_onto_its_lane_gently():
+    """
+    The swing back after a tight right turn is wide, not a second arc at the car's radius.
+
+    20 Dec, the lane layer's gate 2: picked by its radius, the right turn swung past its
+    lane at R and straight back at R: the steering from full right to full left in a
+    car's length, and the car swayed most onto University Drive. Now the join that bends
+    least: the turn at R, the way back far wider, landing a few metres later.
+    """
+    tight, near = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R,
+                                           ease=0.0)
+    assert near == pytest.approx(4.15, abs=0.05)
+    assert [k for _, k in tight] == pytest.approx([-1.0 / R, 1.0 / R])
+    pieces, past = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R)
+    (_, turn), (_, back) = pieces
+    assert turn == pytest.approx(-1.0 / R) and 0.0 < back < 1.0 / (4.0 * R)
+    assert campus_lanelet.bend(pieces) < 0.6 * campus_lanelet.bend(tight)
+    x, y, h = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
+    assert (x, y) == pytest.approx((-1.75, -4.5 - past), abs=1e-6)
+    assert math.remainder(h + math.pi / 2, math.tau) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_a_join_with_room_is_one_arc_not_an_s():
+    """With room for one arc, no S however wide: an S bends twice (20 Dec)."""
+    pieces, past = campus_lanelet.turn_join((0, 0), 0.0, (20, 6), math.radians(45), R)
+    assert past == 0.0
+    arcs = [k for length, k in pieces if length > 1e-9 and k != 0.0]
+    assert len(arcs) == 1 and arcs[0] > 0.0
+    assert campus_lanelet.bend(pieces) == pytest.approx(2.0 * arcs[0])
+
+
+def test_bend_adds_every_change_of_curvature():
+    """From straight, through each arc, back to straight: 1/m."""
+    assert campus_lanelet.bend([(5.0, 0.0)]) == 0.0
+    assert campus_lanelet.bend([(1.0, 0.0), (3.0, 0.25), (2.0, 0.0)]) == pytest.approx(0.5)
+    assert campus_lanelet.bend([(3.0, 0.25), (2.0, -0.1)]) == pytest.approx(0.7)
 
 
 def test_a_join_straight_on_or_across_lanes_lands_on_its_lane():

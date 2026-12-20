@@ -17,7 +17,8 @@
 //!   plan on both maps, side by side: the points' spacing, the curvature over a 1 m and a
 //!   4 m window (RMS and worst, 1/m), how fast it changes (RMS, 1/m²), and how far the lane
 //!   layer's line lies from `lanes.yaml`'s (median, 90 %, worst; where both run).
-//!   `--dump=DIR`: each line and plan into DIR as JSON (`[[x, y, yaw], ...]`).
+//!   `--dump=DIR`: each line and plan into DIR as JSON (`[[x, y, yaw], ...]`); without
+//!   `--curves`, each drive's poses (20 Dec: the sway, turn by turn).
 //!
 //! ```sh
 //! cargo run --release -p lattice-planner --example lanelets -- \
@@ -128,6 +129,8 @@ struct Drive {
     /// The lane line from the drive's first pose on the lanes.
     line: Option<Bends>,
     stops: Vec<(f64, f64)>,
+    /// The poses driven, each plan's first [`REPLAN_EVERY`] m in turn (`--dump`).
+    driven: Vec<Pose>,
 }
 
 /// Drive from `start` to `goal`, replanning every [`REPLAN_EVERY`] m.
@@ -150,6 +153,7 @@ fn drive(router: &LaneRouter, planner: &Planner, grid: &Grid, start: &Pose, goal
         let mut next = p.plan.poses.last().copied().unwrap_or(here);
         for w in p.plan.poses.windows(2) {
             d.turned += d.path.step(&w[0], &w[1], sharpest);
+            d.driven.push(w[1]);
             for &(sx, sy) in &p.stops {
                 let near = (w[1].x - sx).hypot(w[1].y - sy) < STOP_NEAR;
                 if near && !d.stops.iter().any(|q| (q.0 - sx).hypot(q.1 - sy) < 3.0) {
@@ -387,11 +391,11 @@ fn main() -> Result<(), String> {
     let grid = scenes::campus_area((-60.0, -420.0), (260.0, 60.0))?;
     let planner = scenes::planner(true);
     let radius = planner.turning_radius();
+    let dump = flags
+        .iter()
+        .find_map(|f| f.strip_prefix("--dump="))
+        .map(Path::new);
     if flags.iter().any(|f| f == "--curves") {
-        let dump = flags
-            .iter()
-            .find_map(|f| f.strip_prefix("--dump="))
-            .map(Path::new);
         curves(&roads, &lanelets, &planner, &grid, dump);
         return Ok(());
     }
@@ -427,6 +431,17 @@ fn main() -> Result<(), String> {
     for (name, from, goal) in legs() {
         for (map, router) in [("lanes.yaml", &roads), ("lane layer", &lanelets)] {
             let d = drive(router, &planner, &grid, &from, &goal);
+            if let Some(dir) = dump {
+                let xy: Vec<[f64; 3]> = d.driven.iter().map(|p| [p.x, p.y, p.yaw]).collect();
+                let file = dir.join(format!(
+                    "{}-drive-{}.json",
+                    name.replace([' ', ':'], "_"),
+                    map.replace([' ', '.'], "_")
+                ));
+                if let Err(e) = std::fs::write(&file, serde_json::json!(xy).to_string()) {
+                    eprintln!("{}: {e}", file.display());
+                }
+            }
             println!(
                 "{name:34} {map:10} {:5.0} m {:5.0} deg {:4.1} m {:3} kinks {} stops  {}",
                 d.path.metres,
