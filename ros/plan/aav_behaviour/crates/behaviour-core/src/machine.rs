@@ -96,6 +96,16 @@ pub enum StopReason {
     /// Mobileye RSS's reachable set): no lock; the road ahead ends short of where their
     /// circle meets the path.
     Person,
+    /// Traffic: a vehicle that moved, then stopped, or a queue at a stop line or junction
+    /// (`traffic::decide`, TODO 0.8 5e): no lock; the road ahead ends behind it, in the
+    /// lane, and the planner's pass never pulls out.
+    Traffic,
+    /// A person, an animal, or something not yet known standing in the lane
+    /// (`traffic::decide`): no lock; the road ahead ends behind it.
+    Standing,
+    /// Going round something slowly (a person still a long time; anything where there is
+    /// no lane map): no lock; a stop at the stopping law's distance for that speed.
+    Round,
 }
 
 /// A stop reason that isn't one of the four.
@@ -106,7 +116,8 @@ impl fmt::Display for UnknownReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{:?}: not sign, obstacle, fence, goal, moving, stop_line or person",
+            "{:?}: not sign, obstacle, fence, goal, moving, stop_line, person, traffic, \
+             standing or going round",
             self.0
         )
     }
@@ -126,6 +137,9 @@ impl StopReason {
             StopReason::Moving => "moving",
             StopReason::StopLine => "stop_line",
             StopReason::Person => "person",
+            StopReason::Traffic => "traffic",
+            StopReason::Standing => "standing",
+            StopReason::Round => "going round",
         }
     }
 
@@ -136,9 +150,13 @@ impl StopReason {
             StopReason::Sign => Some(Lock::StopSign),
             StopReason::Obstacle => Some(Lock::StopZone),
             StopReason::Fence => Some(Lock::Geofence),
-            StopReason::Goal | StopReason::Moving | StopReason::StopLine | StopReason::Person => {
-                None
-            }
+            StopReason::Goal
+            | StopReason::Moving
+            | StopReason::StopLine
+            | StopReason::Person
+            | StopReason::Traffic
+            | StopReason::Standing
+            | StopReason::Round => None,
         }
     }
 
@@ -151,7 +169,10 @@ impl StopReason {
     /// obstacle (TODO 189: no flapping at the lane's edge), a person (their circle shrinks
     /// as the car slows: no stop-go-stop).
     fn held_on_release(self) -> bool {
-        matches!(self, StopReason::Obstacle | StopReason::Person)
+        matches!(
+            self,
+            StopReason::Obstacle | StopReason::Person | StopReason::Traffic | StopReason::Standing
+        )
     }
 }
 
@@ -167,6 +188,9 @@ impl FromStr for StopReason {
             "moving" => Ok(StopReason::Moving),
             "stop_line" => Ok(StopReason::StopLine),
             "person" => Ok(StopReason::Person),
+            "traffic" => Ok(StopReason::Traffic),
+            "standing" => Ok(StopReason::Standing),
+            "going round" => Ok(StopReason::Round),
             other => Err(UnknownReason(other.to_string())),
         }
     }

@@ -50,6 +50,10 @@ const PLAN_TOPIC: &str = "/plan";
 const STATUS_TOPIC: &str = "/drivers/nav/planner/status";
 const ROUTE_TOPIC: &str = "/drivers/nav/planner/route";
 const STOPS_TOPIC: &str = "/drivers/nav/planner/route_stops";
+const BEHAVIOUR_TOPIC: &str = "/drivers/nav/behaviour/state";
+/// s: the behaviour's word that it waits behind something holds the lane this long (it
+/// says so at 5 Hz).
+const HOLD_FOR: f64 = 1.0;
 
 /// Builds the node `planner` on `executor` and spins it until the executor is halted
 /// (Ctrl-C in its own program; the group halts every part's).
@@ -170,6 +174,8 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         logger: node.logger().clone(),
         plans: 0,
         failures: 0,
+        behind_heard: None,
+        held: false,
     };
     let worker = node.create_worker(core);
     let full = if latched {
@@ -186,6 +192,13 @@ pub fn run(executor: &mut Executor) -> Result<()> {
             worker.create_subscription(full, |s: &mut Core, msg: CostmapMsg| s.on_costmap(&msg))?,
         ),
         Box::new(worker.create_subscription("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg))?),
+        // The behaviour's word: it waits behind something in the lane (TODO 0.8 5e).
+        Box::new(
+            worker
+                .create_subscription(BEHAVIOUR_TOPIC, |s: &mut Core, msg: DiagnosticStatus| {
+                    s.on_behaviour(&msg)
+                })?,
+        ),
     ];
     if !valid_service.is_empty() {
         keep.push(Box::new(worker.create_service::<IsPathValid, _>(
@@ -231,6 +244,12 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                         return goal.aborted_with(answer_error(code, "see the status"));
                     }
                 };
+                // Waiting behind something in the lane: hold it, go round nothing.
+                let hold = worker
+                    .run(|s: &mut Core| s.holding())
+                    .await
+                    .unwrap_or(false);
+                let lanes = lanes.map(|l| if hold { Arc::new(l.holding()) } else { l });
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_thread = Arc::clone(&stop);
                 let (done, finished) = oneshot::channel();
@@ -310,6 +329,11 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                         return goal.aborted_with(through_error(code + 100, "see the status"));
                     }
                 };
+                let hold = worker
+                    .run(|s: &mut Core| s.holding())
+                    .await
+                    .unwrap_or(false);
+                let lanes = lanes.map(|l| if hold { Arc::new(l.holding()) } else { l });
                 let stop = Arc::new(AtomicBool::new(false));
                 let stop_thread = Arc::clone(&stop);
                 let (done, finished) = oneshot::channel();
@@ -440,6 +464,11 @@ struct Core {
     logger: Logger,
     plans: u64,
     failures: u64,
+    /// s: when the behaviour last said it waits behind something in the lane (TODO 0.8
+    /// 5e: its state's `wait_behind`): the plans hold the lane, nothing gone round.
+    behind_heard: Option<f64>,
+    /// The last plan held the lane.
+    held: bool,
 }
 
 /// Poses as a Path's, each with `header`.
@@ -569,6 +598,22 @@ impl Core {
 
     fn now(&self) -> f64 {
         self.clock.now().nsec as f64 * 1e-9
+    }
+
+    /// The behaviour's state: `wait_behind` other than `-` holds the lane (TODO 0.8 5e).
+    fn on_behaviour(&mut self, msg: &DiagnosticStatus) {
+        let behind = msg
+            .values
+            .iter()
+            .any(|v| v.key == "wait_behind" && v.value != "-" && !v.value.is_empty());
+        self.behind_heard = behind.then(|| self.now());
+    }
+
+    /// Whether plans hold the lane now: the behaviour said it waits behind something.
+    fn holding(&mut self) -> bool {
+        let now = self.now();
+        self.held = self.behind_heard.is_some_and(|t| now - t <= HOLD_FOR);
+        self.held
     }
 
     /// Nav2's partial update: a rectangle of new costs.
@@ -788,6 +833,8 @@ impl Core {
             kv("plans", self.plans.to_string()),
             kv("failures", self.failures.to_string()),
             kv("cut", cut.to_string()),
+            // The behaviour waits behind something: the lane held, nothing gone round.
+            kv("held", self.held.to_string()),
         ];
         if how.is_some() {
             values.push(kv("stops", stops.len().to_string()));

@@ -23,6 +23,12 @@
 //!                                         Either older than TRANSFORM_TIMEOUT: a goal
 //!                                         waits up to 1 s, then fails, TF_ERROR (the EKFs
 //!                                         send at 30 Hz)
+//!             /drivers/nav/behaviour/state  diagnostic_msgs/DiagnosticStatus: while its
+//!                                         wait_behind is not '-' (the behaviour waits
+//!                                         behind traffic, a queue, a person; TODO 0.8
+//!                                         5e), heard in the last 1 s, each plan holds the
+//!                                         lane: its centre as it is, no pass, no lattice
+//!                                         round what blocks it (the status's held: true)
 //! Publishes   /plan                       nav_msgs/Path: each path found
 //!             drivers/nav/planner/status  diagnostic_msgs/DiagnosticStatus, one a plan: the
 //!                                         times, iterations, length, cusps, error; with

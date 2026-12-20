@@ -777,6 +777,41 @@ A lot's stall lines lie 5 mm over the lot (`LOT_PAINT_Z`), as a road's over the 
 The campus world must be made again to take it (`pixi run campus`): not done here, it
 writes the main checkout's `maps/`. Left in TODO (0.8, 5f).
 
+## Pass or wait behind it (19 Dec, 0.8 row 5e)
+
+The rule and the cases: [stopping.md](stopping.md#pass-or-wait-behind-it-19-dec).
+`pixi run sim-check --pass-wait-only --pass-wait-runs 3 --no-cameras`, Ravensim's road
+world, Ben's MacBook.
+
+| Case | Runs passed |
+|---|---:|
+| box, parked-car, traffic, stop-line, long-blocked | 3 of 3 each |
+| person | 2 of 3 (0.67 m clear, the check wants 0.7) |
+
+### What the runs found on the way
+
+| Seen | Cause | Now |
+|---|---|---|
+| a stopping lead car passed (4 m out) | the tracker split it: the new piece never "moved" | a new thing straight on from where a moving one was last seen takes its memory (`inherit_across`) |
+| a 1 m box waited for as a person | its cubes read 1.25 m tall | a person is 1.4 m or taller |
+| the stop sign's post, 2 m off the lane, waited for 24 m out | the global pose's heading wanders: the lane's line turned under the things by a metre | the map's heading smoothed (2 s), the margin shrinking with range |
+| the slices of a parked car's cabin (0.4 m wide, 1.8 m tall) waited for as people | a shape alone can't tell them apart | a new piece within 1 m of something gone round is part of it: gone round, slowly if person-shaped |
+| the car went round a person at full speed | the person dropped out of the lane's line beside the car | the slow speed holds until the person is 2 m behind the rear axle |
+| the lattice round two parked cars pulled out with a car coming | the oncoming hold looked only at the planner's pass | it looks at any plan into the oncoming lane |
+| the car crawled at 0.2 m/s going round | "going round" was a stop 0.9 m ahead: the trajectory ended there | a speed, not a stop: the cap carries it |
+| on a course, the car slowed at every gate | without a lane map the lane was the plan ± 0.8 m: the gate's cones were "in it" | ± 0.3 m (the plan already bends round things) |
+
+### The regression runs (20 Dec)
+
+| Run | Result |
+|---|---|
+| `sim-check --movers-only` | 3 of 3: the oncoming car (held, 2.07 m clear), the person along the roadside (never held), cross traffic (held) |
+| `sim-check --pass-oncoming-only --no-cameras` | passed: 0.21 m out while it was ahead, no stop zone |
+| `sim-check --people-only` | 3 of 3: box, walker alongside, walker crossing |
+| `pixi run course s-course` | passed, 5 of 5 gates, 110 s, 143 m (twice) |
+| `pixi run course s-course-walker` | **failed twice, then passed** once the lot's margin was cut: the plan ± 0.8 m counted each gate's cones, so the car slowed to 1.0 m/s through every gate, and the walker walked into it standing (0 m/s). With 0.3 m: passed, 5 of 5, no one hit |
+| `pixi run perception` | passed: 2 cars, 2 people, 2 cones found and kept 100 %, 0 made up, 0 turned boxes, 2 moving statics |
+
 ## The lane layer, gate 1 (18 Dec)
 
 The lane layer plan's step 7: the planner routed on our own lane layer

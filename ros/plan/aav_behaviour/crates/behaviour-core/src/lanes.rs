@@ -602,6 +602,74 @@ pub fn pass_stretch(lanes: &LaneMap, line: &[Point]) -> Option<(f64, f64)> {
     stretch
 }
 
+/// Where a line (the plan ahead, from the car) leaves its lane: (m along where it goes
+/// out, where it is back), or `None` (TODO 0.8 5e: the wait behind traffic ends before
+/// it, whichever way the planner goes round: its pass or the lattice).
+///
+/// A point is out more than `out` m from its lane's centre either side, or on no road (or
+/// on none running its way). A stretch out from the line's start (the car already out)
+/// is skipped: once out, the car carries on.
+#[must_use]
+pub fn leaves_lane(lanes: &LaneMap, line: &[Point], out: f64) -> Option<(f64, f64)> {
+    let mut along = 0.0;
+    let mut began_in = false;
+    let mut stretch: Option<(f64, f64)> = None;
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        let heading = (b.1 - a.1).atan2(b.0 - a.0);
+        let is_out = lanes
+            .lane_at(a.0, a.1, heading)
+            .is_none_or(|lane| left_of(&lane, a.0, a.1).abs() > out);
+        if !is_out {
+            began_in = true;
+        } else if began_in {
+            stretch = Some(stretch.map_or((along, along), |(s0, _)| (s0, along)));
+        }
+        if !is_out && stretch.is_some() {
+            break;
+        }
+        along += hypot(b.0 - a.0, b.1 - a.1);
+    }
+    stretch
+}
+
+/// The car's lane ahead, walked along the lane map itself from `start` (map, m) heading
+/// `heading` (rad): a point every `spacing` m for `length` m, each the lane's centre a
+/// step on along the lane's own way. It ends where the lane does (no road). Where the
+/// plan leaves the lane (a pass, the lattice), this is where the lane goes on (TODO 0.8
+/// 5e: what stands there is still in the lane).
+#[must_use]
+pub fn follow_lane(
+    lanes: &LaneMap,
+    start: Point,
+    heading: f64,
+    spacing: f64,
+    length: f64,
+) -> Vec<Point> {
+    let mut out = Vec::new();
+    if spacing <= 0.0 {
+        return out;
+    }
+    let (mut at, mut way) = (start, heading);
+    let mut walked = 0.0;
+    while walked <= length {
+        let Some(lane) = lanes.lane_at(at.0, at.1, way) else {
+            break;
+        };
+        // On the lane's centre, the lane's way (either way along it: the nearer to ours).
+        let turn = wrap(lane.heading - way);
+        way = if turn.abs() <= PI / 2.0 {
+            lane.heading
+        } else {
+            wrap(lane.heading + PI)
+        };
+        out.push((lane.x, lane.y));
+        at = (lane.x + spacing * way.cos(), lane.y + spacing * way.sin());
+        walked += spacing;
+    }
+    out
+}
+
 /// The four edges, in the Python's order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Edge {
@@ -844,6 +912,32 @@ mod tests {
         let map = from_yaml(&one_way).unwrap();
         assert!(pass_stretch(&map, &line).is_none());
         let map = from_yaml(TWO_WAY).unwrap();
+        // Leaving the lane either way, or the road: the first stretch, from in the lane.
+        let (o0, o1) = leaves_lane(&map, &line, 0.5).unwrap();
+        assert!(o0 > 6.0 && o0 < 8.0 && o1 > 22.0 && o1 < 26.0, "{o0} {o1}");
+        assert!(leaves_lane(&map, &kept, 0.5).is_none());
+        let off: Vec<Point> = (0..=30)
+            .map(|i| (f64::from(i), if i >= 10 { -30.0 } else { -1.75 }))
+            .collect();
+        assert!(leaves_lane(&map, &off, 0.5).is_some_and(|(o, _)| (o - 9.0).abs() < 1.0));
+        let started_out: Vec<Point> = (0..=30)
+            .map(|i| (f64::from(i), if i < 5 { 1.75 } else { -1.75 }))
+            .collect();
+        assert!(leaves_lane(&map, &started_out, 0.5).is_none());
+        // The lane walked on from a point, whatever the plan does: on its centre (y -1.75
+        // going east), ending at the road's end.
+        let walked = follow_lane(&map, (10.0, -1.0), 0.1, 0.5, 20.0);
+        assert_eq!(walked.len(), 41);
+        assert!(
+            walked.iter().all(|p| (p.1 + 1.75).abs() < 1e-9),
+            "{walked:?}"
+        );
+        assert!((walked[40].0 - 30.0).abs() < 0.1, "{:?}", walked[40]);
+        let to_end = follow_lane(&map, (90.0, -1.75), 0.0, 1.0, 50.0);
+        assert!(
+            to_end.last().is_some_and(|p| p.0 <= 100.5 + MARGIN),
+            "{to_end:?}"
+        );
         let out = left_of_lane(&map, 10.0, 0.25, 0.0).unwrap();
         assert!((out - 2.0).abs() < 1e-12, "{out}");
         assert!(left_of_lane(&map, 10.0, 30.0, 0.0).is_none());

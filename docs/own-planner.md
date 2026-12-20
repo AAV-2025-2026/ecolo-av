@@ -583,6 +583,7 @@ the box, or near the goal.
 | Off switch | `lane_pass:=false` (sim and navigation launch): the old way |
 | Sees further | the planner's copy of the lidar layer marks to **18 m** (the follower's: 12 m). At 12 m the box was planned round only 7-11 m ahead at 2.5 m/s; once the car stood 45 s at the stop zone |
 | The road ahead | with a lane map, the behaviour planner reads the status: during a pass the line follows it and the left soft edge opens to the kerb, so `LaneCritic` doesn't pull the car back in. Not yet driven with `lane_map:=` |
+| Held (19 Dec) | while the behaviour planner waits behind something (its state's `wait_behind` is not `-`: traffic, a queue, a person), the planner neither passes nor falls to the lattice round it: the plan stays on the lane (`LaneSettings.hold`, `LaneRouter::holding`; the status says `held: true`). [Pass or wait](stopping.md#pass-or-wait-behind-it-19-dec) |
 
 ## Far goals in steps (16 Nov, TODO 175)
 

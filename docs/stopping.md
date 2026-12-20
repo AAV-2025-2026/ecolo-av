@@ -83,6 +83,8 @@ a lock or the navigator's goal check makes every final stop.
 | A kerb on the road ahead (`kerbs:=true`, TODO 219) | along the road ahead to the kerb − bumper − stop zone (an `obstacle` stop) | the stop zone (its `steps` source), then the `stop_zone` lock |
 | A moving thing (`things:=true`) | to the thing, in the lane now **or walking into it** before the car gets there (below) | the `stop_zone` lock |
 | A person who could reach the path (`things:=true`, `people`, 29 Nov) | the stopping distance of the fastest safe speed, or short of them (below) | none needed: the road ahead's end, or the stop zone's lock |
+| Traffic: a car that drove, then stopped, or a queue (`things:=true`, 19 Dec) | behind it − bumper − stop zone, never past where the plan leaves the lane (below) | the road ahead's end; the stop zone's lock |
+| Someone standing in the lane, or a thing not yet known (`things:=true`, 19 Dec) | the same | the same |
 | The fence | along the plan to where the geofence would say NEAR | the geofence's lock |
 | The goal | along the plan to its end | the navigator's goal check |
 
@@ -203,6 +205,75 @@ coming the other way 2.5 m left at 1.5 m/s.
 
 The check passes when the goal is reached, the car never pulls out while the other one is
 ahead, and the stop zone never has to fire: the behaviour held it first.
+
+### Pass or wait behind it (19 Dec)
+
+Ben, 19 Dec: "if the car is moving and stopps then we don't want to [pass] ... if its
+setting not moving like something in the way not like traffic". **The car may always go
+round something in the way, but it never jumps traffic.**
+
+```text
+  traffic:     car ──►──►──► ■ stopped        the car waits behind it ▭ . . ■
+  in the way:  ■ (never moved: a box, parked)  the car goes round       ▭ ╭──╮
+                                                                            ■
+```
+
+**1. The things remember** (`aav_things` `memory.rs`). Each thing on `/world/things` now
+says if it ever **really moved** (`moved`: 0.8 m/s, for 1 s, over 2 m; jitter is not a
+move), how long it has stood (`still_for`), where it last moved, and its last name. A new
+thing where one was just lost takes its memory: a car stopping behind something is still
+the car that moved.
+
+**2. The table** (`aav_behaviour` `traffic.rs`, no ROS, with tests):
+
+| Kind | Moved, then stopped | Never seen moving |
+|---|---|---|
+| car, truck, bike | wait behind (`traffic`) | go round (the oncoming hold as before) |
+| person | wait (`standing`) | wait; after 30 s still, go round **slowly** (0.5 m/s, `going round`) and wide |
+| animal | wait | wait |
+| box, cone | — | go round |
+
+| Also | Then |
+|---|---|
+| A vehicle never seen moving near a stop line or a junction (6 m ahead, 2 m back), or in a row with traffic | a **queue** we did not see form: wait (`traffic`) |
+| Seen for under 2 s | **unsure: wait** (`standing`) |
+| A new piece within 1 m of something already gone round | a piece of it: gone round too (slowly, if shaped like a person: a slice of a car's cabin is 0.4 m wide and 1.8 m tall) |
+| An unnamed thing | a person if 0.8 m or narrower and 1.4-2.2 m tall (once, for as long as it is listed); a vehicle if 0.9 m or wider |
+| Already out in the other lane | a thing not yet known doesn't stop it there, nor a person who never moved within 3 m of the bumper (stopping there is worse): gone round, a person slowly |
+| Going round slowly | the slow speed lasts until the person is 2 m behind the rear axle |
+| Any plan into the oncoming lane | the oncoming-lane hold (14 Dec) now holds the lattice's way round too, not only the planner's pass |
+| Far ahead | the lane's margin shrinks 3.5 cm a metre (the map's heading wanders 2°): a post 2 m off the centre, 24 m on, is not in the lane |
+| Waiting 60 s or more | the state's warnings say so: "not passing (a person may drive round)" |
+| No lane map (a lot) | anything in the way is gone round at 1.0 m/s; the lane is the plan ± 0.3 m (it already bends round things) |
+
+**3. No pull-out.** The wait ends 1 m short of where the plan leaves the lane, and the
+state's `wait_behind` tells the planner: while it is set, the lane plan neither passes nor
+falls to the lattice ([own planner](own-planner.md)). The MPC's progress check waits too.
+The safety locks are never loosened.
+
+| Off | `traffic_hold:=false` (the node's parameter) |
+|---|---|
+| Numbers | `traffic_settle` 2 s, `person_patience` 30 s, `traffic_long_wait` 60 s, `traffic_slow` 0.5 m/s, `traffic_lot_slow` 1.0 m/s |
+| Code | `traffic::decide`, `People`, `Patience`; `lanes::leaves_lane`, `follow_lane`; `aav_things` `memory::inherit`; `LaneSettings.hold` |
+
+**In our simulator** (19-20 Dec, Ben's MacBook, `pixi run sim-check --pass-wait-only
+--pass-wait-runs 3 --no-cameras`; `--pass-wait-case NAME` for one): 17 of 18.
+
+| Case | What is placed | Must | Runs | Seen |
+|---|---|---|---|---|
+| box | a 1 m box 15 m ahead | go round, never wait | 3 of 3 | 2.11-2.33 m out beside it |
+| parked-car | a parked car | go round, never wait | 3 of 3 | 2.34-3.06 m out |
+| traffic | a car drives off ahead, stops 30 m out, drives on after 40 s | wait behind, never pull out | 3 of 3 | 0.09-0.42 m out, 0.78-1.00 m behind it, then on |
+| stop-line | a car standing at the stop line | wait (a queue) | 3 of 3 | 0.02-0.15 m out, 0.91-1.00 m behind |
+| person | a 1.8 m post (a person's shape) | wait, then round slowly and wide | 2 of 3 | out 44-48 s after the goal, at most 0.45-0.49 m/s beside; 1.46, 0.81 and **0.67** m clear (the check wants 0.7) |
+| long-blocked | two parked cars, a box coming the other way | wait for the gap | 3 of 3 | 0.05-0.24 m out while it was ahead; the stop zone never fired |
+
+The miss is the planner's pass width: 3 cm under the check's 0.7 m.
+
+```text
+  the trace:  sim-check writes each run's track, states and things to
+              $AAV_PASS_WAIT_TRACE/<case>-<time>.json (when set)
+```
 
 ### The stop for people: could they reach the path? (29 Nov)
 

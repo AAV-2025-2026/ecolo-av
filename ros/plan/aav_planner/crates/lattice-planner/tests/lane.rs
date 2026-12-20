@@ -242,6 +242,20 @@ fn a_box_parked_in_the_lane_is_passed_on_the_left_and_the_lane_kept_elsewhere() 
         .plan(&planner, &grid, &start, &goal, &never)
         .expect("a path");
     assert_eq!(got.how, How::Lattice(Fallback::Blocked));
+    // Holding the lane (TODO 0.8 5e: the behaviour waits behind it): the lane's centre
+    // as it is, through the box; the follower stops behind it on the road ahead.
+    let held = LaneRouter::new(ell().roads().to_vec(), LaneSettings::default()).holding();
+    let got = held
+        .plan(&planner, &grid, &start, &goal, &never)
+        .expect("a path");
+    assert!(matches!(got.how, How::Lane(_)), "{:?}", got.how);
+    let widest = got
+        .plan
+        .poses
+        .iter()
+        .map(|p| (p.y + 1.5).abs())
+        .fold(0.0, f64::max);
+    assert!(widest < 0.05, "{widest}");
 }
 
 #[test]

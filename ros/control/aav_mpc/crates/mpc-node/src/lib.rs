@@ -408,7 +408,11 @@ impl Core {
 
     /// The road ahead: only whether the behaviour holds the car for something moving.
     fn on_road_ahead(&mut self, msg: &RoadAhead) {
-        if msg.state == "WAIT" && msg.reason == "moving" {
+        // Held for something moving, or standing behind traffic or something standing in
+        // the lane (TODO 0.8 5e): standing is not a lack of progress.
+        if (msg.state == "WAIT" && msg.reason == "moving")
+            || matches!(msg.reason.as_str(), "traffic" | "standing")
+        {
             self.moving_hold = Some(self.now());
         }
         if matches!(msg.state.as_str(), "WAIT" | "STOPPED" | "ASK") {

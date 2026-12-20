@@ -49,11 +49,25 @@
 //!                                      the road ahead goes into a two-way road's other
 //!                                      lane, something coming the other way that would
 //!                                      meet the pass holds the car before it pulls out
-//!                                      (WAIT, reason oncoming lane)
+//!                                      (WAIT, reason oncoming lane); with traffic_hold,
+//!                                      what stands in the car's lane (the lane map's
+//!                                      centre, else the plan) is gone round if never seen
+//!                                      moving, and waited behind if it moved then stopped
+//!                                      (traffic), is a person or animal, is not yet
+//!                                      known, or queues at a stop line or junction:
+//!                                      a stop behind it (reason traffic or standing),
+//!                                      never past where the planner's pass pulls out
+//!                                      beside it; going round a long-still person, or
+//!                                      anything without a lane map, slowly (reason
+//!                                      going round); over traffic_long_wait s behind
+//!                                      it, a warning (TODO 0.8 5e, docs/stopping.md)
 //!             goal_status_topics       action_msgs/GoalStatusArray: a goal running, or aborted
 //!             /tf, /tf_static          the sign's camera in odom
 //! Publishes   /drivers/nav/behaviour/state   diagnostic_msgs/DiagnosticStatus, state_rate_hz:
-//!                                      state, reason, cap_mps, left_m, warnings
+//!                                      state, reason, cap_mps, left_m, warnings,
+//!                                      wait_behind (m to what the car waits behind,
+//!                                      why and its thing's id; '-' none: the planner
+//!                                      holds the lane)
 //!             /world/road_ahead        aav_interfaces/RoadAhead (map), road_rate_hz: the
 //!                                      plan's next road_length m from the car, its stops,
 //!                                      its end, the speed limit by the stopping law; with
@@ -109,9 +123,10 @@ use behaviour_core::paths::{
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
-use behaviour_core::road::{build, capped, BuildOptions, Strip};
+use behaviour_core::road::{build, capped, resample, BuildOptions, Strip};
 use behaviour_core::stop_lines::{StopLineSettings, StopLines};
 use behaviour_core::tf::Buffer;
+use behaviour_core::traffic::{self as traffic, Answer, Kind, Patience, People, TrafficSettings};
 use behaviour_core::trajectory::{self, Direction, Limits, Start, Trajectory as Profile};
 use behaviour_core::virtual_things::{join, Around, JoinSettings, VirtualTracker};
 use rclrs::*;
@@ -132,6 +147,16 @@ const SIGN_FRESH: f64 = 5.0;
 /// m: the car this far left of its lane's centre is out in the other lane: the pass has
 /// begun.
 const PULLED_OUT: f64 = 1.0;
+/// m: a wait behind something the planner's pass would go beside ends this far short of
+/// where the pass leaves the lane (TODO 0.8 5e): no pull-out.
+const PASS_BACK: f64 = 1.0;
+/// m: a kept lane line shorter than this gives the walk on the car's heading, not its own.
+const WAY_AFTER: f64 = 5.0;
+/// Each things message moves the smoothed map heading this share of the way (10 Hz: about
+/// 2 s).
+const MAP_YAW_GAIN: f64 = 0.05;
+/// m from its lane's centre the plan is out of the lane (TODO 0.8 5e).
+const OUT_OF_LANE: f64 = 0.3;
 /// A goal running: accepted, executing or cancelling.
 const RUNNING: [i8; 3] = [
     GoalStatus::STATUS_ACCEPTED,
@@ -172,6 +197,9 @@ struct Params {
     /// Virtual things (the peer-to-peer world): s before their silence holds the car, or
     /// `None` (off).
     virtual_timeout: Option<f64>,
+    /// With things: pass something in the way, wait behind traffic (TODO 0.8 5e), or
+    /// `None` (`traffic_hold:=false`: everything standing is the planner's to go round).
+    traffic: Option<TrafficSettings>,
 }
 
 struct BehaviourNode {
@@ -206,6 +234,17 @@ struct BehaviourNode {
     person: f64,
     /// The things that have moved long enough to count.
     moving_for: MovingFor,
+    /// Pass or wait behind (TODO 0.8 5e): the last answer, and how long the car has waited.
+    traffic: Answer,
+    /// m along the plan from the car where it leaves the lane, and where it is back.
+    departure: Option<(f64, f64)>,
+    patience: Patience,
+    /// The things once taken as people by their shape (TODO 0.8 5e).
+    people: People,
+    /// rad: the map's heading less odom's, smoothed (TODO 0.8 5e).
+    map_yaw: Option<f64>,
+    /// m along the plan where it runs in the oncoming lane (from, to), any planner.
+    plan_pass: Option<(f64, f64)>,
     /// An episode of holds by something moving: the gap rule once it has lasted.
     hold_patience: HoldPatience,
     /// The gap rule applied last tick (said once each time it starts).
@@ -378,6 +417,18 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     // separate tracker; only its stops and holds join, and its silence holds the car.
     let virtual_on = d.flag("virtual_things", false)?;
     let virtual_timeout = d.number("virtual_things_timeout", 1.0)?;
+    // With things: go round something in the way, wait behind traffic (Ben, 19 Dec: "if
+    // the car is moving and stopps then we don't want to [pass]"; TODO 0.8 5e).
+    let traffic_on = d.flag("traffic_hold", true)?;
+    let t = TrafficSettings::default();
+    let traffic = TrafficSettings {
+        settle: d.number("traffic_settle", t.settle)?,
+        person_patience: d.number("person_patience", t.person_patience)?,
+        long_wait: d.number("traffic_long_wait", t.long_wait)?,
+        slow: d.number("traffic_slow", t.slow)?,
+        lot_slow: d.number("traffic_lot_slow", t.lot_slow)?,
+        ..t
+    };
     let p = Params {
         base_speed,
         stop_distance,
@@ -399,6 +450,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         person_gap,
         person_hold_ahead,
         person_hold_across,
+        traffic: traffic_on.then_some(traffic),
     };
     let goal_topics = d.names("goal_status_topics", &["/navigate_to_pose/_action/status"])?;
     for (name, hz) in [
@@ -562,6 +614,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         near_oncoming: f64::INFINITY,
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
+        traffic: Answer::default(),
+        departure: None,
+        patience: Patience::new(),
+        people: People::new(),
+        map_yaw: None,
+        plan_pass: None,
         hold_patience,
         gap_rule: false,
         virtual_tracker: VirtualTracker::new(moving_settle),
@@ -829,6 +887,7 @@ impl BehaviourNode {
             speed,
             Some(Crossing::default()),
         );
+        (self.traffic, self.departure) = self.traffic_answer(msg, car);
         let road = self.road_here();
         // Who is a person (29 Nov): named so, or unnamed and moving long enough.
         let who: Vec<Option<Who>> = msg
@@ -929,10 +988,15 @@ impl BehaviourNode {
         };
         // A pass not yet begun waits for a gap in the oncoming lane; once the car is out
         // there, it carries on (stopping in the other lane is worse), with the moving hold.
-        self.near_oncoming = match (&self.lanes, self.pose, self.p.oncoming_hold && self.passing) {
+        // The planner's pass, or any plan into the oncoming lane (19 Dec: the lattice round
+        // two parked cars pulled out with a car coming; TODO 0.8 5e).
+        self.near_oncoming = match (&self.lanes, self.pose, self.p.oncoming_hold) {
             (Some(lanes), Some((x, y)), true) => {
                 let out = lanes::left_of_lane(lanes, x, y, self.pose_yaw).unwrap_or(0.0);
-                match lanes::pass_stretch(lanes, &self.road_line) {
+                let stretch = lanes::pass_stretch(lanes, &self.road_line)
+                    .filter(|_| self.passing)
+                    .or(self.plan_pass);
+                match stretch {
                     Some(stretch) if out < PULLED_OUT => {
                         oncoming_near(&sure, car, &road, stretch, speed, Oncoming::default())
                     }
@@ -998,6 +1062,197 @@ impl BehaviourNode {
             },
         );
         Some(w)
+    }
+
+    /// Pass or wait behind (TODO 0.8 5e): every thing (what moves long enough is the
+    /// moving stop's to follow: only the pass beside it is stopped) on the car's own lane line (the lane map's, the pass left
+    /// out; without one, the plan), in base_link.
+    fn traffic_answer(&mut self, msg: &Things, car: Car) -> (Answer, Option<(f64, f64)>) {
+        let (Some(settings), Some((gx, gy))) = (self.p.traffic, self.pose) else {
+            return (Answer::default(), None);
+        };
+        let (cx, cy, yaw) = car;
+        let (c, s) = (yaw.cos(), yaw.sin());
+        let mut standing: Vec<traffic::Standing> = msg
+            .things
+            .iter()
+            .map(|t| {
+                let (dx, dy) = (f64::from(t.x) - cx, f64::from(t.y) - cy);
+                let name = if Kind::of(&t.kind) == Kind::Unknown {
+                    &t.named
+                } else {
+                    &t.kind
+                };
+                traffic::Standing {
+                    id: t.id,
+                    kind: Kind::of(name),
+                    at: (c * dx + s * dy, -s * dx + c * dy),
+                    length: f64::from(t.length),
+                    width: f64::from(t.width),
+                    height: f64::from(t.height),
+                    yaw: -yaw,
+                    moved: t.moved,
+                    still_for: f64::from(t.still_for),
+                    // Moving long enough: the moving stop follows it; never passed.
+                    moving: self.moving_for.is_sure(t.id),
+                    waited: self.traffic.wait.is_some_and(|w| w.id == t.id),
+                }
+            })
+            .collect();
+        self.people.keep(&mut standing, &settings);
+        // The lane's own centre, the pass left out: what is in the lane is in the way. Where
+        // the plan leaves the lane (the pass, or the lattice off the road), the lane walked
+        // on along the map instead: what stands there is still in the lane.
+        let now = self.now();
+        let plan = self.driving(now).0;
+        let (spacing, length) = (self.p.road_spacing, self.p.road_length);
+        let ahead: Vec<Point> = resample(plan, gx, gy, spacing, length)
+            .map(|a| a.iter().map(|p| (p.0, p.1)).collect())
+            .unwrap_or_default();
+        let departure = self
+            .lanes
+            .as_ref()
+            .and_then(|lanes| lanes::leaves_lane(lanes, &ahead, OUT_OF_LANE));
+        let plan_pass = self
+            .lanes
+            .as_ref()
+            .and_then(|lanes| lanes::pass_stretch(lanes, &ahead));
+        // Out of its lane now (going round): `left_of_lane` either way, or on no road.
+        let out = self.lanes.as_ref().is_some_and(|lanes| {
+            lanes::left_of_lane(lanes, gx, gy, self.pose_yaw)
+                .is_none_or(|off| off.abs() > OUT_OF_LANE)
+        });
+        // Where the lane's line stops following the plan: where the plan leaves the lane;
+        // or at once, while the car is still in its lane but the plan already runs out of
+        // it (the pull-out begun: `leaves_lane` skips a stretch that starts out).
+        let starts_out = self.lanes.as_ref().is_some_and(|lanes| {
+            ahead.windows(2).next().is_some_and(|w| {
+                let heading = (w[1].1 - w[0].1).atan2(w[1].0 - w[0].0);
+                lanes::left_of_lane(lanes, w[1].0, w[1].1, heading)
+                    .is_none_or(|off| off.abs() > OUT_OF_LANE)
+            })
+        });
+        let cut = departure
+            .map(|(from, _)| from)
+            .or_else(|| (starts_out && !out).then_some(0.0));
+        let lane = self.lanes.as_ref().map(|lanes| {
+            let mut line = lanes::lane_line(lanes, plan, (gx, gy), spacing, length, SMOOTH, false)
+                .unwrap_or_default();
+            if let Some(out) = cut {
+                let mut walked = 0.0;
+                let keep = line
+                    .windows(2)
+                    .take_while(|w| {
+                        walked += hypot(w[1].0 - w[0].0, w[1].1 - w[0].1);
+                        walked <= out
+                    })
+                    .count()
+                    + 1;
+                line.truncate(keep.min(line.len()));
+            }
+            let walked = (line.len().saturating_sub(1)) as f64 * spacing;
+            // The lane's way there: the last stretch's, or near the car (a stretch too short
+            // to trust: it once walked 33 m back) the car's own.
+            let (from, way) = match line.as_slice() {
+                [.., a, b] if walked >= WAY_AFTER => (*b, (b.1 - a.1).atan2(b.0 - a.0)),
+                [.., b] => (*b, self.pose_yaw),
+                [] => ((gx, gy), self.pose_yaw),
+            };
+            let on = lanes::follow_lane(lanes, from, way, spacing, length - walked);
+            line.extend(on.into_iter().skip(1));
+            line
+        });
+        let line_map: Vec<Point> = match &lane {
+            Some(line) => line.clone(),
+            None => self.road_line.clone(),
+        };
+        // The stop lines (their `left` puts the bumper on them) and the junctions on it.
+        let mut marks: Vec<f64> = self.line_lefts.iter().map(|l| l + self.p.front).collect();
+        if let Some(lanes) = &self.lanes {
+            let mut walked = 0.0;
+            for (i, &(x, y)) in line_map.iter().enumerate() {
+                if i > 0 {
+                    let (px, py) = line_map[i - 1];
+                    walked += hypot(x - px, y - py);
+                }
+                let mut names = lanes.road_names_at(x, y);
+                names.sort();
+                names.dedup();
+                if names.len() >= 2 {
+                    marks.push(walked);
+                }
+            }
+        }
+        // The map's heading against odom's, smoothed (about 2 s): the global pose's yaw
+        // wanders a few degrees from one tick to the next, which turned the lane's line
+        // under the things (odom's, steady) by a metre 20 m on (19 Dec, Ravensim).
+        let offset = (self.pose_yaw - yaw)
+            .sin()
+            .atan2((self.pose_yaw - yaw).cos());
+        let smoothed = match self.map_yaw {
+            Some(old) => {
+                let step = (offset - old).sin().atan2((offset - old).cos());
+                old + MAP_YAW_GAIN * step
+            }
+            None => offset,
+        };
+        self.map_yaw = Some(smoothed);
+        let line_yaw = yaw + smoothed;
+        let (gc, gs) = (line_yaw.cos(), line_yaw.sin());
+        let line: Vec<Point> = line_map
+            .iter()
+            .map(|&(x, y)| {
+                (
+                    gc * (x - gx) + gs * (y - gy),
+                    -gs * (x - gx) + gc * (y - gy),
+                )
+            })
+            .collect();
+        let road = traffic::Road {
+            line: &line,
+            marks: &marks,
+            lanes: lane.is_some(),
+            out,
+        };
+        let body = traffic::Body {
+            front: self.p.front,
+            half_width: self.p.half_width,
+            gap: self.p.stop_gap,
+        };
+        let answer = traffic::decide(&standing, &road, &body, &settings).kept_slow(
+            self.traffic.slow_for,
+            &standing,
+            &settings,
+        );
+        self.plan_pass = plan_pass;
+        (answer, departure)
+    }
+
+    /// The traffic answer's stops: behind what the car waits for (never past where the
+    /// planner's pass pulls out beside it), and the slow speed going round.
+    fn traffic_stops(&self) -> Vec<Stop> {
+        let mut found = Vec::new();
+        if let Some(wait) = &self.traffic.wait {
+            // Where the plan leaves the lane, whichever way it goes round (the pass or the
+            // lattice): the MPC follows the plan, so the stop comes before it.
+            let pass = self.departure;
+            let reason = if wait.why.is_traffic() {
+                StopReason::Traffic
+            } else {
+                StopReason::Standing
+            };
+            let left = traffic::before_the_pass(wait, pass, PASS_BACK);
+            if left.is_finite() {
+                found.push(Stop::new(reason, left));
+            }
+        }
+        if let Some((v, from)) = self.traffic.slow {
+            found.push(Stop::new(
+                StopReason::Round,
+                from.max(0.0) + self.curve.distance(v),
+            ));
+        }
+        found
     }
 
     /// The last road ahead's line in base_link (by the global pose), or none.
@@ -1147,6 +1402,10 @@ impl BehaviourNode {
                 }
             }
         }
+        // Pass or wait behind (TODO 0.8 5e): fresh things only.
+        if self.p.things && now - self.things_time <= self.p.things_timeout {
+            found.extend(self.traffic_stops());
+        }
         // The virtual things' obstacle, one more stop: it only adds.
         if let Some(w) = self.virtual_joined(now) {
             found.extend(w.stops);
@@ -1195,7 +1454,14 @@ impl BehaviourNode {
             world.virtual_silent = w.virtual_silent;
         }
         self.aborted = false;
-        let d = self.machine.step(&world);
+        let mut d = self.machine.step(&world);
+        // A long wait behind something: said, never guessed past (TODO 0.8 5e).
+        let fresh = self.p.things && now - self.things_time <= self.p.things_timeout;
+        let waiting = self.traffic.wait.filter(|w| fresh && !w.follow);
+        let long_wait = self.p.traffic.map_or(f64::INFINITY, |t| t.long_wait);
+        if let Some(said) = self.patience.update(now, waiting.as_ref(), long_wait) {
+            d.warnings.push(said);
+        }
         let changed = self
             .decision
             .as_ref()
@@ -1252,7 +1518,13 @@ impl BehaviourNode {
             spacing: self.p.road_spacing,
             length: self.p.road_length,
         };
-        let mut stops = self.stops(now);
+        // Going round slowly is a speed, not a place to stop: the machine's cap carries it
+        // into the limits (below); as a stop the trajectory crawled at 0.2 m/s towards it.
+        let mut stops: Vec<Stop> = self
+            .stops(now)
+            .into_iter()
+            .filter(|s| s.reason != StopReason::Round)
+            .collect();
         if self.machine.holding() {
             // Held for something moving: the road ends at the car, so ego holds it at 0.
             stops.push(Stop::new(StopReason::Moving, 0.0));
@@ -1319,6 +1591,19 @@ impl BehaviourNode {
     }
 
     fn publish_state(&mut self) {
+        // What the car waits behind (TODO 0.8 5e), '-' for nothing: the planner holds the
+        // lane while it says so (no pass, no lattice round it).
+        let now = self.now();
+        let fresh = self.p.things && now - self.things_time <= self.p.things_timeout;
+        let behind = match self.traffic.wait.filter(|_| fresh) {
+            Some(w) => format!(
+                "{:.1} m, {}, thing {}",
+                w.near - self.p.front,
+                w.why.as_str(),
+                w.id
+            ),
+            None => "-".to_string(),
+        };
         let Some(d) = &self.decision else {
             return;
         };
@@ -1338,6 +1623,7 @@ impl BehaviourNode {
             message: format!("{}{why}", d.state),
             values: diagnostic(d)
                 .into_iter()
+                .chain([("wait_behind", behind)])
                 .map(|(key, value)| KeyValue {
                     key: key.into(),
                     value,

@@ -114,6 +114,11 @@ pub struct LaneSettings {
     /// the only join since 3 Dec: the lattice's join, the default from 16 Nov, went), the
     /// lattice only where it can't (too far off or turned, or in the way of something).
     pub smooth_join: SmoothJoin,
+    /// Wait behind, don't go round (TODO 0.8 5e: the behaviour planner waits behind
+    /// traffic, a queue, a person): the lane's centre as it is, even where something
+    /// blocks it; no pass, no lattice round it. The follower stops behind it on the road
+    /// ahead's stop; the barriers and the stop zone keep it off. [`LaneRouter::holding`].
+    pub hold: bool,
 }
 
 impl Default for LaneSettings {
@@ -138,6 +143,7 @@ impl Default for LaneSettings {
             pass: Some(PassSettings::default()),
             pass_jerk: None,
             smooth_join: SmoothJoin::default(),
+            hold: false,
         }
     }
 }
@@ -492,6 +498,15 @@ impl LaneRouter {
     #[must_use]
     pub fn settings(&self) -> LaneSettings {
         self.settings
+    }
+
+    /// The same router, holding its lane ([`LaneSettings::hold`]): the behaviour waits
+    /// behind something in it, so nothing is gone round.
+    #[must_use]
+    pub fn holding(&self) -> Self {
+        let mut held = self.clone();
+        held.settings.hold = true;
+        held
     }
 
     /// The lane's centre from `start` to `goal` (before rounding), and the stop lines met
@@ -1152,7 +1167,7 @@ impl LaneRouter {
         };
         // Something parked on the line: pass it, the rest the lane's centre.
         let mut passing = 0.0;
-        if let Some(settings) = &self.settings.pass {
+        if let (false, Some(settings)) = (self.settings.hold, &self.settings.pass) {
             let along = arc_lengths(&line);
             // Off the grid nothing is known: the search's own check decides there.
             let fits = |p: &Pose| {
@@ -1258,7 +1273,7 @@ impl LaneRouter {
         );
         let middle = &line[first..=last];
         let xy: Vec<(f64, f64)> = middle.iter().map(|p| (p.x, p.y)).collect();
-        if !grid.blocked_along(&xy, 0).is_empty() {
+        if !self.settings.hold && !grid.blocked_along(&xy, 0).is_empty() {
             return lattice(Fallback::Blocked);
         }
         let (entry, exit) = (middle[0], middle[middle.len() - 1]);

@@ -14,6 +14,7 @@
 //! | [`road`] | `aav_description/road_ahead.py`, the writer's half: `resample`, `build` |
 //! | [`lanes`] | `aav_description/lane_map.py`: `LaneMap`, `lane_line`, `with_edges` |
 //! | [`fence`] | `aav_safety/geofence.py`: `Polygon` and its depth |
+//! | [`traffic`] | new (19 Dec, TODO 0.8 5e): pass something in the way, wait behind traffic |
 //! | [`trajectory`] | new (1 Dec): the road ahead's planned speed, acceleration and time (the trajectories design) |
 //! | [`virtual_things`] | new (15 Dec): the virtual things' own tracker, joined so they only add caution |
 //! | [`tf`] | tf2's buffer, the part the node uses: each link's history, looked up at a time |
@@ -33,6 +34,7 @@ pub mod people;
 pub mod road;
 pub mod stop_lines;
 pub mod tf;
+pub mod traffic;
 pub mod trajectory;
 pub mod virtual_things;
 

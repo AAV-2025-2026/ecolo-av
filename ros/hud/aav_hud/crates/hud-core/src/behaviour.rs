@@ -87,6 +87,9 @@ pub fn thing_ahead(reason: &str) -> String {
         "moving" => "Something moving".to_owned(),
         "person" => "Person".to_owned(),
         "oncoming lane" => "Oncoming traffic".to_owned(),
+        "traffic" => "Traffic".to_owned(),
+        "standing" => "Someone standing".to_owned(),
+        "going round" => "Going round".to_owned(),
         "virtual silent" => "Virtual world silent".to_owned(),
         other => {
             let words = other.replace('_', " ");
@@ -109,6 +112,9 @@ pub fn why(reason: &str) -> String {
         "moving" => "something is moving near".to_owned(),
         "goal" => "nearly there".to_owned(),
         "oncoming lane" => "oncoming lane: waiting for a gap".to_owned(),
+        "traffic" => "traffic ahead: waiting behind it".to_owned(),
+        "standing" => "someone standing in the lane: waiting".to_owned(),
+        "going round" => "going round slowly".to_owned(),
         "virtual silent" => "the virtual world went quiet".to_owned(),
         other => thing_ahead(other).to_lowercase(),
     }
@@ -153,6 +159,10 @@ mod tests {
         // aav_behaviour machine.rs `Reason::Oncoming`, `Reason::VirtualSilent`.
         assert_eq!(why("oncoming lane"), "oncoming lane: waiting for a gap");
         assert_eq!(thing_ahead("virtual silent"), "Virtual world silent");
+        // aav_behaviour machine.rs `StopReason::Traffic`, `Standing`, `Round` (TODO 0.8 5e).
+        assert_eq!(why("traffic"), "traffic ahead: waiting behind it");
+        assert_eq!(thing_ahead("standing"), "Someone standing");
+        assert_eq!(why("going round"), "going round slowly");
         assert_eq!(why(""), "no reason given");
     }
 }

@@ -29,7 +29,9 @@
 //!                                         off; the launch sets it with behaviour:=true):
 //!                                         only its state; WAIT, reason moving (the
 //!                                         behaviour holds the car for something moving
-//!                                         near): the progress check waits, as mppi's
+//!                                         near), or reason traffic or standing (it waits
+//!                                         behind something in the lane, TODO 0.8 5e):
+//!                                         the progress check waits, as mppi's
 //!             /safety/ghost/marker        visualization_msgs/Marker (barriers.topic, empty:
 //!                                         not subscribed; the launch's ghost:=true sets
 //!                                         it): the ghost, a keep-out circle

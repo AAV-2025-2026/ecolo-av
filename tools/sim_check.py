@@ -131,6 +131,18 @@ docs/history/league-results-2026-11-16.md).
                                             the car go round and reach its goal.
                                             lane_map:=world. --pass-oncoming-only skips
                                             the road world's run)
+    pixi run sim-check --pass-wait        (19 Dec, TODO 0.8 5e, Ravensim: pass something
+                                            in the way, wait behind traffic. Each case
+                                            its own run: box, parked-car (go round),
+                                            traffic (a car that drove and stopped: wait
+                                            behind, go on once it drives off), stop-line
+                                            (a car standing at the line: a queue, wait),
+                                            person (a 1.8 m post: wait, then round slowly
+                                            after 30 s), long-blocked (two parked cars and
+                                            a box coming the other way). --pass-wait-case
+                                            NAME (repeatable) picks; --pass-wait-runs N
+                                            each; --pass-wait-only skips the road world's
+                                            run)
     pixi run sim-check --people           (29 Nov, rung 7: the stop for people. Three
                                             runs: a parked box beside the lane (never
                                             stopped for), a walker on the sidewalk walking
@@ -663,7 +675,8 @@ class Probe(Node):
     def on_behaviour(self, msg):
         v = {kv.key: kv.value for kv in msg.values}
         self.behaviour.append((self.now(), v.get('state', ''), v.get('reason', ''),
-                               float(v.get('cap_mps', 'nan')), float(v.get('left_m', 'nan'))))
+                               float(v.get('cap_mps', 'nan')), float(v.get('left_m', 'nan')),
+                               v.get('wait_behind', '')))
 
     def on_truth(self, msg):
         self.truth = msg
@@ -2998,6 +3011,247 @@ def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=2.5, speed=1.5, goa
            f'{" > ".join(hows) or "no how heard"}')
 
 
+# Pass or wait behind (TODO 0.8 5e; Ben, 19 Dec: "if the car is moving and stopps then we
+# don't want to [pass] ... if its setting not moving like something in the way not like
+# traffic"). Each case its own session on the road world (one 4.5 m lane, a stop line at
+# x 25 m), lane_map:=world; all but the stop line's with map_stops:=false, so the line
+# never makes a queue of what is placed. `--pass-wait CASE` (repeatable; none: all) and
+# `--pass-wait-runs N`.
+PASS_WAIT = ('box', 'parked-car', 'traffic', 'stop-line', 'person', 'long-blocked')
+PASS_WAIT_LINE = 25.0     # m: the road world's stop line (road.lanes.yaml), world x
+PASS_WAIT_OUT = 1.0       # m left of the lane: pulled out
+
+
+def bumper_gap(track, front, rear_x, x0, y0, c, s, since=None):
+    """Return the least gap (m) between the bumper and `rear_x` m along (world) while ahead."""
+    gaps = [(rear_x - ((x - x0) * c + (y - y0) * s)) - front
+            for t, x, y, _, _ in track if since is None or t >= since]
+    return min((g for g in gaps if g > -1.0), default=float('nan'))
+
+
+def out_left(track, x0, y0, c, s, t0=-math.inf, t1=math.inf):
+    """Return the most the car was left of its start line (m) between t0 and t1."""
+    return max((-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in track if t0 <= t <= t1),
+               default=0.0)
+
+
+def check_pass_wait(probe, case):
+    """
+    One pass-or-wait case (`PASS_WAIT`): place, drive to a goal past it, judge.
+
+    box, parked-car: something never seen moving in the lane 15 m ahead: the car goes
+    round it (out at least 1 m beside it) and reaches the goal 40 m on, never waiting as
+    traffic. traffic: a car 10 m ahead drives off at 1.5 m/s and stops 30 m out; the car
+    follows, waits behind it 40 s (never out 0.5 m, a gap kept, standing at the end),
+    then it drives on and the car reaches its goal. stop-line: a car standing at the stop
+    line from the start: the car waits 30 s behind it, never out; taken away, the car goes
+    on. person: a 1.8 m post (a
+    person's shape, unnamed) 15 m ahead: the car waits (standing), then after 30 s still
+    goes round it slowly (at most 0.7 m/s beside it, out 1 m 25 s or more after the goal)
+    and wide (0.7 m clear: the road world is 4.5 m). long-blocked:
+    two parked cars in a row and a box coming the other way at 1.5 m/s: never out while it
+    is ahead (as --pass-oncoming), then round both, the goal reached.
+    """
+    body = vehicle.load()['vehicle']['body']
+    front = body['length'] - body['rear_overhang']
+    probe.spin_for(30.0, lambda: abs(probe.speed()) < STILL)
+    x0, y0 = probe.xy(probe.truth)
+    h = yaw_of(probe.truth)
+    c, s = math.cos(h), math.sin(h)
+
+    def world(ahead, side=0.0):
+        return x0 + (front + ahead) * c - side * s, y0 + (front + ahead) * s + side * c
+
+    def now_t():
+        return seconds(probe.truth.header.stamp)
+
+    car_len = 2.121
+    placed = []
+
+    def put(model, name, ahead, side=0.0, x=None):
+        px, py = world(ahead, side) if x is None else (x, y0)
+        ok = place_model(model, px, py, h, name=name)
+        if ok:
+            placed.append(name)
+        return ok, px, py
+
+    since = probe.now()
+    start = len(probe.track)
+    label = f'pass or wait: {case}'
+    words = []
+    ok = False
+    # The things as listed (odom), for the trace: id, kind, place, speed, memory.
+    listed = []
+    trace = os.environ.get('AAV_PASS_WAIT_TRACE')
+    if trace:
+        from aav_interfaces.msg import Things
+        sub = probe.create_subscription(Things, '/world/things', lambda m: listed.append(
+            [probe.now(), [[t.id, t.kind, round(t.x, 2), round(t.y, 2), round(t.vx, 2),
+                            round(t.vy, 2), round(t.length, 2), round(t.width, 2),
+                            t.moved, round(t.still_for, 1), t.named, round(t.height, 2)]
+                           for t in m.things]]), 10)
+    try:
+        goal = 40.0
+        if case in ('box', 'parked-car'):
+            model = OBSTACLE if case == 'box' else CAR
+            good, bx, by = put(model, 'thing', 15.0)
+            if not good:
+                return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+            if done is None:
+                return result(label, False, 'no navigator, or it refused the goal')
+            probe.spin_for(240.0, done.done)
+            along = (bx - x0) * c + (by - y0) * s
+            beside = [-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in probe.track[start:]
+                      if abs((x - x0) * c + (y - y0) * s + front / 2.0 - along) < 1.5]
+            wide = max(beside, default=0.0)
+            seen = behaviour_seen(probe, since)
+            waited = [w for w in seen if '(traffic)' in w or '(standing)' in w]
+            reached = done.done() and done.result().status == 4
+            ok = reached and wide >= PASS_WAIT_OUT and not waited
+            words.append(f'{"reached" if reached else "did not reach"} the goal; '
+                         f'{wide:.2f} m out beside it; '
+                         f'{"waited: " + ", ".join(waited) if waited else "never waited"}')
+        elif case == 'traffic':
+            good, lx, ly = put(CAR, 'lead', 10.0)
+            if not good:
+                return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            goal = 45.0
+            done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+            if done is None:
+                return result(label, False, 'no navigator, or it refused the goal')
+            t0 = now_t()
+            walk_model('lead', lx, ly, h, 1.5 * c, 1.5 * s)
+            probe.spin_for(30.0, lambda: now_t() - t0 >= 20.0 / 1.5)
+            stop_ahead = 30.0
+            sx, sy = world(stop_ahead)
+            walk_model('lead', sx, sy, h, 0.0, 0.0)
+            t_stop = now_t()
+            probe.spin_for(90.0, lambda: now_t() - t_stop >= 40.0)
+            t_go = now_t()
+            walk_model('lead', sx, sy, h, 2.0 * c, 2.0 * s)
+            probe.spin_for(240.0, done.done)
+            out = out_left(probe.track[start:], x0, y0, c, s, t_stop, t_go)
+            rear = front + stop_ahead - car_len / 2.0
+            gap = bumper_gap([r for r in probe.track[start:] if t_stop <= r[0] <= t_go],
+                             front, rear, x0, y0, c, s)
+            stood = [abs(v) for t, *_, v in probe.track[start:] if t_go - 3.0 <= t <= t_go]
+            standing = bool(stood) and max(stood) < 0.1
+            seen = behaviour_seen(probe, since)
+            reached = done.done() and done.result().status == 4
+            held = any('(traffic)' in w for w in seen)
+            ok = reached and out < 0.5 and gap > 0.3 and held and standing
+            words.append(f'{"reached" if reached else "did not reach"} the goal after it '
+                         f'drove off; while it stood: {out:.2f} m out at most, {gap:.2f} m '
+                         f'behind it, {"standing" if standing else "not standing"} at the '
+                         f'end; {"waited as traffic" if held else "never waited as traffic"}')
+        elif case == 'stop-line':
+            # Its bumper on the line, standing from the start (a queue we did not see form).
+            lx = PASS_WAIT_LINE - car_len / 2.0 - 0.2
+            good, _, _ = put(CAR, 'queued', 0.0, x=lx)
+            if not good:
+                return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+            if done is None:
+                return result(label, False, 'no navigator, or it refused the goal')
+            probe.spin_for(120.0, lambda: abs(probe.speed()) < STILL
+                           and ((probe.xy(probe.truth)[0] - x0) * c > 5.0))
+            t_stand = now_t()
+            probe.spin_for(60.0, lambda: now_t() - t_stand >= 30.0)
+            t_go = now_t()
+            out = out_left(probe.track[start:], x0, y0, c, s, -math.inf, t_go)
+            rear = (lx - x0) * c - car_len / 2.0
+            gap = bumper_gap([r for r in probe.track[start:] if r[0] <= t_go],
+                             front, rear, x0, y0, c, s)
+            remove_model('queued')
+            placed.remove('queued')
+            probe.spin_for(240.0, done.done)
+            seen = behaviour_seen(probe, since)
+            reached = done.done() and done.result().status == 4
+            held = any('(traffic)' in w for w in seen)
+            ok = reached and out < 0.5 and gap > 0.3 and held
+            words.append(f'{"reached" if reached else "did not reach"} the goal once it '
+                         f'went; before: {out:.2f} m out at most, {gap:.2f} m behind it; '
+                         f'{"waited as a queue" if held else "never waited as traffic"}')
+        elif case == 'person':
+            good, px, py = put(POST, 'person', 15.0)
+            if not good:
+                return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+            if done is None:
+                return result(label, False, 'no navigator, or it refused the goal')
+            probe.spin_for(300.0, done.done)
+            along = (px - x0) * c + (py - y0) * s
+            near = []
+            for t, x, y, yaw, v in probe.track[start:]:
+                ux, uy = math.cos(yaw), math.sin(yaw)
+                a = (px - x) * ux + (py - y) * uy
+                k = max(-body['rear_overhang'], min(front, a))
+                near.append((math.hypot(px - x - k * ux, py - y - k * uy)
+                             - body['width'] / 2.0 - 0.25, abs(v), a))
+            clear = min((g for g, v, a in near if v > 0.05), default=float('nan'))
+            beside = max((v for g, v, a in near if -1.0 < a < front + 2.0), default=0.0)
+            first_out = next((t for t, x, y, _, _ in probe.track[start:]
+                              if -(x - x0) * s + (y - y0) * c > PASS_WAIT_OUT), None)
+            waited_s = (first_out - probe.track[start][0]) if first_out else float('nan')
+            seen = behaviour_seen(probe, since)
+            reached = done.done() and done.result().status == 4
+            held = any('(standing)' in w for w in seen)
+            ok = reached and held and clear >= 0.7 and beside <= 0.7 and waited_s >= 25.0
+            words.append(f'{"reached" if reached else "did not reach"} the goal; '
+                         f'{"waited (standing)" if held else "never waited"}, first out '
+                         f'{waited_s:.0f} s after the goal; {clear:.2f} m clear, at most '
+                         f'{beside:.2f} m/s beside them (along {along:.1f} m)')
+        elif case == 'long-blocked':
+            for name, ahead in (('parked1', 15.0), ('parked2', 15.0 + car_len + 3.0)):
+                good, _, _ = put(CAR, name, ahead)
+                if not good:
+                    return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            speed, side, oncoming_ahead = 1.5, 2.5, 35.0
+            good, ox, oy = put(OBSTACLE, 'oncoming', oncoming_ahead, side)
+            if not good:
+                return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
+            goal = 45.0
+            done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
+            if done is None:
+                return result(label, False, 'no navigator, or it refused the goal')
+            t0 = now_t()
+            walk_model('oncoming', ox, oy, h, -speed * c, -speed * s)
+            probe.spin_for(300.0, done.done)
+            early = [-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in probe.track[start:]
+                     if ((ox - speed * c * max(0.0, t - t0) - x) * c
+                         + (oy - speed * s * max(0.0, t - t0) - y) * s) > front]
+            widest = max(early, default=0.0)
+            seen = behaviour_seen(probe, since)
+            zone = 'WAIT(stop_zone)' in seen
+            reached = done.done() and done.result().status == 4
+            waited = 'WAIT(oncoming lane)' in seen or 'WAIT(moving)' in seen
+            ok = reached and widest < PASS_WAIT_OUT and not zone
+            words.append(f'{"reached" if reached else "did not reach"} the goal; at most '
+                         f'{widest:.2f} m out while it was ahead; '
+                         f'{"the stop zone fired" if zone else "no stop zone"}; '
+                         f'{"waited for the gap" if waited else "never held"}')
+        else:
+            return result(label, False, f'no case {case}: {", ".join(PASS_WAIT)}')
+        if not done.done():
+            probe.goal.cancel_goal_async()
+        seen = behaviour_seen(probe, since)
+        result(label, ok, '; '.join(words) + f'; states {" > ".join(seen) or "none heard"}')
+        if trace:
+            # The car's truth and the behaviour's states, for a look after (one file a run).
+            os.makedirs(trace, exist_ok=True)
+            with open(os.path.join(trace, f'{case}-{int(time.time())}.json'), 'w') as f:
+                json.dump({'case': case, 'ok': ok, 'start': [x0, y0, h], 'front': front,
+                           'track': probe.track[start:],
+                           'behaviour': [b for b in probe.behaviour if b[0] >= since],
+                           'things': listed}, f)
+    finally:
+        if trace:
+            probe.destroy_subscription(sub)
+        for name in placed:
+            remove_model(name)
+
+
 def walk_model(name, x, y, yaw, vx, vy):
     """Put a placed model at (x, y, yaw), then walking at (vx, vy) m/s (Ravensim)."""
     return ros_service(
@@ -3553,7 +3807,7 @@ def check_parked_car(probe, ahead=15.0, goal=40.0, near=2.0, clear=0.3):
 
 
 def lowest_cap(probe, since):
-    caps = [cap for t, _, _, cap, _ in probe.behaviour if t >= since and cap > 0.0]
+    caps = [cap for t, _, _, cap, *_ in probe.behaviour if t >= since and cap > 0.0]
     return min(caps) if caps else None
 
 
@@ -3886,6 +4140,7 @@ def main():
             '--things-only', '--behaviour-things-only', '--legs-only', '--movers-only',
             '--three-point-only', '--blocked-street-only', '--moving-only', '--low-box-only',
             '--thing-names-only', '--people-only', '--parked-car-only', '--pass-oncoming-only',
+            '--pass-wait-only',
             '--actuator-faults-only', '--kerb-only', '--tight-turn-only'} & set(args):
         # With --obstacle the planner is blind to the box, so the stop zone must stop the car.
         session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}']
@@ -4045,6 +4300,19 @@ def main():
         logs.append(f'{stem}-pass-oncoming{ext}')
         session(['behaviour:=true', 'things:=true', 'lidar:=true', 'lane_map:=world'],
                 [check_pass_oncoming], logs[-1], 'pass: oncoming lane')
+    if {'--pass-wait', '--pass-wait-only'} & set(args):
+        # Pass or wait behind (TODO 0.8 5e): each case its own session, as the movers.
+        stem, ext = os.path.splitext(log)
+        cases = [args[i + 1] for i, a in enumerate(args[:-1]) if a == '--pass-wait-case']
+        runs = (int(args[args.index('--pass-wait-runs') + 1])
+                if '--pass-wait-runs' in args else 1)
+        for case in cases or PASS_WAIT:
+            for run in range(runs):
+                logs.append(f'{stem}-pass-wait-{case}-{run + 1}{ext}')
+                stops = [] if case == 'stop-line' else ['map_stops:=false']
+                session(['behaviour:=true', 'things:=true', 'lidar:=true', 'lane_map:=world']
+                        + stops, [lambda probe, k=case: check_pass_wait(probe, k)], logs[-1],
+                        f'pass or wait: {case}, run {run + 1}')
     if {'--people', '--people-only'} & set(args):
         # Rung 7 (29 Nov): one run a case, as the movers (the road world's fence is near
         # past 60 m). The behaviour reads the things; the stop for people is on (people).

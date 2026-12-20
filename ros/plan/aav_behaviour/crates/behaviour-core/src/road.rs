@@ -50,7 +50,10 @@ impl StopKind {
             | StopReason::Obstacle
             | StopReason::Moving
             | StopReason::StopLine
-            | StopReason::Person => StopKind::Wait,
+            | StopReason::Person
+            | StopReason::Traffic
+            | StopReason::Standing
+            | StopReason::Round => StopKind::Wait,
             StopReason::Fence | StopReason::Goal => StopKind::Final,
         }
     }
