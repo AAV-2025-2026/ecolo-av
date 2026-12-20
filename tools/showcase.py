@@ -27,9 +27,13 @@ each scene really checks what it shows: its caption says what happened ("waited 
 behind the stopped car, then went"). Scenes take 2-8 minutes each, most of it Ravensim
 starting.
 
-The captions: printed here, the developer window's title, and its console (`/rosout`).
-With windows the developer window opens on each scene's Ravensim once it answers, and the
-Lab's page opens in the browser.
+The captions: printed here, the developer window's title, its console (`/rosout`), and
+every web page the scenes start (a file, `caption`, its name in `AAV_SHOWCASE`: aav_web's
+`/api/about`). Between scenes those pages say "between scenes", not the red NO NEWS alarm.
+With windows the developer window opens on each scene's Ravensim once it answers, the
+showcase's own page (aav_web on port 8796 for the whole tour, its Views tab when
+`pixi run web-views` has built them) opens once in the browser, and the Lab's page with
+scene 9.
 
 Every scene runs on one ROS domain (`--domain`, 173), this computer only (run through
 `tools/ros.sh --local`); each tool and window in its own process group, stopped by its
@@ -179,6 +183,8 @@ class Windows:
         self.env, self.folder = env, folder
         self.window = None
         self.stopped = threading.Event()
+        # Set once, at the end: the showcase's page stops waiting to open.
+        self.stopped_all = threading.Event()
         self.thread = None
 
     def start(self, scene):
@@ -232,6 +238,44 @@ class Windows:
             self.window = None
 
 
+class Caption:
+    """The caption file every scene's web page reads (`AAV_SHOWCASE`)."""
+
+    def __init__(self, folder):
+        self.path = folder / 'caption'
+
+    def write(self, text):
+        self.path.write_text(text + '\n')
+
+
+class Page:
+    """The showcase's own web page: one aav_web for the whole tour (windows only)."""
+
+    def __init__(self, env, folder):
+        self.group = Group(scenes.web_command(ROOT), env, log=open(folder / 'web.log', 'w'))
+        self.url = f'http://127.0.0.1:{scenes.SHOW_PORT}/#views'
+        say(f"the showcase's page: {self.url}")
+
+    def show_when_up(self, stopped):
+        """Open it in the browser once it answers (a thread: Ravensim starts meanwhile)."""
+        def wait_open():
+            for _ in range(60):
+                if stopped.is_set():
+                    return
+                try:
+                    with urllib.request.urlopen(self.url.split('#')[0], timeout=3):
+                        break
+                except OSError:
+                    stopped.wait(2.0)
+            opener = shutil.which('open') or shutil.which('xdg-open')
+            if opener and not stopped.is_set():
+                subprocess.run([opener, self.url])
+        threading.Thread(target=wait_open, daemon=True).start()
+
+    def stop(self):
+        self.group.stop(10.0)
+
+
 def build_window(env):
     """Build the developer window first, so it opens as soon as each scene's Ravensim runs."""
     say('building the developer window, if it changed (the first time: 2-5 min)...')
@@ -242,7 +286,7 @@ def build_window(env):
         say('the developer window did not build: the captions stay in the terminal')
 
 
-def play(scene, run, env, keys, windows, captions, verbose):
+def play(scene, run, env, keys, windows, captions, verbose, caption=None):
     """Run one scene; return (verdict, seconds, words)."""
     folder = run.folder(scene)
     folder.mkdir(parents=True, exist_ok=True)
@@ -250,6 +294,8 @@ def play(scene, run, env, keys, windows, captions, verbose):
     print()
     say('━' * 8 + f' {scene.caption()} ' + '━' * 8, bold=True)
     captions.show(scene.caption())
+    if caption is not None:
+        caption.write(scene.caption())
     if windows:
         windows.start(scene)
     t0 = time.monotonic()
@@ -310,6 +356,8 @@ def play(scene, run, env, keys, windows, captions, verbose):
         verdict, words = ('PASS' if outcome.ok else 'FAIL'), outcome.words
     say(f'{verdict}  Scene {scene.number}: {words}', bold=True)
     captions.show(f'{verdict}: {words}')
+    if caption is not None:
+        caption.write(f'between scenes: Scene {scene.number} {verdict}: {words}')
     if windows and verdict != 'SKIPPED':
         end = time.monotonic() + SHOW_RESULT_S
         while time.monotonic() < end and keys.poll(0.2) not in ('\n', '\r'):
@@ -341,7 +389,12 @@ def main(argv=None):
     out = Path.home() / 'aav-tests' / 'showcase' / time.strftime('%Y-%m-%d_%H%M%S')
     out.mkdir(parents=True)
     os.environ.update(ROS_DOMAIN_ID=str(args.domain), ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
-    env = dict(os.environ, AAV_SIM_DOMAIN=str(args.domain), PYTHONUNBUFFERED='1')
+    caption = Caption(out)
+    caption.write('starting')
+    # Every aav_web a scene starts reads the caption (its /api/about): a planned restart
+    # between scenes is a calm note on the page, not the red alarm.
+    env = dict(os.environ, AAV_SIM_DOMAIN=str(args.domain), PYTHONUNBUFFERED='1',
+               AAV_SHOWCASE=str(caption.path))
     run = scenes.Run(args.domain, out, ROOT, sys.executable)
     say(f'{len(chosen)} scenes on ROS domain {args.domain} (this computer only); '
         f'{"no windows" if args.headless else "Enter = next scene, p = pause"}; '
@@ -351,17 +404,25 @@ def main(argv=None):
     keys = Keys()
     captions = Captions(not args.headless)
     windows = None if args.headless else Windows(env, out)
+    page = None if args.headless else Page(env, out)
+    if page:
+        page.show_when_up(windows.stopped_all)
     rows = []
     try:
         for scene in chosen:
-            rows.append((scene, *play(scene, run, env, keys, windows, captions, args.verbose)))
+            rows.append((scene, *play(scene, run, env, keys, windows, captions, args.verbose,
+                                      caption)))
     except KeyboardInterrupt:
         print()
         say('Ctrl-C: everything stopped')
     finally:
         keys.close()
+        caption.write('the showcase ended')
         if windows:
+            windows.stopped_all.set()
             windows.stop()
+        if page:
+            page.stop()
         captions.close()
     table = scenes.summary(rows)
     print('\n' + table)

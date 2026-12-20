@@ -22,6 +22,7 @@ and dead time found against the hidden ones.
 
     pixi run lab-sim                         the session, the steering lag hidden at 0.25 s
     pixi run lab-sim --minutes 10 --hidden steer_lag=0.12,steer_dead_time=0.02
+    pixi run lab-sim --launch level_body:=true body_springs:=true   Watch's IMU and body lines
 
 Its own Ravensim on a free ROS domain (`--domain`, 172), this computer only (tools/ros.sh
 --local), the web page on `--port` (8795); everything stopped by its process group. The
@@ -198,7 +199,12 @@ def main():
     ap.add_argument('--hidden', default=HIDDEN, help=f"the car's own steering ({HIDDEN})")
     ap.add_argument('--domain', type=int, default=172)
     ap.add_argument('--port', type=int, default=8795)
+    ap.add_argument('--launch', nargs='+', default=[], metavar='NAME:=VALUE',
+                    help='more sim.launch.py arguments (the showcase: level_body:=true '
+                         'body_springs:=true, for Watch)')
     args = ap.parse_args()
+    if any(':=' not in a for a in args.launch):
+        sys.exit('--launch: NAME:=VALUE')
     if not 0 < args.domain <= 232:
         sys.exit('--domain: 1 to 232')
     out = Path.home() / 'aav-tests' / 'lab-sim' / time.strftime('%Y-%m-%d_%H%M%S')
@@ -211,7 +217,8 @@ def main():
             ['tools/ros.sh', '--local', 'ros2', 'launch', 'aav_bringup', 'sim.launch.py',
              'world:=road', 'obstacle:=true', 'cameras:=false', 'on_stands:=true',
              'things:=true', 'places:=true', f'lab:={out / "lab"}', 'web:=true',
-             f'web_port:={args.port}', 'sensor_noise:=measured', f'actuators:={args.hidden}'],
+             f'web_port:={args.port}', 'sensor_noise:=measured', f'actuators:={args.hidden}',
+             *args.launch],
             cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
         stopped = threading.Event()
 

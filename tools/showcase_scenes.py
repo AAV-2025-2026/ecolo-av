@@ -13,7 +13,7 @@ The showcase's scenes: what each runs, and how its outcome becomes a caption. No
 | 6 | parked cars, one coming | `--pass-wait-case long-blocked` | `pass or wait: long-blocked` |
 | 7 | a hard stop | `hard_stop.py --runs 1` | its `summary.json` |
 | 8 | RUN ALL | `run_all.py --tests steer` | its exit and hidden against found |
-| 9 | the Lab | `lab_session.py --minutes 1` | its checklist and fits |
+| 9 | the Lab | `lab_session.py --minutes 1`, the level body on | its checklist and fits |
 
 Each scene's command is built for one ROS domain and one output folder (`Run`).
 """
@@ -33,6 +33,9 @@ RESULT = re.compile(r'^(PASS|FAIL|INFO)\s+(.+?): (.*)$')
 ECHO = re.compile(r'^(PASS|FAIL)\s|^\w+ \(\d\d:\d\d:\d\d\): |^hard stop: |^ +\d+ of \d+ done')
 # The Lab's page in the browser.
 LAB_PORT = 8795
+# The showcase's own page (with windows): one aav_web for the whole tour, on its domain, so
+# the page never loses it between scenes.
+SHOW_PORT = 8796
 
 
 @dataclass(frozen=True)
@@ -285,9 +288,22 @@ SCENES: Tuple[Scene, ...] = (
           run_all_judge, limit_s=1500.0),
     Scene(9, 'lab', 'the Lab: the checklist on the web page, the car on stands',
           lambda run: [run.python, 'tools/lab_session.py', '--minutes', '1',
-                       '--domain', str(run.domain), '--port', str(LAB_PORT)],
+                       '--domain', str(run.domain), '--port', str(LAB_PORT),
+                       # Watch's IMU noise and body lines (Ben, 20 Dec: "No level body").
+                       '--launch', 'level_body:=true', 'body_springs:=true'],
           lab_judge, limit_s=1500.0, page=f'http://127.0.0.1:{LAB_PORT}/#places'),
 )
+
+
+def web_command(root: Path, port: int = SHOW_PORT) -> List[str]:
+    """Return the showcase's own page: aav_web on `port`, its Views tab when built."""
+    cmd = ['ros2', 'launch', 'aav_hud', 'web.launch.py', f'port:={port}', 'profile:=sim',
+           'cameras:=false', f'places:={root}']
+    dist = root / 'ros' / 'view' / 'aav_web_views' / 'dist'
+    if (dist / 'manifest.json').is_file():
+        cmd += [f'views:={dist}', f'views_assets:={root / "maps" / "campus"}',
+                f'maps:={root / "maps"}']
+    return cmd
 
 
 def pick(start: int = 1, only: Optional[Sequence[int]] = None) -> List[Scene]:

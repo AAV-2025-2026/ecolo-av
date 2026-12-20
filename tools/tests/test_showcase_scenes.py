@@ -42,6 +42,27 @@ def test_every_command_on_the_run_domain():
     assert '--out' in by_key('hard-stop').command(RUN)
 
 
+def test_the_lab_and_the_hard_stop_have_the_level_body():
+    # Watch's IMU noise and body lines (Ben, 20 Dec: "No level body" in the showcase).
+    lab = by_key('lab').command(RUN)
+    assert lab[lab.index('--launch') + 1:] == ['level_body:=true', 'body_springs:=true']
+    import hard_stop
+    assert {'level_body:=true', 'body_springs:=true'} <= set(hard_stop.LAUNCH)
+
+
+def test_the_showcases_page(tmp_path):
+    cmd = sc.web_command(tmp_path)
+    assert cmd[:4] == ['ros2', 'launch', 'aav_hud', 'web.launch.py']
+    assert f'port:={sc.SHOW_PORT}' in cmd and sc.SHOW_PORT != sc.LAB_PORT
+    assert not any(a.startswith('views:=') for a in cmd), 'not built: no views'
+    dist = tmp_path / 'ros' / 'view' / 'aav_web_views' / 'dist'
+    dist.mkdir(parents=True)
+    (dist / 'manifest.json').write_text('{}')
+    assert f'views:={dist}' in sc.web_command(tmp_path)
+    # Read only but for the page's own Places tools: never the Drive tab.
+    assert not any(a.startswith('drive:=') for a in cmd)
+
+
 def test_movers_case_names_exist():
     text = (Path(__file__).resolve().parents[1] / 'sim_check.py').read_text()
     assert "('cross traffic', OBSTACLE" in text
