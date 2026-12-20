@@ -861,18 +861,22 @@ pub fn draw(
 
     let strip_rect = egui::Rect::from_min_size(whole.min, egui::vec2(whole.width(), STRIP));
     let feed = source.0.as_mut();
-    panel(&mut root, strip_rect, |ui| status_strip(ui, state, feed));
+    panel(&mut root, strip_rect, "strip", |ui| {
+        status_strip(ui, state, feed)
+    });
     if state.map_only {
         // The navigation view: the same strip and the same map panel, alone.
         camera.0.is_active = false;
-        panel(&mut root, body, |ui| map_panel(ui, state, feed));
+        panel(&mut root, body, "map", |ui| map_panel(ui, state, feed));
         return Ok(());
     }
-    panel(&mut root, picture_rect, |ui| {
+    panel(&mut root, picture_rect, "picture", |ui| {
         let words = state.world.scene.words(Instant::now());
         picture_panel(ui, picture_id, state.world.picture_size, &words);
     });
-    panel(&mut root, console_rect, |ui| console_panel(ui, state));
+    panel(&mut root, console_rect, "console", |ui| {
+        console_panel(ui, state)
+    });
     cubes_panel(&mut root, cubes_rect, state);
     if state.layers.info {
         ndt_line(&root, cubes_rect, &state.world, state.layers.ndt_cubes);
@@ -888,8 +892,10 @@ pub fn draw(
         ahead_words(&root, cubes_rect, &state.world, now);
         ahead_inset(&root, cubes_rect, &state.world, now);
     }
-    panel(&mut root, map_rect, |ui| map_panel(ui, state, feed));
-    panel(&mut root, corner_rect, |ui| corner_panel(ui, state));
+    panel(&mut root, map_rect, "map", |ui| map_panel(ui, state, feed));
+    panel(&mut root, corner_rect, "corner", |ui| {
+        corner_panel(ui, state)
+    });
 
     let scale = window.scale_factor();
     let inner = cubes_rect.shrink(1.0);
@@ -972,7 +978,11 @@ fn read_keys(ctx: &egui::Context, state: &mut UiState) {
 }
 
 /// A panel: its own rectangle, a dark background and a thin edge.
-fn panel(root: &mut egui::Ui, rect: egui::Rect, add: impl FnOnce(&mut egui::Ui)) {
+///
+/// `name` is its own id: without it every panel's child had the same id, so the console's
+/// scroll area and the corner's were one, and scrolling the console scrolled the KEYS
+/// (Ben, 20 Dec: "it scrolls the menu and then it breaks the menu").
+fn panel(root: &mut egui::Ui, rect: egui::Rect, name: &str, add: impl FnOnce(&mut egui::Ui)) {
     root.painter()
         .rect_filled(rect, 0.0, egui::Color32::from_gray(14));
     root.painter().rect_stroke(
@@ -981,7 +991,11 @@ fn panel(root: &mut egui::Ui, rect: egui::Rect, add: impl FnOnce(&mut egui::Ui))
         egui::Stroke::new(1.0, egui::Color32::from_gray(50)),
         egui::StrokeKind::Inside,
     );
-    let mut ui = root.new_child(egui::UiBuilder::new().max_rect(rect.shrink(8.0)));
+    let mut ui = root.new_child(
+        egui::UiBuilder::new()
+            .id_salt(name)
+            .max_rect(rect.shrink(8.0)),
+    );
     ui.set_clip_rect(rect);
     add(&mut ui);
 }
@@ -1102,6 +1116,7 @@ fn console_panel(ui: &mut egui::Ui, state: &mut UiState) {
         ui.selectable_value(&mut state.console_floor, Level::Error, "Errors");
     });
     egui::ScrollArea::vertical()
+        .id_salt("console lines")
         .auto_shrink(false)
         .stick_to_bottom(true)
         .show(ui, |ui| {
@@ -2085,7 +2100,9 @@ fn corner_panel(ui: &mut egui::Ui, state: &mut UiState) {
         plots_tab(ui, &state.world.plots);
         return;
     }
+    // Each tab keeps its own place: a long page never leaves a short one scrolled away.
     egui::ScrollArea::vertical()
+        .id_salt(format!("corner {:?}", state.tab))
         .auto_shrink(false)
         .show(ui, |ui| match state.tab {
             Tab::Page(page) => page_tab(ui, page, &state.world),
@@ -2879,6 +2896,37 @@ mod tests {
         world.apply(Update::Road(scan(vec![cube(-4.0, 1.0, 0.0)])), now);
         assert_eq!(world.cubes.cubes[0].band, Band::Ground);
         assert!(!Layers::default().ground, "the ground starts hidden");
+    }
+
+    #[test]
+    fn each_panel_scrolls_alone() {
+        // The console's and the corner's scroll areas, as `draw` makes them: one id each, so
+        // a wheel over the console never moves the KEYS (Ben, 20 Dec).
+        let ctx = egui::Context::default();
+        let mut ids = Vec::new();
+        ctx.begin_pass(egui::RawInput::default());
+        let mut root = egui::Ui::new(
+            ctx.clone(),
+            "window".into(),
+            egui::UiBuilder::new().max_rect(ctx.viewport_rect()),
+        );
+        let rect = |y: f32| egui::Rect::from_min_size(egui::pos2(0.0, y), egui::vec2(200.0, 90.0));
+        for (name, y) in [("console", 0.0), ("corner", 100.0)] {
+            panel(&mut root, rect(y), name, |ui| {
+                ids.push(
+                    egui::ScrollArea::vertical()
+                        .show(ui, |ui| ui.label("a line"))
+                        .id,
+                );
+            });
+        }
+        drop(root);
+        ctx.end_pass().textures_delta.clear();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(
+            ids[0], ids[1],
+            "two panels, one scroll area: the bug of 20 Dec"
+        );
     }
 
     #[test]
