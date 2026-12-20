@@ -102,8 +102,10 @@ struct Shared {
     heard: Mutex<HashMap<String, VecDeque<Instant>>>,
 }
 
-/// How many arrivals a watched topic keeps.
-pub const HEARD_KEPT: usize = 64;
+/// How many arrivals a watched topic keeps: enough for the web page's rate (counted over
+/// its last 2 s) up to 200 Hz. It was 64 until 20 Dec, which capped every rate at 32 Hz: the
+/// sim's 50 Hz `/vehicle/odom` read "too slow (32.0 Hz, the floor is 45 Hz)".
+pub const HEARD_KEPT: usize = 400;
 
 /// A topic a listener only times (no message is kept): the web page's NODES view.
 #[derive(Debug, Clone, PartialEq, Eq)]

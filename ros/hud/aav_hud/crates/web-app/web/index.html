@@ -44,7 +44,7 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 .v-OTHER_NODE{color:var(--ok)}.v-NOT_READ{color:var(--muted)}
 .v-STALE,.v-DIFFERENT,.v-WRONG_TYPE{color:var(--wait);font-weight:700}
 .v-NEVER,.v-NO_DATA,.v-MISSING{color:var(--stop);font-weight:700}
-.v-NOT_TESTED,.v-QUIET,.v-NOT_IN_CONTRACT{color:var(--muted)}
+.v-NOT_TESTED,.v-QUIET,.v-NOT_IN_CONTRACT,.v-IDLE,.v-NONE{color:var(--muted)}
 .hops{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:12px}
 .hop{background:var(--paper);border:1px solid var(--line);border-top:4px solid var(--red);border-radius:6px;padding:8px 12px}
 .hop b{display:block;font-size:15px;color:var(--muted)}
@@ -106,8 +106,9 @@ details.why code{white-space:pre-wrap}
 #lab-trace{width:100%;height:150px}
 @media (max-width:800px){.labgrid{grid-template-columns:1fr}}
 #gone{display:none;background:var(--stop);color:#fff;padding:6px 16px;font-weight:700}
+#gone.calm,#show-bar{background:var(--g1);color:var(--ink);font-weight:400;border-bottom:1px solid var(--line);padding:6px 16px}
 .pick{display:inline-flex;align-items:center;gap:6px}
-.pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);max-width:340px}
+.pick select{font:inherit;font-size:15px;padding:3px 6px;border:1px solid var(--line);border-radius:4px;background:var(--paper);color:var(--ink);width:auto;max-width:none}
 .pick i{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid var(--line)}
 #watching{display:none;background:var(--g1);border-bottom:1px solid var(--line);padding:6px 16px;font-size:15px}
 .ladder{display:grid;grid-template-columns:minmax(300px,2fr) 5fr;gap:12px;align-items:start}
@@ -129,7 +130,8 @@ details.why code{white-space:pre-wrap}
 </head>
 <body>
 <div id="gone">NO NEWS FROM aav_web: the page shows the last it heard</div>
-<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small>the Orin</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
+<div id="show-bar" hidden></div>
+<header class="bar"><a class="brand" href="/"><!--AAV_RAVEN-->AAV <small id="h-where">the car</small></a><label class="pick" title="The car every tab follows"><i id="pick-colour"></i><select id="pick" aria-label="Car"><option>this page's car</option></select></label><span class="st" id="h-car">CAR ?</span><span class="st" id="h-estop">E-STOP ?</span><span class="st" id="h-link">ESP32 ?</span><span class="st" id="h-ros">ROS ?</span><button class="st" id="h-sun" title="High contrast, for sunlight">SUN</button></header>
 <div id="virtual-bar" hidden style="background:#7b2cbf;color:#fff;font-weight:700;text-align:center;padding:6px;letter-spacing:.05em"></div>
 <div id="watching"></div>
 <div class="layout">
@@ -227,7 +229,13 @@ details.why code{white-space:pre-wrap}
   while a sensor is silent. The real car never swaps while it runs.</p></div>
 </section>
 <section id="views">
-  <div class="vbar"><label>Layout <select id="layout" aria-label="Layout">
+  <div class="card" id="views-off" hidden><h2>The Views tab is off here</h2>
+  <p>This page's aav_web was started without the views (WORLD, DEBUG, MAP and the console), so there is nothing to draw.</p>
+  <p>Build them once on this laptop: <code>pixi run web-views</code> (1-4 min). Then start the page with them:
+  <code>web.launch.py views:=ros/view/aav_web_views/dist views_assets:=maps/campus</code>.
+  <code>pixi run showcase</code> and <code>pixi run twin-demo</code> do that by themselves once they are built.</p>
+  <p class="note">The inputs graph below needs no views.</p></div>
+  <div class="vbar" id="views-bar"><label>Layout <select id="layout" aria-label="Layout">
     <option value="components">the three windows, the console and the graph</option>
     <option value="world">WORLD alone</option>
     <option value="debug">DEBUG alone</option>
@@ -578,6 +586,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cls = w => "v-" + String(w).replace(/ /g, "_");
 let tab = "places", last = null, lastOk = 0;
+// Where this page runs and what it was started with (/api/about): null until heard.
+let about = null;
+// The Views tab without --views: say so, no black windows (Ben, 20 Dec).
+const viewsOff = () => !!about && !about.views;
 // The tabs under SYSTEM (was Inside; Ben, 20 Dec): one side button, its sub-items under it
 // and a bar of its own; the last one picked is remembered.
 const SYSTEM = ["nodes", "ros", "hops", "parts", "views"];
@@ -606,6 +618,7 @@ const viewsAddress = panel => "/views/?panel=" + panel + (carId ? "&car=" + enco
 const viewsHash = () => { const rest = location.hash.split("&").slice(1).join("&"); return rest ? "#" + rest : ""; };
 // Which slots show in a layout.
 function shown(slot) {
+  if (viewsOff()) return slot === "graph";
   if (layout === "components") return ["world", "debug", "map", "console", "graph"].includes(slot);
   return slot === layout;
 }
@@ -626,7 +639,9 @@ function startFrame(frame) {
 }
 function placeViews() {
   $("layout").value = layout;
-  $("vgrid").classList.toggle("one", layout !== "components");
+  $("views-off").hidden = !viewsOff();
+  $("views-bar").hidden = viewsOff();
+  $("vgrid").classList.toggle("one", viewsOff() || layout !== "components");
   for (const slot of document.querySelectorAll("#vgrid .slot")) {
     const name = slot.id.slice(5);
     const on = shown(name);
@@ -704,6 +719,7 @@ setTimeout(() => {
 }, 0);
 
 function header(s) {
+  where(s.source);
   const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
   aav.st("h-car", car[0], car[1]);
   aav.st("h-estop", s.estop === true ? "E-STOP ON" : s.estop === false ? "E-STOP OFF" : "E-STOP ?", s.estop ? "stop" : s.estop === false ? "ok" : "wait");
@@ -848,15 +864,21 @@ function nodes(s) {
 }
 
 // The car picker. A car's line: its name, domain and kind; this page's own; not heard.
+// Short in the picker (it was cut off: 20 Dec); the whole line in its tooltip.
 function carLine(c) {
-  const heard = c.heard_s == null ? ", not heard" : c.heard_s > 5 ? `, quiet ${Math.round(c.heard_s)} s` : "";
-  return `${c.name} (${c.domain}, ${c.kind}${c.own ? ", this page's" : ""}${heard})`;
+  const heard = c.heard_s == null ? " · not heard" : c.heard_s > 5 ? ` · quiet ${Math.round(c.heard_s)} s` : "";
+  return `${c.name} · ${c.domain}${heard}`;
+}
+function carTitle(c) {
+  const heard = c.heard_s == null ? ", not heard yet" : c.heard_s > 5 ? `, quiet ${Math.round(c.heard_s)} s` : "";
+  return `${c.name}: domain ${c.domain}, a ${c.kind} car${c.own ? ", this page's own (Drive and the Parts swaps work only on it)" : ", watched read only"}${heard}`;
 }
 function drawPick() {
   const sel = $("pick");
-  const html = cars.map(c => `<option value="${esc(c.id)}"${c.id === carId ? " selected" : ""}>${esc(carLine(c))}</option>`).join("");
+  const html = cars.map(c => `<option value="${esc(c.id)}" title="${esc(carTitle(c))}"${c.id === carId ? " selected" : ""}>${esc(carLine(c))}</option>`).join("");
   if (sel.dataset.html !== html) { sel.innerHTML = html; sel.dataset.html = html; }
   const c = picked();
+  sel.title = c ? carTitle(c) : "The car every tab follows";
   $("pick-colour").style.background = c ? c.colour : "transparent";
   const own = ownCar();
   const w = $("watching");
@@ -903,6 +925,32 @@ async function pollCars() {
   setTimeout(pollCars, document.hidden ? 5000 : 2000);
 }
 pollCars();
+// Where this page runs (the top bar), whether it has the views, and the showcase's caption.
+async function pollAbout() {
+  try {
+    const r = await fetch("/api/about", {cache: "no-store"});
+    if (r.ok) {
+      const was = about && about.views;
+      about = await r.json();
+      if (was !== about.views) placeViews();
+      where(last && last.source);
+      const bar = $("show-bar");
+      bar.hidden = !about.showcase;
+      bar.textContent = about.showcase ? "SHOWCASE · " + about.showcase : "";
+    }
+  } catch (e) { /* the banner says aav_web is gone */ }
+  setTimeout(pollAbout, document.hidden ? 5000 : 2000);
+}
+pollAbout();
+// The top bar's "where": Ravensim on this Mac, the Orin, bench mode on oirp-spss...
+function where(source) {
+  if (!about) return;
+  const host = about.os === "macos" ? "this Mac" : about.host;
+  const car = /orin/i.test(about.host) ? "the Orin" : about.host;
+  $("h-where").textContent = {SIM: "Ravensim on " + host, BENCH: "bench mode on " + host,
+    REPLAY: "a replay on " + host}[source] || (source === "REAL" || source === "STANDS" ? car : host);
+  $("h-where").title = "This page's aav_web runs on " + about.host + " (" + about.os + ")";
+}
 
 // The Drive tab: the buttons slot, through aav_web (--drive), this page's own car only. GO's
 // heartbeat every 50 ms.
@@ -1104,7 +1152,8 @@ $("console-clear").onclick = () => { $("console").replaceChildren(); };
 function consoleSnapshot(s) {
   if (s.estop != null) sayChange("estop", s.estop ? "error" : "ok", s.estop ? "E-STOP ON" : "E-stop off", !s.estop);
   if (s.source) sayChange("source", "info", `Data source: ${s.source}`);
-  for (const r of s.rows || []) if (r.health !== "NEVER") sayChange("row " + r.name, r.health === "OK" ? "info" : "warn", `${r.name}: ${r.health}`, r.health === "OK");
+  // IDLE (twist_mux, nobody driving) and NONE (no battery in the sim) are normal: not warnings.
+  for (const r of s.rows || []) if (!["NEVER", "IDLE", "NONE"].includes(r.health)) sayChange("row " + r.name, r.health === "OK" ? "info" : "warn", `${r.name}: ${r.health}`, r.health === "OK");
   if (s.nodes && s.nodes.read) sayChange("nodes", s.nodes.problems ? "warn" : "info",
     `Nodes: ${s.nodes.running} of ${s.nodes.expected} running, ${s.nodes.problems} in trouble`);
   if (s.drive && s.drive.zeroed) sayChange("zeroed", "warn", `Drive zeroed by ${s.drive.zeroed}`);
@@ -1887,7 +1936,15 @@ async function poll() {
     else if (s.waiting || s.error) { lastOk = Date.now(); aav.st("h-ros", s.waiting ? "STARTING" : "NO SUCH CAR", "wait"); }
   } catch (e) { /* shown by the banner below */ }
   const gone = Date.now() - lastOk > (hidden ? 4000 : 2000);
+  // The showcase restarts its simulator between scenes: planned, so a calm note. Anywhere
+  // else (the car) the red alarm.
+  const planned = gone && about && about.showcase;
   $("gone").style.display = gone ? "block" : "none";
+  $("gone").classList.toggle("calm", !!planned);
+  $("gone").textContent = planned
+    ? `Between scenes: the showcase restarts the simulator (last: ${about.showcase}). This page comes back by itself when the next scene's page starts here.`
+    : "NO NEWS FROM aav_web: the page shows the last it heard";
+  if (planned) $("show-bar").hidden = true;
   if (gone) { stopGo(); pedalUp(); }
   setTimeout(poll, hidden ? 1000 : 250);
 }

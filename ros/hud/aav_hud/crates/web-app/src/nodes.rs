@@ -941,6 +941,11 @@ topics:
         let f = timed(&odom, false, now);
         assert_eq!(f.heard, Some(Heard::Ok));
         assert!((f.rate_hz.expect("a rate") - 20.0).abs() < 1.0);
+        // 50 Hz, as the sim's /vehicle/odom: the arrivals panel-feed keeps (HEARD_KEPT,
+        // 400) hold its 2 s; 64 of them read 32 Hz (20 Dec).
+        let fifty: Vec<Instant> = (0..400).rev().map(|i| ms(i * 20)).collect();
+        let f = timed(&fifty, false, now);
+        assert!((f.rate_hz.expect("a rate") - 50.0).abs() < 1.0);
         assert_eq!(timed(&[], false, now).heard, Some(Heard::Never));
         assert_eq!(timed(&[ms(5000)], false, now).heard, Some(Heard::Stale));
         // The map came once, a minute ago: latched, still fine.

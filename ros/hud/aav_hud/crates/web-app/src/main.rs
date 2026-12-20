@@ -41,6 +41,7 @@
 // Without ROS only the tests use the snapshot: the program itself needs the node.
 #![cfg_attr(not(feature = "ros"), allow(dead_code))]
 
+mod about;
 mod cars;
 #[cfg(feature = "ros")]
 mod cars_ros;
@@ -1518,6 +1519,8 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         .enable_all()
         .build()?;
     let drive_on = drive.is_some();
+    let views_on = views.is_some();
+    let showcase = about::Showcase::from_env();
     let views = views_routes(
         views,
         Arc::clone(&stop),
@@ -1813,6 +1816,13 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             )
                         }
                     }
+                }),
+            )
+            .route(
+                "/api/about",
+                get(move || {
+                    let about = about::About::here(views_on, &showcase);
+                    async move { ([(header::CACHE_CONTROL, "no-store")], axum::Json(about)) }
                 }),
             )
             .route(
