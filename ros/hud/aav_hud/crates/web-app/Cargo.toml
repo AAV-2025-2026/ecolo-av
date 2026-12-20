@@ -12,7 +12,7 @@ path = "src/main.rs"
 [features]
 # colcon builds with ROS. `--no-default-features`: the logic and its tests only.
 default = ["ros"]
-ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
+ros = ["dep:panel-feed", "panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
 
 [dependencies]
 anyhow = "1"
@@ -47,7 +47,8 @@ scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
 # The same bakes into the voxel map's voxels/ layer (the Lab's passes, a hall's NDT map).
 voxel-map-core = { path = "../../../../perception/aav_voxel_map/crates/voxel-map-core" }
 voxel-place = { path = "../../../../perception/aav_voxel_map/crates/voxel-place" }
-panel-feed = { path = "../panel-feed", default-features = false }
+# Only with ROS: its news comes from the nodes.
+panel-feed = { path = "../panel-feed", default-features = false, optional = true }
 hud-core = { path = "../hud-core" }
 # --maps: the campus's parking lots cut out of OpenStreetMap's export (streets.rs). No SQLite.
 map-core = { path = "../map-core", default-features = false }

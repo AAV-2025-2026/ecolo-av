@@ -209,7 +209,6 @@ mod tests {
 
     /// Python 3.12.16's answers, to the bit (`math.hypot`, `sum`, `f'{x:g}'`, `repr`).
     #[test]
-    #[expect(clippy::float_cmp, reason = "the point is the exact bit")]
     fn the_same_bits_as_python() {
         for (x, y, want) in [
             (3.0, 4.0, 5.0),

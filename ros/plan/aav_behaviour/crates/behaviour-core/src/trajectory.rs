@@ -737,8 +737,8 @@ mod tests {
         let k = t.curvature[5];
         assert!((k - 1.0).abs() < 0.02, "curvature {k}");
         let cap = (0.5 / k).sqrt();
-        for i in 1..n - 1 {
-            assert!(t.speed[i] <= cap + EPS, "{i}: {} above {cap}", t.speed[i]);
+        for (i, &v) in t.speed.iter().enumerate().take(n - 1).skip(1) {
+            assert!(v <= cap + EPS, "{i}: {v} above {cap}");
         }
         // A straight line with the same limits goes faster.
         let fast = profile(&straight(5.5, 0.5, |_| 2.0), 0.7, &l);
