@@ -105,9 +105,17 @@ for lock in $(git ls-files 'ros/*Cargo.lock'); do
 done
 crates=$(mktemp -d)
 trap 'rm -rf "$crates"' EXIT
-cargo vendor --locked --versioned-dirs --quiet "$@" "$crates/vendor" > /dev/null
+# cargo vendor prints the sources it replaced: crates.io, and the git one rclrs comes
+# from while it is patched (each ROS workspace's Cargo.toml; docs/languages.md).
+# car_install.sh writes them into the car's cargo config: the car builds it offline.
+# (--quiet would leave that list out too: cargo's progress goes to a log instead.)
+if ! cargo vendor --locked --versioned-dirs "$@" "$crates/vendor" > "$crates/sources.toml" \
+    2> "$crates/vendor.log"; then
+  cat "$crates/vendor.log" >&2
+  exit 1
+fi
 echo "$(ls "$crates/vendor" | wc -l | tr -d ' ') crates"
-tar -czf "$OUT/rust-crates.tar.gz" -C "$crates" vendor
+tar -czf "$OUT/rust-crates.tar.gz" -C "$crates" vendor sources.toml
 
 step "Models"
 n=0

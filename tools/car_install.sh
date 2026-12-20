@@ -232,17 +232,18 @@ else
   rm -rf "$PREFIX/cargo"
   mkdir -p "$PREFIX/cargo"
   tar -xzf "$KIT/rust-crates.tar.gz" -C "$PREFIX/cargo"
-  cat > "$PREFIX/cargo/config.toml" <<EOF
-# Written by car_install.sh: crates come from the kit, never from crates.io.
-[source.crates-io]
-replace-with = "vendored-sources"
-
-[source.vendored-sources]
-directory = "$PREFIX/cargo/vendor"
-
-[net]
-offline = true
-EOF
+  {
+    echo "# Written by car_install.sh: crates come from the kit, never from crates.io"
+    echo "# (nor from git: rclrs from Ben's fork, while it is patched; docs/languages.md)."
+    if [[ -f "$PREFIX/cargo/sources.toml" ]]; then
+      # cargo vendor's own list of the sources it replaced; its folder is the car's.
+      sed -n '/^\[source.vendored-sources\]/q;p' "$PREFIX/cargo/sources.toml"
+    else
+      printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n'
+    fi
+    printf '[source.vendored-sources]\ndirectory = "%s"\n\n' "$PREFIX/cargo/vendor"
+    printf '[net]\noffline = true\n'
+  } > "$PREFIX/cargo/config.toml"
   echo "$crates_id" > "$PREFIX/cargo/.aav-kit"
   echo "$(ls "$PREFIX/cargo/vendor" | wc -l | tr -d ' ') crates"
 fi

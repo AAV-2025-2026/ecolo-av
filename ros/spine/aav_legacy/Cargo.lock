@@ -725,8 +725,7 @@ checksum = "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf"
 [[package]]
 name = "rclrs"
 version = "0.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "445cc875d7c153a96d865eadc0550d6d2aca6ba58ff9cc677b49b4dc0e08ec1f"
+source = "git+https://github.com/zander1976/ros2_rust?rev=97588cf96ef833e3f97fcb3f1a3a258c7c2190c9#97588cf96ef833e3f97fcb3f1a3a258c7c2190c9"
 dependencies = [
  "ament_rs",
  "async-std",

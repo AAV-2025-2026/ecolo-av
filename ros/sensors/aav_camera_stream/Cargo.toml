@@ -31,3 +31,9 @@ missing_errors_doc = "warn"
 ref_option = "warn"
 trivially_copy_pass_by_ref = "warn"
 unused_self = "warn"
+
+# rclrs 0.8.0 and one fix, from Ben's fork, until ros2-rust releases it: a wait rcl_wait
+# ends early waits again (issue 741; docs/languages.md, "rclrs from Ben's fork"). Every
+# workspace that builds rclrs has this block, the same rev: tools/tests/test_rclrs_patch.py.
+[patch.crates-io]
+rclrs = { git = "https://github.com/zander1976/ros2_rust", rev = "97588cf96ef833e3f97fcb3f1a3a258c7c2190c9" }

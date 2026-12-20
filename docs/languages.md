@@ -74,7 +74,8 @@ Memory bugs and crashes are a fair worry with C++. In this stack:
 Where Rust stands (written October 2026):
 - **Message crates ship with Jazzy.** Our Pixi install already has them, for example
   `share/sensor_msgs/rust/`.
-- **`rclrs`**, the library for writing nodes, comes from crates.io and is still 0.x.
+- **`rclrs`**, the library for writing nodes, comes from crates.io and is still 0.x (since
+  20 Dec with one fix from Ben's fork: "rclrs from Ben's fork", below).
 - **It works here.** The IMU driver (`aav_imu_yahboom`), the radar clustering, the CAN
   bridge (`aav_spine`) and the HUD are `rclrs` nodes, built by colcon. A first
   example, `examples/rust-listener`, showed it in October; it was removed on 26 Oct,
@@ -90,6 +91,50 @@ change. So an old build folder links a message package without its folder. A fre
 rm -rf build/*/target/release/build/rclrs-* build/*/target/release/.fingerprint/rclrs-*
 pixi run build
 ```
+
+## rclrs from Ben's fork
+
+**Since 20 Dec, every Rust package builds rclrs 0.8.0 plus one fix**, from Ben's fork,
+until ros2-rust releases it.
+
+| | |
+|---|---|
+| The bug | `rcl_wait` can wake up and say "timeout" when no timeout was asked for. rclrs 0.8.0 then ends the spin: the node stops serving, with nothing in its log (ros2-rust issue 741) |
+| Seen here | `pose_check` exited once in 24 campus tours (19 Nov; the watchdog held the car); `aav_web` after a few minutes (29 Nov); `parts_keeper` 4 s into a busy `pixi run test` (18 Dec) |
+| Our trigger | Cyclone DDS waits until a wall-clock (`CLOCK_REALTIME`) deadline; rclrs 0.8's timers count on the steady clock. When the wall clock runs a hair ahead, the wait ends just before the timer is due: "timeout" |
+| How often | Under load, about once a minute or two per node with a 1 ms timer (table below) |
+| The fix | `WaitSet::wait` waits again for the time that is left; a timeout comes back only once the asked-for time has passed, never with none asked |
+| Where | a `[patch.crates-io] rclrs = { git = "https://github.com/zander1976/ros2_rust", rev = ... }` block at the end of each workspace's `Cargo.toml` that builds rclrs (57 of them): branch `rclrs-0.8.0-wait-retry` (v0.8.0 + the fix). The same fix on upstream's main, for Ben's pull request: branch `fix/wait-timeout-retry` |
+
+**What it means for us:**
+
+- Every build of those workspaces uses it, colcon's too, from any folder; each of their
+  `Cargo.lock` records it. The firmware and the crates with no ROS never see it.
+- A new Rust ROS package copies the block from its neighbours (the test below says so).
+- The car kit carries it: `cargo vendor` vendors the git source, `car_install.sh` writes
+  its source line into the car's cargo config.
+- Our three nodes no longer spin again by hand (`parts_keeper`, `pose_check`,
+  `panel-feed`).
+
+**The tests that keep it:**
+
+| Test | Checks |
+|---|---|
+| `tools/tests/test_rclrs_patch.py` | every `Cargo.lock` that builds rclrs builds the patched one, all at one rev; no other workspace carries the patch; the three nodes have no workaround left |
+| `aav_parts` `spin_guard` (colcon test) | 8 nodes with 1, 10 and 100 ms timers spin 45 s beside 4 busy threads; none may stop |
+| rclrs's own (in the fork) | a timer cancelled during a wait, with and without a timeout; 2000 waits on a 1 ms timer |
+
+**Measured on Ben's Mac (16 cores, 20 Dec):**
+
+| rclrs | `spin_guard` (8 nodes, 45 s, 4 busy threads) |
+|---|---|
+| 0.8.0 from crates.io | failed 5 runs of 5 (16 busy threads: 5 of 5; no load: passed 3 of 3) |
+| the fork | passed 10 runs of 10 (colcon test); 3 of 3 with 16 busy threads, 60 s |
+
+**To drop it** once a release has the fix: delete the block from each `Cargo.toml`
+(`grep -rl zander1976/ros2_rust --include=Cargo.toml ros`), raise `rclrs` to that release,
+run `cargo metadata` in each, and add the release to `FIXED_RELEASES` in
+`test_rclrs_patch.py`. To move to another commit: change the rev in every block.
 
 ## Launch overrides: `namespace='/'` on every Rust node
 
