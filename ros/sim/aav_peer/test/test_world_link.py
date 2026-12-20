@@ -7,6 +7,7 @@ third, LOCALHOST. Each car's pose goes in on its own domain; each sees the other
 list within 2.5 s. No aav_world runs. Needs the workspace built and sourced: `colcon test`.
 """
 
+import contextlib
 import math
 import os
 import signal
@@ -30,9 +31,26 @@ pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon
 AHEAD = 2.121 / 2.0 - 0.40
 
 
+@pytest.fixture(scope='module')
 def domains():
-    base = int(os.environ.get('AAV_TEST_DOMAIN') or 150 + os.getpid() % 25)
-    return base, base + 1, base + 2
+    """
+    Car a's domain, car b's and the world's: none of them another run's.
+
+    Inside `pixi run test` the run holds only AAV_TEST_DOMAIN, so the other two are taken
+    from domain_coordinator, as the run's own was, and held until these tests end. Until
+    20 Dec they were AAV_TEST_DOMAIN + 1 and + 2: another package's (19 Dec: aav_io_mux's
+    guard test, on + 1, found car_stand_in and world_link there and failed, "another run
+    shares this ROS domain").
+    """
+    base = os.environ.get('AAV_TEST_DOMAIN')
+    if base is None:
+        base = 150 + os.getpid() % 25
+        yield base, base + 1, base + 2
+        return
+    import domain_coordinator
+    with contextlib.ExitStack() as held:
+        more = [held.enter_context(domain_coordinator.domain_id()) for _ in range(2)]
+        yield (int(base), *more)
 
 
 def stop(process):
@@ -100,8 +118,8 @@ def run_for(cars, seconds, until=None):
     return False
 
 
-def test_two_links_see_each_other_and_a_stopped_one_goes():
-    da, db, world = domains()
+def test_two_links_see_each_other_and_a_stopped_one_goes(domains):
+    da, db, world = domains
     links = {'a': link('a', da, world), 'b': link('b', db, world)}
     a = Car(da, 0.0, 0.0)
     b = Car(db, 10.0, 5.0)
@@ -125,14 +143,14 @@ def test_two_links_see_each_other_and_a_stopped_one_goes():
         b.close()
 
 
-def test_a_virtual_cars_ravensim_takes_the_far_cars_too():
+def test_a_virtual_cars_ravensim_takes_the_far_cars_too(domains):
     """
     whole_map (sim_bodies on): a car 200 m off is passed on; without it, only 150 m.
 
     15 Dec: on the campus two virtual cars start 160 m apart, so neither placed the other
     and each waited on "0 of 1 other cars placed" for good.
     """
-    da, db, world = domains()
+    da, db, world = domains
     links = {'a': link('a', da, world, whole_map=True), 'b': link('b', db, world)}
     a = Car(da, 0.0, 0.0)
     b = Car(db, 200.0, 0.0)

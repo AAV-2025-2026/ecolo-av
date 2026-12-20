@@ -38,6 +38,18 @@ def test_a_test_that_picks_its_own_domain_takes_the_runs_first():
     assert not missed, f"take os.environ.get('AAV_TEST_DOMAIN') first: {missed}"
 
 
+OFFSET = re.compile(r'\b\w*(domain|base)\w*\s*\+\s*[1-9]', re.IGNORECASE)
+
+
+def test_a_test_that_needs_more_domains_takes_them_from_the_coordinator():
+    # 19 Dec: aav_peer's world link test used AAV_TEST_DOMAIN + 1 and + 2, another
+    # package's domains, and aav_io_mux's guard test found its nodes there.
+    missed = [str(path.relative_to(ROOT)) for path in ros_tests()
+              if 'AAV_TEST_DOMAIN' in (text := path.read_text()) and OFFSET.search(text)
+              and 'domain_coordinator' not in text]
+    assert not missed, f'hold the other domains with domain_coordinator.domain_id(): {missed}'
+
+
 HOLD = """
 import sys
 sys.path.insert(0, sys.argv[1])
