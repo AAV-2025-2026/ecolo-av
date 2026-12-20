@@ -8,6 +8,8 @@
 //! |---|---|---|
 //! | a recording | `car-fit jobs <bag>` | nothing: the page shows what the data allows |
 //! | ALLAN, SPRINGS, STEERING LAG | `nice -n 19 cargo run --release -q --manifest-path ros/bringup/aav_description/car-fit/Cargo.toml -- <job> <bag> --vehicle ros/bringup/aav_description/config/vehicle.yaml` | `<bag>/fit/<job>.yaml`: its lines (never `vehicle.yaml`: taking numbers is RUN ALL's checks, step 5b) |
+//! | ALLAN, also | `--out <bag>/fit/allan --against ros/bringup/aav_description/config/sensors/imu_yahboom.yaml` | Betsi's report and `allan.svg` (the page shows it, `GET /api/places/fit`); the noise against hers: same, noisier, quieter |
+//! | STEERING LAG, also | `--stamp <date> --runs <the 3 newest recordings of its name>` | the verdict against RUN ALL's turn-arounds and the `car-fit check ... --take` line that would take it (never run from here) |
 
 use std::{
     path::{Path, PathBuf},
@@ -28,6 +30,8 @@ pub const PARKED_FOR: Duration = Duration::from_secs(10);
 pub const LISTED: usize = 12;
 /// The vehicle file the fits read their numbers from.
 pub const VEHICLE: &str = "ros/bringup/aav_description/config/vehicle.yaml";
+/// The IMU's model file: Betsi's measured noise, what a still recording is set against.
+pub const IMU_FILE: &str = "ros/bringup/aav_description/config/sensors/imu_yahboom.yaml";
 /// car-fit's manifest.
 pub const CAR_FIT: &str = "ros/bringup/aav_description/car-fit/Cargo.toml";
 
@@ -73,7 +77,12 @@ impl FitJob {
 
 /// car-fit's command line for `what` on `bag`, low priority.
 #[must_use]
-pub fn car_fit_command(what: &[&str], bag: &Path, vehicle: bool) -> (String, Vec<String>) {
+pub fn car_fit_command(
+    what: &[&str],
+    bag: &Path,
+    vehicle: bool,
+    extra: &[String],
+) -> (String, Vec<String>) {
     let mut w: Vec<String> = [
         "-n",
         "19",
@@ -88,12 +97,18 @@ pub fn car_fit_command(what: &[&str], bag: &Path, vehicle: bool) -> (String, Vec
     .iter()
     .map(|s| (*s).to_owned())
     .collect();
-    w.extend(what.iter().map(|s| (*s).to_owned()));
+    // car-fit reads its job, then the bag, then the options (`lag <bag> --what steer`).
+    let (job, options) = what
+        .split_first()
+        .map_or((None, &[][..]), |(j, o)| (Some(j), o));
+    w.extend(job.map(|s| (*s).to_owned()));
     w.push(bag.display().to_string());
+    w.extend(options.iter().map(|s| (*s).to_owned()));
     if vehicle {
         w.push("--vehicle".into());
         w.push(VEHICLE.into());
     }
+    w.extend(extra.iter().cloned());
     ("nice".into(), w)
 }
 
@@ -145,6 +160,48 @@ impl Parked {
     }
 }
 
+/// The recordings in `bags` with `bag`'s name after its date (`<date>_<time>_<name>`),
+/// newest first, `bag` among them.
+#[must_use]
+pub fn same_name(bags: &Path, bag: &str) -> Vec<String> {
+    let name = |b: &str| b.splitn(3, '_').nth(2).map(str::to_owned);
+    let Some(want) = name(bag) else {
+        return vec![bag.to_owned()];
+    };
+    let mut found: Vec<String> = std::fs::read_dir(bags)
+        .map(|d| {
+            d.filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|b| name(b).as_deref() == Some(want.as_str()))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !found.iter().any(|b| b == bag) {
+        found.push(bag.to_owned());
+    }
+    found.sort_by(|a, b| b.cmp(a));
+    found
+}
+
+/// A fit's lines a person reads: the verdict, the rows against the file, the line that
+/// takes it; the numbers' own lines (`steer_lag:`) too.
+#[must_use]
+pub fn verdict_lines(text: &str) -> Vec<String> {
+    text.lines()
+        .filter(|l| {
+            l.starts_with("# verdict")
+                || l.starts_with("# against")
+                || l.starts_with("#   ")
+                || l.starts_with("# to take it")
+                || l.starts_with("steer_lag:")
+                || l.starts_with("steer_dead_time:")
+                || l.starts_with("gyro_white:")
+                || l.starts_with("accel_white:")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
 /// One recording, for the list.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Recording {
@@ -157,6 +214,10 @@ pub struct Recording {
     pub jobs: Option<serde_json::Value>,
     /// The fits already written in its `fit/`.
     pub fits: Vec<String>,
+    /// Their verdicts: what a person reads ([`verdict_lines`]).
+    pub verdicts: Vec<String>,
+    /// The Allan picture is there (`GET /api/places/fit?bag=<name>`).
+    pub plot: bool,
 }
 
 /// A `recording.yaml`'s place, step and marks.
@@ -253,6 +314,56 @@ impl Processing {
         self.repo.join("bags").join(name)
     }
 
+    /// A job's words after the bag: the Allan's report folder and Betsi's file; the
+    /// steering's date and its runs (the three newest recordings of the same name).
+    fn extra(&self, bag: &str, job: FitJob, stamp: &str) -> Vec<String> {
+        let at = |s: &str| s.to_owned();
+        match job {
+            FitJob::Allan => vec![
+                at("--out"),
+                format!("bags/{bag}/fit/allan"),
+                at("--against"),
+                at(IMU_FILE),
+            ],
+            FitJob::SteerLag => {
+                let mut w = vec![
+                    at("--stamp"),
+                    stamp.chars().take(10).collect(),
+                    at("--runs"),
+                ];
+                w.extend(
+                    same_name(&self.repo.join("bags"), bag)
+                        .into_iter()
+                        .take(3)
+                        .map(|b| format!("bags/{b}")),
+                );
+                w
+            }
+            FitJob::Springs => Vec::new(),
+        }
+    }
+
+    /// A job's verdict lines on a recording, once its fit is written: the `# verdict:`
+    /// line, the rows against the file, and the line that would take it.
+    #[must_use]
+    pub fn result(&self, bag: &str, job: FitJob) -> Option<Vec<String>> {
+        let text = std::fs::read_to_string(
+            self.bag(bag)
+                .join("fit")
+                .join(format!("{}.yaml", job.name())),
+        )
+        .ok()?;
+        Some(verdict_lines(&text))
+    }
+
+    /// May a job run now (parked), or why not.
+    ///
+    /// # Errors
+    /// Why not, in words.
+    pub fn may_run(&self) -> Result<(), String> {
+        self.parked_now.clone()
+    }
+
     /// A job is running.
     #[must_use]
     pub fn busy(&self) -> bool {
@@ -264,7 +375,8 @@ impl Processing {
         if self.asking.is_some() {
             return;
         }
-        let (program, words) = car_fit_command(&["jobs"], &PathBuf::from("bags").join(bag), false);
+        let (program, words) =
+            car_fit_command(&["jobs"], &PathBuf::from("bags").join(bag), false, &[]);
         let mut p = Process::new(program);
         p.args(words).current_dir(&self.repo);
         self.asking = Some((bag.to_owned(), ask(p)));
@@ -287,8 +399,9 @@ impl Processing {
             self.said = Some(format!("{bag}: no such recording"));
             return;
         }
+        let extra = self.extra(bag, job, stamp);
         let (program, words) =
-            car_fit_command(&job.words(), &PathBuf::from("bags").join(bag), true);
+            car_fit_command(&job.words(), &PathBuf::from("bags").join(bag), true, &extra);
         let mut p = Process::new(&program);
         p.args(&words).current_dir(&self.repo);
         match Running::start(p) {
@@ -438,6 +551,12 @@ impl Processing {
                                 .collect()
                         })
                         .unwrap_or_default(),
+                    verdicts: FitJob::ALL
+                        .into_iter()
+                        .filter_map(|j| self.result(name, j))
+                        .flatten()
+                        .collect(),
+                    plot: self.bag(name).join("fit/allan/allan.svg").is_file(),
                 })
                 .collect(),
             parked: self.parked_now.clone(),
@@ -489,14 +608,52 @@ mod tests {
 
     #[test]
     fn a_job_is_low_priority_car_fit_on_the_bag() {
-        let (p, w) = car_fit_command(&["lag", "--what", "steer"], Path::new("bags/x"), true);
+        let (p, w) = car_fit_command(&["lag", "--what", "steer"], Path::new("bags/x"), true, &[]);
         assert_eq!(p, "nice");
         assert_eq!(&w[..3], &["-n", "19", "cargo"]);
-        assert!(w.contains(&"lag".to_owned()) && w.contains(&"bags/x".to_owned()));
+        // The job, then the bag, then its options: car-fit's order.
+        let at = |x: &str| w.iter().position(|a| a == x);
+        assert_eq!(at("bags/x"), at("lag").map(|i| i + 1));
+        assert!(at("--what") > at("bags/x"));
         assert_eq!(w.last().map(String::as_str), Some(VEHICLE));
         for j in FitJob::ALL {
             assert_eq!(FitJob::parse(j.name()), Some(j));
         }
+    }
+
+    #[test]
+    fn the_runs_of_a_name_and_the_lines_a_person_reads() {
+        let dir = std::env::temp_dir().join(format!("process-same-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for n in [
+            "2026-12-20_100000_lab-steer",
+            "2026-12-20_100500_lab-steer",
+            "2026-12-20_101000_lab-imu-still",
+            "2026-12-20_101500_lab-steer",
+        ] {
+            std::fs::create_dir_all(dir.join("bags").join(n)).expect("dir");
+        }
+        let runs = same_name(&dir.join("bags"), "2026-12-20_100500_lab-steer");
+        assert_eq!(runs.len(), 3);
+        assert_eq!(runs[0], "2026-12-20_101500_lab-steer");
+        let p = Processing::new(dir.clone());
+        let w = p.extra(
+            "2026-12-20_101000_lab-imu-still",
+            FitJob::Allan,
+            "2026-12-20T10-00-00Z",
+        );
+        assert!(w.contains(&IMU_FILE.to_owned()));
+        assert!(w.contains(&"bags/2026-12-20_101000_lab-imu-still/fit/allan".to_owned()));
+        let w = p.extra(
+            "2026-12-20_101500_lab-steer",
+            FitJob::SteerLag,
+            "2026-12-20T10-00-00Z",
+        );
+        assert_eq!(&w[..3], &["--stamp", "2026-12-20", "--runs"]);
+        assert_eq!(w.len(), 6);
+        let text = "# car-fit\nsteer_lag: 0.250 # s\nsteer_dead_time: 0.04\n# verdict: slower sweeps\n# to take it: car-fit check\n# fitted from\n";
+        assert_eq!(verdict_lines(text).len(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

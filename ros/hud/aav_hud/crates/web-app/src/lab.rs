@@ -10,6 +10,7 @@
 //! | 3 Accelerate, release | ACCELERATE (held) | [`PEDAL_SPEED`] on the buttons slot for at most [`PEDAL_TIME`], then 0 |
 //! | 4 Brake, release | BRAKE (held) | 0 on the buttons slot: the stop, braked, while held |
 //! | 4b Hold brake | HOLD BRAKE (held) | the same, with no time limit: the parked hold |
+//! | 4c Steering steps | STEERING STEPS (held, about 20 s) | [`STEER_SPEED`] with the steps of [`STEER_STEPS`] as a turn rate (ego's bicycle, `vehicle.yaml`'s wheelbase), then 0; recorded and fitted by the Places page (`lab_runs.rs`) |
 //! | 5 Record the room ×2-3 | RECORD (30 s) | nothing: the cubes are counted (scene-core's `Recorder`) |
 //! | 6 Bake | BAKE, START AGAIN | nothing: `scene.yaml` written; the things node reads it within 2 s |
 //! | 7 Monitor | none | nothing: the things, as pills, over the baked room |
@@ -72,6 +73,35 @@ pub const TAKEOVER: Duration = Duration::from_millis(300);
 pub const PASS_TIME: Duration = Duration::from_secs(30);
 /// How long a pedal trace runs on after the let-go (the brake coming on).
 pub const TRACE_AFTER: Duration = Duration::from_secs(3);
+/// m/s while STEERING STEPS is held: ego turns the wheels only above its
+/// `min_speed_for_steering` (0.05 m/s); 0.1 m/s is about 3 % throttle in the ESP32's open
+/// mode, under the cap and the pulse's own speed.
+pub const STEER_SPEED: f64 = 0.1;
+const _: () = assert!(STEER_SPEED <= PEDAL_SPEED);
+/// The steering steps: (seconds held, front-wheel angle in rad, + left). The first 3 s at
+/// 0 give the recorder time to start; each step is held 2.5 s, long enough for a lag of
+/// 0.3 s to settle; the last is 0.
+pub const STEER_STEPS: [(f64, f64); 8] = [
+    (3.0, 0.0),
+    (2.5, 0.2),
+    (2.5, 0.0),
+    (2.5, -0.2),
+    (2.5, 0.0),
+    (2.5, 0.3),
+    (2.5, -0.3),
+    (2.5, 0.0),
+];
+
+/// The steering angle asked `t` s into the steps, or `None` once they are done.
+#[must_use]
+pub fn steer_step_at(t: f64) -> Option<f64> {
+    let mut end = 0.0;
+    STEER_STEPS.iter().find_map(|&(held, angle)| {
+        end += held;
+        (t < end).then_some(angle)
+    })
+}
+
 /// A trace sample every this long.
 const SAMPLE: Duration = Duration::from_millis(50);
 
@@ -96,11 +126,16 @@ pub enum Input {
     WheelsUp,
     /// E-STOP: `/safety/estop` true, as the Drive tab's (always on with the Lab).
     Estop,
+    /// The checklist: a person's tick (`do=tick&step=<name>&done=1|0`); the feed's, not
+    /// the Lab's ([`crate::lab_list`]).
+    Tick(crate::lab_list::StepId, bool),
+    /// The checklist: NEW SESSION (`do=new_session`).
+    NewSession,
 }
 
 impl Input {
     /// Every input, for the tables and tests.
-    pub const ALL: [Input; 21] = [
+    pub const ALL: [Input; 22] = [
         Input::Cal(CalPress::Limp),
         Input::Cal(CalPress::Hold),
         Input::Cal(CalPress::StepLeft),
@@ -116,6 +151,7 @@ impl Input {
         Input::Pedal(Pedal::Accelerate),
         Input::Pedal(Pedal::Brake),
         Input::Pedal(Pedal::HoldBrake),
+        Input::Pedal(Pedal::SteerSteps),
         Input::LetGo,
         Input::Record,
         Input::Bake,
@@ -139,10 +175,13 @@ impl Input {
             Input::Cal(CalPress::Check) => "check",
             Input::Cal(CalPress::End) => "end",
             Input::Cal(CalPress::ConfirmStill) => "still",
+            Input::Tick(..) => "tick",
+            Input::NewSession => "new_session",
             Input::Save => "save",
             Input::Pedal(Pedal::Accelerate) => "accelerate",
             Input::Pedal(Pedal::Brake) => "brake",
             Input::Pedal(Pedal::HoldBrake) => "hold_brake",
+            Input::Pedal(Pedal::SteerSteps) => "steer_steps",
             Input::LetGo => "up",
             Input::Record => "record",
             Input::Bake => "bake",
@@ -157,6 +196,25 @@ impl Input {
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|i| i.name() == name)
     }
+
+    /// From the whole query: `do=<name>`, or the checklist's `do=tick&step=..&done=..` and
+    /// `do=new_session`.
+    #[must_use]
+    pub fn from_query(query: &str) -> Option<Self> {
+        let value = |key: &str| {
+            query
+                .split('&')
+                .find_map(|pair| pair.strip_prefix(key)?.strip_prefix('='))
+        };
+        match value("do")? {
+            "tick" => Some(Self::Tick(
+                crate::lab_list::StepId::parse(value("step")?)?,
+                value("done") != Some("0"),
+            )),
+            "new_session" => Some(Self::NewSession),
+            name => Self::from_name(name),
+        }
+    }
 }
 
 /// The pedal steps.
@@ -169,6 +227,8 @@ pub enum Pedal {
     Brake,
     /// 0 while held, no time limit: the parked hold.
     HoldBrake,
+    /// The steering steps at [`STEER_SPEED`], then 0.
+    SteerSteps,
 }
 
 /// What ROS says this moment, for the Lab.
@@ -277,6 +337,10 @@ struct Pedals {
     last: Option<Trace>,
     /// No new throttle pulse before then (the rest after one).
     rest_until: Option<Instant>,
+    /// The checklist's words for the last good ACCELERATE (a peak under the cap) and brake
+    /// (the brake moved).
+    accelerated: Option<String>,
+    braked: Option<String>,
 }
 
 /// Whether a press of `p` may start now, or why not: [`pedals_allowed`], plus a person's
@@ -299,7 +363,7 @@ fn may_press(
     if seen.drive_sending {
         return Err("the Drive tab is driving (GO held): one or the other".into());
     }
-    if p == Pedal::Accelerate {
+    if matches!(p, Pedal::Accelerate | Pedal::SteerSteps) {
         if let Some(until) = rest_until.filter(|u| now < *u) {
             return Err(format!(
                 "resting {:.1} s after the last pulse",
@@ -373,6 +437,11 @@ pub struct Lab {
     wheels_up: bool,
     /// E-STOP presses not yet sent.
     estops: u32,
+    /// m: `vehicle.yaml`'s wheelbase (panel-core's built-in copy), for the steering
+    /// steps' turn rate.
+    wheelbase: f64,
+    /// The steering steps started, and their trace ended, since the last look.
+    steer_events: (bool, bool),
 }
 
 /// What the page shows of the Lab.
@@ -426,6 +495,8 @@ pub struct LabView {
     pub baked: Option<(usize, usize, String)>,
     /// Said about the last room press.
     pub room_said: Option<String>,
+    /// The session's checklist (the feed fills it in).
+    pub checklist: Option<crate::lab_list::ChecklistView>,
 }
 
 impl Lab {
@@ -444,6 +515,34 @@ impl Lab {
             record: VecDeque::new(),
             wheels_up: false,
             estops: 0,
+            wheelbase: panel_core::vehicle::Vehicle::default().wheelbase,
+            steer_events: (false, false),
+        }
+    }
+
+    /// The steering steps started, and ended (their trace done), since the last call: the
+    /// Places page records them and fits the lag.
+    pub fn take_steer_events(&mut self) -> (bool, bool) {
+        std::mem::take(&mut self.steer_events)
+    }
+
+    /// For the checklist: what the page saw of WHEELS IN THE AIR, ACCELERATE, the brake
+    /// and the room's bake, each in words (`None`: not yet).
+    #[must_use]
+    pub fn evidence(&self) -> crate::lab_list::Evidence {
+        crate::lab_list::Evidence {
+            wheels: self
+                .wheels_up
+                .then(|| "WHEELS IN THE AIR pressed".to_owned()),
+            accelerate: self.pedals.accelerated.clone(),
+            brake: self.pedals.braked.clone(),
+            room: self.room.baked.as_ref().map(|(still, gone, at)| {
+                format!(
+                    "baked from {} passes: {still} still cells, {gone} let go ({at})",
+                    self.room.passes.len()
+                )
+            }),
+            ..crate::lab_list::Evidence::default()
         }
     }
 
@@ -517,6 +616,8 @@ impl Lab {
                 self.stop_pedal("E-STOP pressed", now);
                 self.note(format!("{stamp} E-STOP pressed on the Lab page"));
             }
+            // The checklist's: the feed keeps the list.
+            Input::Tick(..) | Input::NewSession => {}
             Input::Again => {
                 self.room.passes.clear();
                 self.room.recording = None;
@@ -553,6 +654,9 @@ impl Lab {
             None => match self::may_press(p, now, seen, self.stands, self.wheels_up, pd.rest_until)
             {
                 Ok(()) => {
+                    if p == Pedal::SteerSteps {
+                        self.steer_events.0 = true;
+                    }
                     pd.held = Some((p, now, now));
                     pd.stopped = None;
                     pd.zeros_until = None;
@@ -584,7 +688,7 @@ impl Lab {
         let pd = &mut self.pedals;
         if let Some((p, _, _)) = pd.held.take() {
             pd.zeros_until = Some(now + ZEROS);
-            if p == Pedal::Accelerate {
+            if matches!(p, Pedal::Accelerate | Pedal::SteerSteps) {
                 pd.rest_until = Some(now + REST);
             }
             if let Some((_, _, gone, _)) = pd.trace.as_mut() {
@@ -777,7 +881,7 @@ impl Lab {
                 self.stop_pedal(&why, now);
             } else if seen.drive_sending {
                 self.stop_pedal("the Drive tab drives (GO held)", now);
-            } else if p == Pedal::Accelerate && throttle.is_none() {
+            } else if matches!(p, Pedal::Accelerate | Pedal::SteerSteps) && throttle.is_none() {
                 // Fails closed: no fresh reading, no pulse.
                 self.stop_pedal("the throttle reading was lost: 0 sent", now);
             } else if throttle.is_some_and(|v| f64::from(v) > THROTTLE_CAP + 0.005) {
@@ -790,7 +894,7 @@ impl Lab {
                 );
                 self.stop_pedal(&why, now);
             } else {
-                let ours = Self::pedal_command(p, at, now);
+                let ours = self.pedal_command(p, at, now);
                 // Someone else driving: twist_mux passes theirs, not ours.
                 let theirs = seen
                     .mux
@@ -806,7 +910,7 @@ impl Lab {
             }
         }
         let sending = match (self.pedals.held, self.pedals.zeros_until) {
-            (Some((p, at, _)), _) => Some(Self::pedal_command(p, at, now)),
+            (Some((p, at, _)), _) => Some(self.pedal_command(p, at, now)),
             (None, Some(until)) if now < until => Some(Command::ZERO),
             _ => None,
         };
@@ -817,15 +921,20 @@ impl Lab {
         sending
     }
 
-    /// The command for `p` pressed at `at`: the throttle pulse, then 0.
-    fn pedal_command(p: Pedal, at: Instant, now: Instant) -> Command {
-        let speed = match p {
-            Pedal::Accelerate if now.duration_since(at) < PEDAL_TIME => PEDAL_SPEED,
-            _ => 0.0,
-        };
-        Command {
-            speed,
-            yaw_rate: 0.0,
+    /// The command for `p` pressed at `at`: the throttle pulse, or the steering steps,
+    /// then 0.
+    fn pedal_command(&self, p: Pedal, at: Instant, now: Instant) -> Command {
+        let held = now.duration_since(at);
+        match p {
+            Pedal::Accelerate if held < PEDAL_TIME => Command {
+                speed: PEDAL_SPEED,
+                yaw_rate: 0.0,
+            },
+            Pedal::SteerSteps => match steer_step_at(held.as_secs_f64()) {
+                Some(angle) => Command::from_steering(STEER_SPEED, angle, self.wheelbase),
+                None => Command::ZERO,
+            },
+            _ => Command::ZERO,
         }
     }
 
@@ -869,6 +978,33 @@ impl Lab {
             trace.samples.len()
         );
         self.record.push_back(line);
+        match trace.pedal {
+            Pedal::SteerSteps => self.steer_events.1 = true,
+            Pedal::Accelerate => {
+                if let Some(peak) = trace
+                    .throttle_peak
+                    .filter(|p| *p > 0.01 && f64::from(*p) <= THROTTLE_CAP + 0.005)
+                {
+                    self.pedals.accelerated = Some(format!(
+                        "throttle peak {:.0} % (cap {:.0} %), moved after {:.2} s",
+                        100.0 * peak,
+                        100.0 * THROTTLE_CAP,
+                        trace.throttle_after_s.unwrap_or(f64::NAN)
+                    ));
+                }
+            }
+            Pedal::Brake | Pedal::HoldBrake => {
+                if let Some(travel) = trace.brake_travel.filter(|t| *t > 0.02) {
+                    self.pedals.braked = Some(format!(
+                        "the brake moved {:.0} %{}",
+                        100.0 * travel,
+                        trace
+                            .brake_after_s
+                            .map_or(String::new(), |s| format!(", {s:.2} s after the let-go"))
+                    ));
+                }
+            }
+        }
         self.pedals.last = Some(trace);
     }
 
@@ -885,7 +1021,7 @@ impl Lab {
             self.pedals.rest_until,
         );
         let sending = match (self.pedals.held, self.pedals.zeros_until) {
-            (Some((p, at, _)), _) => Some(Self::pedal_command(p, at, now).speed),
+            (Some((p, at, _)), _) => Some(self.pedal_command(p, at, now).speed),
             (None, Some(until)) if now < until => Some(0.0),
             _ => None,
         };
@@ -935,6 +1071,7 @@ impl Lab {
             passes: self.room.passes.len(),
             baked: self.room.baked.clone(),
             room_said: self.room.said.clone(),
+            checklist: None,
         }
     }
 }
@@ -1283,6 +1420,45 @@ mod tests {
             k += 1;
         }
         sent
+    }
+
+    #[test]
+    fn steering_steps_turn_the_wheels_slowly_then_stop_and_say_so() {
+        let mut lab = lab("steer", true);
+        let s = seen(Kind::Real);
+        let t = Instant::now();
+        assert_eq!(steer_step_at(0.0), Some(0.0));
+        assert_eq!(steer_step_at(4.0), Some(0.2));
+        assert_eq!(steer_step_at(30.0), None);
+        lab.input(Input::Pedal(Pedal::SteerSteps), t, &s, "s");
+        assert_eq!(lab.take_steer_events(), (true, false));
+        let mut at = t;
+        let mut widest: f64 = 0.0;
+        // Held (a heartbeat every 50 ms) to the end of the steps and past.
+        while at < t + Duration::from_secs(23) {
+            at += Duration::from_millis(50);
+            lab.input(Input::Pedal(Pedal::SteerSteps), at, &s, "s");
+            let (cmd, _) = lab.step(at, &s, "s");
+            let cmd = cmd.expect("sending while held");
+            assert!(cmd.speed <= STEER_SPEED + 1e-9);
+            if cmd.speed > 0.0 {
+                let angle = (cmd.yaw_rate * lab.wheelbase / cmd.speed).atan();
+                widest = widest.max(angle.abs());
+            }
+        }
+        assert!((widest - 0.3).abs() < 1e-6, "{widest}");
+        // Past the steps: 0 while still held.
+        assert_eq!(lab.step(at, &s, "s").0, Some(Command::ZERO));
+        lab.input(Input::LetGo, at, &s, "s");
+        let after = at + TRACE_AFTER + Duration::from_millis(100);
+        let _ = lab.step(after, &s, "s");
+        assert_eq!(lab.take_steer_events(), (false, true));
+        // No throttle reading: refused, as ACCELERATE is.
+        let mut blind = seen(Kind::Real);
+        blind.throttle = None;
+        let later = after + REST;
+        lab.input(Input::Pedal(Pedal::SteerSteps), later, &blind, "s");
+        assert!(lab.view(later, &blind).stopped.is_some());
     }
 
     #[test]

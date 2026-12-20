@@ -294,6 +294,20 @@ then a button per job its data allows (`do=proc_run&bag=&job=allan|springs|steer
 passing anything); the moment that breaks the job gets Ctrl-C through its group, and while
 it runs GO's heartbeat, the Lab's pedals and the held moves are dropped.
 
+**The Lab's checklist** (20 Dec; `web-app/src/lab_list.rs`, `lab_runs.rs`;
+[run note](../../../docs/car-day.md#lab-the-lab-page-on-stands)): at the top of Places → Lab,
+eleven steps in a session's order, each with its button, what it records and what good looks
+like; the page ticks wheels up, the room, accelerate, the brake, the steering and the IMU from
+what it saw, a person the rest (`do=tick&step=<name>&done=1|0`, `do=new_session` on
+`/api/lab`); saved per session in `DIR/checklists/<session>.json`. **IMU STANDING STILL**
+(`do=imu_still&minutes=N` on `/api/places`, 10 by default; `lab_run_stop`) records the small
+topics (`tools/record.sh lab-imu-still`), then ⑤ Process runs `car-fit allan --against
+imu_yahboom.yaml` into the bag's `fit/allan/` (the picture: `GET /api/places/fit?bag=`);
+anyone driving spoils it. **STEERING STEPS** (held, `do=steer_steps` on `/api/lab`: 0.1 m/s,
+the steering 0, ±0.2, ±0.3 rad, 2.5 s each, then 0; the pedals' rules) is recorded by itself
+(`lab-steer`) and fitted once parked (`car-fit lag --what steer`): the verdict and the
+`check ... --take` line. Needs `--places` too. Tried 20 Dec in Ravensim (`pixi run lab-sim`).
+
 **The tabs, grouped** (19 Dec; Places as the home, step 6): the side bar has four groups.
 **HOME**: Places, where the page opens. **DRIVING**: Drive, Car. **AFTER**: Tests.
 **INSIDE**: one button opening a bar of the inner tabs (Nodes, ROS, Hops, Parts, Views),

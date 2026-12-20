@@ -526,6 +526,10 @@ pub enum Input {
     ProcRun(String, crate::process::FitJob),
     /// ⑤ Process: stop the job.
     ProcStop,
+    /// The Lab: IMU STANDING STILL for this many minutes, then car-fit allan.
+    ImuStill(u32),
+    /// The Lab: STOP the IMU's (or the steering's) run.
+    LabRunStop,
 }
 
 /// A MARK's words from the query: percent-decoded, printable, at most
@@ -608,6 +612,12 @@ impl Input {
                 crate::process::FitJob::parse(value("job")?)?,
             ),
             "proc_stop" => Self::ProcStop,
+            "imu_still" => Self::ImuStill(
+                value("minutes")
+                    .and_then(|m| m.parse().ok())
+                    .unwrap_or(crate::lab_runs::IMU_MINUTES),
+            ),
+            "lab_run_stop" => Self::LabRunStop,
             _ => return None,
         })
     }
@@ -784,6 +794,8 @@ pub struct PlacesView {
     pub watch: Option<crate::watch::WatchView>,
     /// ⑤ Process: the recordings, their jobs, the parked rule, the job running.
     pub process: crate::process::ProcessView,
+    /// The Lab's IMU standing still and steering steps, and their verdicts.
+    pub lab_runs: crate::lab_runs::RunsView,
     /// The real car's page (the Orin's; on the ground or its stands): no BAKE there, it
     /// says "bake on a laptop".
     pub real_car: bool,
@@ -820,6 +832,8 @@ pub struct Places {
     strip: crate::record::Strip,
     live: crate::map_live::Live,
     process: crate::process::Processing,
+    /// The Lab's IMU standing still and steering steps: recorded, then fitted.
+    runs: crate::lab_runs::LabRuns,
     /// When ① Map's summary was last made again.
     live_at: Option<Instant>,
 }
@@ -848,6 +862,7 @@ impl Places {
             strip: crate::record::Strip::new(enabled, repo.clone()),
             live: crate::map_live::Live::default(),
             process: crate::process::Processing::new(repo.clone()),
+            runs: crate::lab_runs::LabRuns::default(),
             live_at: None,
             repo,
             scene,
@@ -967,7 +982,29 @@ impl Places {
             Input::ProcJobs(bag) => self.process.ask_jobs(&bag),
             Input::ProcRun(bag, job) => self.process.run(&bag, job, now, stamp),
             Input::ProcStop => self.process.stop("STOP pressed"),
+            Input::ImuStill(minutes) => self.runs.start_imu(minutes, &mut self.strip, now, stamp),
+            Input::LabRunStop => self.runs.stop(&mut self.strip, &mut self.process, stamp),
         }
+    }
+
+    /// The Lab's STEERING STEPS were pressed: their recording starts.
+    pub fn steer_started(&mut self, now: Instant, stamp: &str) {
+        if self.enabled {
+            self.runs.steer_started(&mut self.strip, now, stamp);
+        }
+    }
+
+    /// The Lab's steering steps ended: their recording stops, then car-fit lag.
+    pub fn steer_ended(&mut self, stamp: &str) {
+        if self.enabled {
+            self.runs.steer_ended(&mut self.strip, stamp);
+        }
+    }
+
+    /// For the Lab's checklist: the IMU's verdict and the steering's.
+    #[must_use]
+    pub fn lab_evidence(&self) -> (Option<String>, Option<String>) {
+        self.runs.evidence()
     }
 
     /// The record strip's pre-roll (`--preroll`): its two recorders start.
@@ -1209,7 +1246,12 @@ impl Places {
             .filter(|(_, at)| now.duration_since(*at) < Duration::from_secs(1))
             .map(|(v, _)| v);
         self.process.step(seen.kind, speed, driving, now, stamp);
+        self.runs
+            .step(&mut self.strip, &mut self.process, driving, now, stamp);
         for line in self.process.take_record() {
+            self.note(line);
+        }
+        for line in self.runs.take_record() {
             self.note(line);
         }
         if self.live.recording()
@@ -1493,6 +1535,7 @@ impl Places {
             map: self.live.view(),
             watch: None,
             process: self.process.view(now),
+            lab_runs: self.runs.view(now),
             real_car: matches!(seen.kind, Kind::Real | Kind::Stands),
         }
     }

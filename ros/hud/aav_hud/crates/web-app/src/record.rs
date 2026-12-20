@@ -379,6 +379,8 @@ pub struct StripView {
 /// A recording in progress.
 #[derive(Debug)]
 struct Rec {
+    /// The bag's name (`<place>-<step>`, or the Lab's own).
+    name: String,
     place: Place,
     step: Step,
     run: Running,
@@ -444,6 +446,12 @@ impl Strip {
         self.repo.join("bags")
     }
 
+    /// The last recording's folder, once it ended.
+    #[must_use]
+    pub fn last_bag(&self) -> Option<&str> {
+        self.last.as_deref()
+    }
+
     /// Recording now.
     #[must_use]
     pub fn recording(&self) -> bool {
@@ -481,6 +489,33 @@ impl Strip {
 
     /// REC.
     pub fn rec(&mut self, place: Place, step: Step, now: Instant, stamp: &str) {
+        let command = rec_command(place, step);
+        self.rec_with(place, step, bag_name(place, step), command, now, stamp);
+    }
+
+    /// REC under its own name, the small topics only (no lidar): the Lab's IMU standing
+    /// still and its steering steps (`bags/<time>_<name>`).
+    pub fn rec_named(&mut self, place: Place, step: Step, name: &str, now: Instant, stamp: &str) {
+        self.rec_with(
+            place,
+            step,
+            name.to_owned(),
+            ("tools/record.sh".into(), vec![name.to_owned()]),
+            now,
+            stamp,
+        );
+    }
+
+    /// REC with `(program, words)`, its bag named `name`.
+    fn rec_with(
+        &mut self,
+        place: Place,
+        step: Step,
+        name: String,
+        (program, words): (String, Vec<String>),
+        now: Instant,
+        stamp: &str,
+    ) {
         if !self.on {
             return;
         }
@@ -490,7 +525,6 @@ impl Strip {
             return;
         }
         let _ = std::fs::create_dir_all(self.bags());
-        let (program, words) = rec_command(place, step);
         let mut p = Process::new(&program);
         p.args(&words).current_dir(&self.repo);
         let run = match Running::start(p) {
@@ -517,7 +551,7 @@ impl Strip {
             step.name(),
             words.join(" ")
         ));
-        self.said = Some(format!("recording {}", bag_name(place, step)));
+        self.said = Some(format!("recording {name}"));
         self.bytes = 0;
         self.rec = Some(Rec {
             place,
@@ -527,7 +561,8 @@ impl Strip {
             started: stamp.to_owned(),
             marks: Vec::new(),
             bag: None,
-            older: newest_bag(&self.bags(), &bag_name(place, step)),
+            older: newest_bag(&self.bags(), &name),
+            name,
             stopping: false,
             snapshots,
             before: Vec::new(),
@@ -613,8 +648,7 @@ impl Strip {
         };
         let bags = self.repo.join("bags");
         if r.bag.is_none() {
-            r.bag = newest_bag(&bags, &bag_name(r.place, r.step))
-                .filter(|b| Some(b) != r.older.as_ref());
+            r.bag = newest_bag(&bags, &r.name).filter(|b| Some(b) != r.older.as_ref());
         }
         if due {
             self.bytes = r.bag.as_deref().map_or(0, size_of);
@@ -682,10 +716,7 @@ impl Strip {
             before: r.before.clone(),
             stopped: r.stopping,
         };
-        let bag = r
-            .bag
-            .clone()
-            .or_else(|| newest_bag(&bags, &bag_name(r.place, r.step)));
+        let bag = r.bag.clone().or_else(|| newest_bag(&bags, &r.name));
         match &bag {
             Some(b) => {
                 let _ = std::fs::write(b.join("recording.yaml"), recording_yaml(&tags));

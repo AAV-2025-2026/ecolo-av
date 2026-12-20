@@ -33,6 +33,7 @@
 //! | serves | with `--tls-cert FILE --tls-key FILE`: the same over HTTPS on `--bind`:`--tls-port` (8781; HTTP/2 by ALPN), beside the plain HTTP: browsers give WebGPU only to a secure page (`docs/designs/2026-12-05_screens-in-the-browser.md`, section 2) |
 //! | serves | with `--places REPO`: the record strip (Places as the home, step 2; [`record`]): `POST /api/places?do=rec&place=&step=`, `do=mark&text=`, `do=rec_stop`; REC starts `tools/record.sh` in its own process group, STOP is Ctrl-C to it; with `--preroll` two snapshot recorders (`tools/record.sh --preroll`) keep the last minute, asked for it on REC (`ros2 service call /web_preroll_<kind>/snapshot`); MARK publishes `/system/record/mark` (node `web_lab`) |
 //! | serves | with `--lab DIR`: `POST /api/lab?do=<name>`, `GET /api/lab/scene`; `GET /api/lab/esp32` (the Rust ESP32's `/direct`, from `--esp32`, which the page's pedal and steering cards use straight when it answers) and `POST /api/lab/esp32` (one of its echoes, into `DIR/session.log`), from this page's own origin only |
+//! | serves | with `--lab DIR`, the Lab's checklist (`do=tick&step=..&done=..`, `do=new_session`), its ticks in `DIR/checklists/`; with `--places REPO`, `GET /api/places/fit?bag=<name>` (a recording's Allan picture, `fit/allan/allan.svg`, a plain name only) |
 //! | checks | every request's `Host`: `localhost`, this computer's name (or `<name>.local`), an IP address or a `--host NAME`, else 421 (no DNS rebinding) |
 //!
 //! The logic is in `contract`, `nodes`, `why` and `snapshot` (no ROS); the news is panel-feed's.
@@ -46,8 +47,10 @@ mod cars_ros;
 mod contract;
 mod drive;
 mod lab;
+mod lab_list;
 #[cfg(feature = "ros")]
 mod lab_ros;
+mod lab_runs;
 mod ladder;
 mod map_live;
 mod maps;
@@ -1235,11 +1238,7 @@ fn lab_reply(
     if !same_origin(host, origin) {
         return (403, "the Lab page works only from its own page");
     }
-    let input = query
-        .into_iter()
-        .flat_map(|q| q.split('&'))
-        .find_map(|pair| pair.strip_prefix("do="))
-        .and_then(lab::Input::from_name);
+    let input = query.and_then(lab::Input::from_query);
     let Some(input) = input else {
         return (
             400,
@@ -1255,6 +1254,17 @@ fn lab_reply(
     } else {
         (503, "the feed has stopped")
     }
+}
+
+/// `GET /api/places/fit?bag=<name>`: a recording's Allan picture
+/// (`REPO/bags/<name>/fit/allan/allan.svg`, written by ⑤ Process). Only a plain name: no
+/// other file can be read.
+fn allan_picture(repo: &Path, query: Option<&str>) -> Option<String> {
+    let bag = query?
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("bag="))
+        .and_then(places::plain)?;
+    std::fs::read_to_string(repo.join("bags").join(bag).join("fit/allan/allan.svg")).ok()
 }
 
 /// What the page's Places tab (Hall, Lot, Campus) hands the feed thread: a press, and when.
@@ -1674,6 +1684,35 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                                 ],
                                 body,
                             )
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/places/fit",
+                get({
+                    let repo = places_dirs.as_ref().map(|(r, _)| r.clone());
+                    move |uri: Uri| {
+                        let repo = repo.clone();
+                        async move {
+                            match repo.and_then(|r| allan_picture(&r, uri.query())) {
+                                Some(svg) => (
+                                    StatusCode::OK,
+                                    [
+                                        (header::CONTENT_TYPE, "image/svg+xml"),
+                                        (header::CACHE_CONTROL, "no-store"),
+                                    ],
+                                    svg,
+                                ),
+                                None => (
+                                    StatusCode::NOT_FOUND,
+                                    [
+                                        (header::CONTENT_TYPE, "text/plain"),
+                                        (header::CACHE_CONTROL, "no-store"),
+                                    ],
+                                    "no Allan picture for that recording".to_owned(),
+                                ),
+                            }
                         }
                     }
                 }),
@@ -2122,6 +2161,17 @@ mod feed {
             .as_deref()
             .map(|r| crate::hall_scene(r, &opts.hall_scene).join("session.log"));
         let session = opts.lab.as_ref().map(|d| d.join("session.log"));
+        // The Lab's checklist: its ticks saved per session in the Lab's folder.
+        let mut checklist = opts.lab.as_ref().map(|d| {
+            crate::lab_list::Checklist::open(
+                d,
+                &panel_core::calibration::utc_stamp(
+                    std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
+                ),
+            )
+        });
         // twist_mux's latest output, and when: the Lab's takeover check.
         let mut mux: Option<(panel_core::buttons::Command, Instant)> = None;
         let mut esp32 = match config.esp32().context("esp32_url")? {
@@ -2217,9 +2267,32 @@ mod feed {
                         if processing && matches!(input, lab::Input::Pedal(_)) {
                             continue;
                         }
-                        lab.input(input, at, &lab_seen, &stamp);
+                        match (input, checklist.as_mut()) {
+                            (lab::Input::Tick(step, done), Some(c)) => c.tick(step, done, &stamp),
+                            (lab::Input::NewSession, Some(c)) => c.new_session(&stamp),
+                            _ => lab.input(input, at, &lab_seen, &stamp),
+                        }
                     }
                     lab_out = lab.step(now, &lab_seen, &stamp);
+                    // The steering steps: recorded, then fitted, by the Places page.
+                    let (started, ended) = lab.take_steer_events();
+                    if started {
+                        places.steer_started(now, &stamp);
+                    }
+                    if ended {
+                        places.steer_ended(&stamp);
+                    }
+                    if let Some(c) = checklist.as_mut() {
+                        let (imu_still, steering_steps) = places.lab_evidence();
+                        c.observe(
+                            &crate::lab_list::Evidence {
+                                imu_still,
+                                steering_steps,
+                                ..lab.evidence()
+                            },
+                            &stamp,
+                        );
+                    }
                     if lab.take_estop() {
                         ros.press_estop();
                     }
@@ -2302,7 +2375,11 @@ mod feed {
                         ros: &ros,
                         drive: drive.view(),
                         parts,
-                        lab: lab.is_enabled().then(|| lab.view(now, &lab_seen)),
+                        lab: lab.is_enabled().then(|| {
+                            let mut v = lab.view(now, &lab_seen);
+                            v.checklist = checklist.as_ref().map(crate::lab_list::Checklist::view);
+                            v
+                        }),
                         monitor: (lab.is_enabled() || places.is_enabled())
                             .then(|| monitor.lock().unwrap_or_else(|p| p.into_inner()).view()),
                         places: places
@@ -2360,6 +2437,22 @@ mod tests {
             .chain(a.iter().copied())
             .map(str::to_owned)
             .collect()
+    }
+
+    #[test]
+    fn the_allan_picture_is_read_only_by_a_plain_name() {
+        let repo = std::env::temp_dir().join(format!("web-fit-{}", std::process::id()));
+        let dir = repo.join("bags/2026-12-20_100000_lab-imu-still/fit/allan");
+        std::fs::create_dir_all(&dir).expect("dir");
+        std::fs::write(dir.join("allan.svg"), "<svg/>").expect("w");
+        assert_eq!(
+            allan_picture(&repo, Some("bag=2026-12-20_100000_lab-imu-still")).as_deref(),
+            Some("<svg/>")
+        );
+        assert!(allan_picture(&repo, Some("bag=../../etc")).is_none());
+        assert!(allan_picture(&repo, Some("bag=other")).is_none());
+        assert!(allan_picture(&repo, None).is_none());
+        let _ = std::fs::remove_dir_all(&repo);
     }
 
     #[test]

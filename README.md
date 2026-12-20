@@ -258,6 +258,8 @@ Add `--demo` to `hud`, `map`, `debug-hud` or `hw-panel` for pretend data: no ROS
 | `bench-check` | starts bench mode and tests the whole graph: contract, drive, e-stops (2 min) |
 | `measure` | `measure controllers`: the path followers on the same routes; `measure timing`: are messages on time?; `measure stream`: the camera stream end to end; `measure atob <bag>`: scores an A-to-B run; `measure bandwidth`: every topic's MB/s; `measure onnx`: every ONNX model on the CPU and Core ML, PASS/WARN/FAIL (`--json`) |
 | `allan` | the IMU's noise from a still recording (Betsi's tool, in Rust: `car-fit allan`): `allan <bag or .npz>` draws the six axes' Allan deviation and writes the white noise, bias instability and bias walk, and the recording's health (repeats counted, never dropped) ([docs](docs/imu-noise.md)) |
+| `imu-still` | the IMU standing still (10 min, `--minutes N`), then its noise against Betsi's: same, noisier or quieter, and the Allan picture in the recording's `fit/allan/` (the Lab's IMU STANDING STILL from a terminal; [the Lab](docs/car-day.md#lab-the-lab-page-on-stands)) |
+| `lab-sim` | a whole Lab session in Ravensim through the web page, on stands: the checklist top to bottom, the steering's hidden lag found, the IMU against Betsi's (`--minutes`, `--hidden`); this computer only ([the Lab](docs/car-day.md#lab-the-lab-page-on-stands)) |
 | `link-check` | did the Motor Pi's frames reach the ESP32? `link-check <bag> --esp32 <file>`: PASS, FAIL or NOT TESTED; a parked car is never a PASS ([docs](docs/hardware-debug.md)) |
 
 ### At the car

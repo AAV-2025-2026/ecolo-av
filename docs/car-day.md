@@ -881,40 +881,88 @@ starts: the lane parts step back, and the log says so in one line.
 
 ## Lab · The Lab page, on stands {#lab-the-lab-page-on-stands}
 
-The Orin's web page has a **Places** tab; its **Lab** page walks the stands tests one
-card at a time (14 Dec, [design](designs/2026-12-13_places-tab.md)). Tested on the
-virtual car only, **never on the car**.
+The car **on stands** in the lab, start to finish, by the **Lab's checklist** at the top of
+**Places → Lab** on the Orin's web page (20 Dec). The page ticks a step when it sees it done;
+you tick the rest. A whole session ran in Ravensim (`pixi run lab-sim`); **never yet on the car**.
 
 ```text
- 0 sensors ─▶ 1 slacken, save ─▶ 2 car steers ─▶ 3-4 pedals ─▶ 5 record ×2-3 ─▶ 6 bake ─▶ 7 monitor
+ 1 safety ─▶ 2 wheels up ─▶ 3 sensors ─▶ 4 the room ─▶ 5 steering ends ─▶ 6-7 pedals
+   ─▶ 8 steering steps ×3 ─▶ 9 IMU still 10 min ─▶ 10 walkers ─▶ 11 Process (verdicts)
 ```
 
-**Start** (the Orin, ssh + tmux; the car on stands, chocked, the e-stop in a hand):
+### Start
+
+The Orin, ssh + tmux; the car on stands, chocked, the e-stop in a hand:
 
 ```bash
 ~/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=orin max_speed:=0.3 \
-    gps:=false stands:=true lab:=~/aav/maps/scenes/lab web_bind:=0.0.0.0
-~/aav-jazzy/aav.sh tools/record.sh --lidar lab        # a second terminal: the bag
+    gps:=false stands:=true lab:=~/aav/maps/scenes/lab places:=true web_bind:=0.0.0.0
 ```
 
-Then on a laptop on the car's network: `http://aav-orin:8780/#places`.
+`places:=true` turns on the record strip, ⑤ Process and the two runs that fit by
+themselves (steps 8 and 9). Then on a laptop on the car's network:
+`http://aav-orin:8780/#places`, **Lab**.
 
-| # | Card | Do | Pass | If not |
-|---|---|---|---|---|
-| 0 | Sensors, wheels up | look at the chips; a person checks the wheels are off the ground, then WHEELS IN THE AIR (top of the page; the page's own E-STOP is beside it) | lidar, IMU, vehicle, throttle, brake OK | the Car and Nodes tabs say why |
-| 1 | Slacken, save | ON STANDS, STILL; LIMP; turn the wheels by hand; MARK LEFT, CENTRE, RIGHT; SAVE | the three marks and the limits; `steering-<time>.txt` in the scene's folder | **expected today:** "no steering actuator position": it needs the Rust ESP32 with the uplink (`frame_version: 3`, `uplink: true`, `steering_calibration: stands` in `legacy.yaml`, the hardware lead's say-so; [Way B](actuator-tests.md#way-b-the-hardware-panel-rust-firmware)). Skip to 3 |
-| 2 | Car steers | HOLD, then CHECK | PASSED, or STOPPED and why, holding | as row 1 |
-| 3 | Accelerate | hold ACCELERATE 2-3 s, let go; wait 2 s before the next | the wheels spin up, then stop; the graph shows the throttle and the brake; the line gives the throttle's peak (at most 0.15) and the brake's delay | "no fresh throttle reading": the legacy bridge sends `/vehicle/throttle` only with `uplink: true` (the Rust ESP32). **Expected with the 2025-26 firmware**: then no pulse (the cap can't be checked); use `pixi run actuator-test ... --stands` as before. The page also stops it over 15 % throttle, on an e-stop, or if someone else drives |
-| 4 | Brake, hold brake | hold BRAKE, let go; hold HOLD BRAKE | the brake on while held (the trace) | write down what the brake did |
-| 5 | Record the room | everybody still; RECORD; wait 30 s; people move; RECORD again (2-3 passes) | each pass says its clouds (about 300) and cells | "no cubes came": `things:=true` and the lidar on |
-| 6 | Bake | BAKE | "baked from N passes: ... still cells kept, ... let go; ... still voxels of 0.25 m"; `scene.yaml` and `voxels/` in the folder | START AGAIN if the room changed |
-| 7 | Monitor | people walk round the car | an orange pill per person (short), per car (long), a cone a circle, the room grey; the line says what is ahead | the things log says `background_scene: ... cubes on the baked scene` |
+### The checklist {#the-lab-checklist}
 
-**The rules it keeps:** WHEELS IN THE AIR once a session; a 2 s rest after each pulse;
-not while the Drive tab's GO is held; ACCELERATE sends 0.3 m/s (10 % throttle in the ESP32's open
-mode) for at most 2 s a press, only while held; `stands:=true` is needed on the real car;
-panel-core's speed gate, twist_mux, ego and the output gate are unchanged. Every press,
-trace, pass and bake goes in `session.log` in the scene's folder: copy the folder home.
+| # | Step | Button | Records | Good looks like | Ticked by |
+|---|---|---|---|---|---|
+| 1 | Safety on stands | the page's E-STOP; the RC's switch; the [first-drive checklist](first-drive-checklist.md)'s stands rows (1, 2) | the press in `session.log` | E-STOP: the wheels stop and stay stopped. RC to manual: the RC drives, the page can't | you |
+| 2 | Wheels in the air | Tests → Bench: WHEELS IN THE AIR | `session.log` | every driven wheel clear | the page |
+| 3 | Sensors | Places → Lab: card 1 | nothing | lidar, IMU, vehicle, throttle, brake OK | you |
+| 4 | The room | Places → Lab: RECORD 30 s ×2-3 (people moved between), BAKE | `passes/`, `scene.yaml` | "baked from N passes"; this opens the Bench's buttons | the page |
+| 5 | Steering ends | Tests → Bench: cards 1-2 | `steering-<time>.txt` | three marks, CHECK PASSED. Needs the Rust ESP32 with its uplink: **skip** (tick it) with the 2025-26 firmware | you |
+| 6 | Accelerate | Tests → Bench: ACCELERATE, hold 2-3 s | the trace in `session.log` | the wheels spin up, then stop; peak 15 % or less | the page |
+| 7 | Brake | BRAKE (hold, let go), HOLD BRAKE | the trace | the brake on while held | the page |
+| 8 | **Steering steps ×3** | Tests → Bench: STEERING STEPS, hold about 20 s, three times | `bags/<time>_lab-steer`, its `fit/` | the lag's verdict (below) | the page |
+| 9 | **The IMU standing still** | Places → Lab: IMU STANDING STILL (10 min) | `bags/<time>_lab-imu-still`, `fit/allan/` | "same" as Betsi's | the page |
+| 10 | Walkers | Places → ② Watch with ● REC | `bags/<time>_lab-watch` | an orange pill per person, named | you |
+| 11 | Process | Places → ⑤ Process | `fit/` in each recording | both verdicts in | the page |
+
+The ticks are saved per session in `<lab>/checklists/<session>.json`; NEW SESSION starts
+a clean list. A person's tick always wins over the page's.
+
+### Step 8: the steering's lag {#step-8-the-steerings-lag}
+
+STEERING STEPS sends 0.1 m/s (about 3 % throttle: ego turns the wheels only when asked
+to move) with the steering at 0, +0.2, 0, −0.2, 0, +0.3, −0.3, 0 rad, 2.5 s each. Each run
+is recorded by itself, then `car-fit lag` runs once the car stands still 10 s.
+
+| Lag + dead time | Verdict | Then ([TODO](../TODO.md) "Now: on the car" row 7) |
+|---|---|---|
+| about 0.1 s (up to 0.15) | **fine** | nothing to do |
+| 0.15-0.35 s | **slower sweeps** | slower steering sweeps when RUN ALL turns round; the stuck-steering rule stays |
+| over 0.35 s | **the steering itself** | the actuator, its gearing or its loop: for the hardware lead |
+
+Nothing is written to `vehicle.yaml`. The card's last line is the command that takes the
+numbers through the five checks (three runs), the same as RUN ALL's:
+`car-fit check bags/<run 1> bags/<run 2> bags/<run 3> --what steer --vehicle ... --take <date>`.
+
+### Step 9: the IMU standing still {#step-9-the-imu-standing-still}
+
+Ten minutes, nobody touching the car or the stands (anyone driving spoils it). Then
+`car-fit allan` against `imu_yahboom.yaml` (Betsi's, 2 hours still):
+
+| Verdict | Means |
+|---|---|
+| **same** (white noise within 1.5×) | the simulator's measured noise stands |
+| **noisier** | look for vibration (a fan, the stands, a motor on) or a loose mount; record again |
+| **quieter** | is the module's still filter on (gyro z held at 0)? |
+
+Why 10 minutes: the white noise shows in a minute, but the bias's part needs averaging
+times of tens of seconds and a recording many times longer. Ten minutes reads the walk
+roughly (shown, never judged). The Allan picture: ⑤ Process. From a terminal instead:
+`pixi run imu-still` (`--minutes N`).
+
+### The rules it keeps
+
+WHEELS IN THE AIR once a session; a 2 s rest after each pulse or steering run; not while the
+Drive tab's GO is held; ACCELERATE sends 0.3 m/s for at most 2 s, STEERING STEPS 0.1 m/s,
+each only while held and only with a fresh throttle reading (the 15 % cap is checked on
+what the car does); `stands:=true` is needed on the real car; panel-core's speed gate,
+twist_mux, ego and the output gate are unchanged. ⑤ Process runs only while the car is
+parked. Every press, trace, pass, bake and verdict goes in `session.log`: copy the Lab's
+folder and `bags/` home.
 
 ## Places and Tests (Ben, 14 Dec) {#places-and-tests}
 

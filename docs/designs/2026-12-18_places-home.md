@@ -135,6 +135,12 @@ person was a post (the detector named it 0 %) floating 0.9 m up; a figure on the
 (standing, or mid-step for a walker) is named 93 % on perception's course, and the
 s-course's walker 66 % of the time it is in front (2-20 m; was 0 %).
 
+**Built 20 Dec:** the Lab's checklist on its page (the session in order, ticks saved), IMU
+STANDING STILL (10 min, then car-fit's Allan against Betsi's: same, noisier, quieter) and
+STEERING STEPS (each run recorded and fitted: the lag's verdict against RUN ALL's
+turn-arounds); a whole session in Ravensim with `pixi run lab-sim`
+([the Lab](../car-day.md#lab-the-lab-page-on-stands)).
+
 The joiner's BAKE stays "on a laptop only" until it has been tried on the Orin (KISS-SLAM's memory there is unknown; review M11). `car-fit` runs on the Orin while parked.
 
 ### Parked

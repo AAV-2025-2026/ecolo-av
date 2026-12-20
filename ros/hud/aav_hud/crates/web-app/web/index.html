@@ -300,7 +300,7 @@ details.why code{white-space:pre-wrap}
     The place's own tests: the Tests tab.</p></div>
   <div class="card" id="pl-process" hidden><h2>⑤ Process <span class="st" id="pr-parked">-</span></h2>
     <p class="say" id="pr-say"></p>
-    <table class="jobs"><thead><tr><th>Recording</th><th>Place, step</th><th>Marks</th><th>What its data allows</th><th>Fits written</th></tr></thead><tbody id="pr-rows"></tbody></table>
+    <table class="jobs"><thead><tr><th>Recording</th><th>Place, step</th><th>Marks</th><th>What its data allows</th><th>Fits written</th><th>Verdicts</th></tr></thead><tbody id="pr-rows"></tbody></table>
     <div class="row"><button id="pr-stop" class="stop">STOP THE JOB</button></div>
     <pre id="pr-lines" style="max-height:200px;overflow:auto;font-size:12px"></pre>
     <p class="note">car-fit on a recording, one job at a time, at low priority: the IMU's noise (a still stretch of 30 s or more), the springs (hard stops),
@@ -312,6 +312,30 @@ details.why code{white-space:pre-wrap}
   <div id="lab-on">
   <p class="note">Map the Lab: the room the car stands in, recorded 2-3 times and baked. Then the Tests tab's Bench opens.
   Every press and its result go in <code id="lab-dir"></code><code>/session.log</code>.</p>
+  <div class="card" id="lab-list"><h2>The Lab's checklist <span class="st" id="lab-list-st">-</span></h2>
+    <p class="note">A lab session on stands, top to bottom. Each step: its button, what it records, what good looks like.
+    The page ticks a step when it saw it done (<b>page</b>); tick the others yourself (<b>person</b>: a person's tick always wins).
+    Saved per session in <code id="lab-list-file"></code>. <button id="lab-list-new">NEW SESSION</button></p>
+    <table class="jobs"><thead><tr><th>#</th><th>Done</th><th>Step</th><th>Button</th><th>Records</th><th>Good looks like</th><th>Seen</th></tr></thead>
+    <tbody id="lab-list-rows"></tbody></table>
+    <p class="say" id="lab-list-say"></p></div>
+  <div class="labgrid">
+  <div class="card step"><h2><span class="n">9</span>The IMU standing still <span class="st" id="lab-imu-st">-</span></h2>
+    <div class="row"><label>Minutes <input id="lab-imu-min" type="number" min="1" max="120" value="10" style="width:5em"></label>
+      <button id="lab-imu-go" class="go">IMU STANDING STILL</button><button id="lab-imu-stop" class="stop">STOP</button></div>
+    <p class="say" id="lab-imu-say"></p><pre id="lab-imu-lines" style="font-size:12px"></pre>
+    <p class="note">Records the small topics (the IMU, odometry, commands) for the minutes asked, then runs car-fit's Allan deviation
+    on it and sets the noise beside Betsi's (<code>imu_yahboom.yaml</code>): <b>same</b>, <b>noisier</b> or <b>quieter</b>, keyed on the white noise.
+    Why 10 minutes: the white noise needs only a minute, but the bias's part shows at tens of seconds and needs a recording many times longer;
+    10 minutes reads it roughly (Betsi's 2 hours read it well). Nobody touches the car or the stands; anyone driving spoils it.
+    The picture: ⑤ Process.</p></div>
+  <div class="card step"><h2><span class="n">8</span>The steering's lag <span class="st" id="lab-steer-st">-</span></h2>
+    <p class="say" id="lab-steer-say"></p><pre id="lab-steer-lines" style="font-size:12px"></pre>
+    <p class="note">Hold STEERING STEPS on the Tests tab's Bench (about 20 s, three times). Each run is recorded by itself and fitted 10 s
+    after the let-go (the car parked): the lag and dead time against RUN ALL's turn-arounds. About 0.1 s: fine.
+    0.2-0.3 s: slower steering sweeps when turning around (TODO "Now: on the car" row 7). Slower: the steering itself.
+    Nothing is written to vehicle.yaml: the last line is the command that takes it through the checks.</p></div>
+  </div>
   <div class="labgrid">
   <div>
   <div class="card step"><h2><span class="n">1</span>Start: the sensors</h2>
@@ -432,7 +456,10 @@ details.why code{white-space:pre-wrap}
     between pulses. Not while the Drive tab's GO is held.</p>
     <div class="row"><button class="held go" data-pedal="accelerate">ACCELERATE (hold), then let go</button>
       <button class="held" data-pedal="brake">BRAKE (hold), then let go</button>
-      <button class="held" data-pedal="hold_brake">HOLD BRAKE (hold)</button></div>
+      <button class="held" data-pedal="hold_brake">HOLD BRAKE (hold)</button>
+      <button class="held" data-pedal="steer_steps">STEERING STEPS (hold about 20 s)</button></div>
+    <p class="note">STEERING STEPS: 0.1 m/s (about 3 % throttle: ego turns the wheels only when asked to move) with the steering
+    stepped 0, +0.2, 0, -0.2, 0, +0.3, -0.3, 0 rad, 2.5 s each; then 0. Recorded and fitted by itself (Places, Lab: the steering's lag).</p>
     <p id="lab-pedal-now"></p><p id="lab-stopped" class="warn"></p>
     <canvas id="lab-trace"></canvas>
     <p id="lab-trace-say" class="note"></p>
@@ -1289,12 +1316,54 @@ function labTab(s) {
   $("lab-rec").textContent = l.recording_s == null ? "-" : `${l.recording_s.toFixed(0)} s left, ${l.recording_clouds} clouds`;
   $("lab-baked").textContent = l.baked ? `${l.baked[0]} still, ${l.baked[1]} gone` : "-";
   sceneNow(l);
+  labListNow(l, s.places, own);
   const m = s.monitor || {pills: [], doing: ""};
   $("lab-doing").textContent = m.doing;
   drawMonitor(m);
   // The bench tests open once the Lab is mapped (its baked room); the E-STOP always works.
   if (!labMapped()) document.querySelectorAll("#lab-bench button").forEach(b => { if (b.dataset.lab !== "estop") b.disabled = true; });
 }
+
+// The Lab's checklist (lab_list.rs) and its two runs that fit by themselves (lab_runs.rs).
+function labListNow(l, p, own) {
+  const c = l.checklist;
+  $("lab-list").hidden = !c;
+  if (c) {
+    $("lab-list-st").textContent = `${c.done} of ${c.rows.length} done` + (c.next ? `, next: ${c.next.replace(/_/g, " ")}` : "");
+    $("lab-list-st").className = "st " + (c.next ? "warn" : "ok");
+    $("lab-list-file").textContent = c.file;
+    $("lab-list-say").textContent = c.said || "";
+    $("lab-list-rows").innerHTML = c.rows.map(r => {
+      const t = r.tick, done = t && t.done;
+      return `<tr${c.next === r.name ? ' style="outline:2px solid var(--accent, #2f6fb0)"' : ""}><td>${r.n}</td>` +
+        `<td><button data-tick="${r.name}" data-done="${done ? 0 : 1}"${own ? "" : " disabled"}>${done ? "✓" : "☐"}</button></td>` +
+        `<td><b>${esc(r.title)}</b></td><td>${esc(r.button)}</td><td>${esc(r.records)}</td><td>${esc(r.good)}</td>` +
+        `<td class="note">${t ? esc(`${t.by}: ${t.note} (${t.at})`) : (r.auto ? "the page ticks it" : "a person ticks it")}</td></tr>`;
+    }).join("");
+  }
+  const runs = p && p.lab_runs;
+  for (const id of ["lab-imu-go", "lab-imu-stop"]) $(id).disabled = !own || !runs;
+  if (!runs) {
+    $("lab-imu-say").textContent = "Needs the Places pages too (car.launch.py places:=true): they record and fit.";
+    return;
+  }
+  const r = runs.running;
+  const left = r && r[3] != null ? `, ${Math.ceil(r[3] / 60)} min left` : "";
+  $("lab-imu-st").textContent = r && r[0] === "imu_still" ? `${r[1]}${left}` : runs.imu ? runs.imu.verdict.split(":")[0] : "not yet";
+  $("lab-imu-say").textContent = (r && r[0] === "imu_still" ? `${r[1]}, ${Math.round(r[2])} s${left}. ` : "") + (runs.said || "");
+  $("lab-imu-lines").textContent = runs.imu ? runs.imu.bag + "\n" + runs.imu.lines.join("\n") : "";
+  const st = runs.steer;
+  $("lab-steer-st").textContent = r && r[0] === "steer" ? r[1] : st.length ? `${st.length} of 3 runs` : "not yet";
+  $("lab-steer-say").textContent = st.length ? st[st.length - 1].verdict : "No steering steps fitted yet.";
+  $("lab-steer-lines").textContent = st.map(o => o.bag + "\n" + o.lines.join("\n")).join("\n\n");
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("button[data-tick]");
+  if (b && !b.disabled) labAct(`tick&step=${b.dataset.tick}&done=${b.dataset.done}`);
+});
+$("lab-list-new").onclick = () => labAct("new_session");
+$("lab-imu-go").onclick = () => plAct("imu_still", "&minutes=" + Math.max(1, Math.min(120, parseInt($("lab-imu-min").value, 10) || 10)));
+$("lab-imu-stop").onclick = () => plAct("lab_run_stop");
 
 // ---- The Places tab's Hall, Lot and Campus (aav_web --places REPO): POST /api/places ----
 let place = "lab", side = "virtual", courses = null, lotPick = "", coursePick = "", plStep = "watch";
@@ -1400,8 +1469,10 @@ function processNow(p, own) {
       : ["allan", "springs", "steer_lag"].map(k => j[k].ok
           ? `<button data-proc="proc_run" data-bag="${esc(r.name)}" data-job="${k}"${own && parked && !pr.running ? "" : " disabled"}>${JOB_WORDS[k]}</button> <small>${esc(j[k].what)}</small>`
           : `<span class="note">${JOB_WORDS[k]}: ${esc(j[k].why)}</span>`).join("<br>");
-    return `<tr><td>${esc(r.name)}</td><td>${esc(r.place)}, ${esc(r.step)}</td><td>${r.marks}</td><td>${allows}</td><td>${esc(r.fits.join(", "))}</td></tr>`;
-  }).join("") || `<tr><td colspan="5" class="note">No recording here yet: press ● REC on any step.</td></tr>`;
+    const plot = r.plot ? `<br><img alt="Allan deviation" style="max-width:520px;width:100%;background:#fff" src="/api/places/fit?bag=${encodeURIComponent(r.name)}">` : "";
+    return `<tr><td>${esc(r.name)}</td><td>${esc(r.place)}, ${esc(r.step)}</td><td>${r.marks}</td><td>${allows}</td><td>${esc(r.fits.join(", "))}</td>` +
+      `<td><pre style="font-size:11px;white-space:pre-wrap;margin:0">${esc((r.verdicts || []).join("\n"))}</pre>${plot}</td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="note">No recording here yet: press ● REC on any step.</td></tr>`;
   $("pr-lines").textContent = (pr.running ? `${JOB_WORDS[pr.running[1]]} on ${pr.running[0]}, ${Math.round(pr.running[2])} s\n` : "") + pr.lines.join("\n");
 }
 // ① Map, live: the cells from above, the car in the middle.
