@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The hot paths timed with criterion (0.7, P4), so a slowdown shows the day it lands:
+# The hot paths timed with criterion (0.8; P4 in 0.7), so a slowdown shows the day it lands:
 # one voxel-map cloud, an NDT match, the costmap's updates, the planner's legs, an MPC tick.
 # criterion keeps each run in target/bench/criterion and says how far the next one moved
 # ("change: ... Performance has regressed" or "improved"). Run it on a quiet computer,

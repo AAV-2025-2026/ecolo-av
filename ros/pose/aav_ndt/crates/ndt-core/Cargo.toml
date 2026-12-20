@@ -16,7 +16,7 @@ cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
 
 # TODO 203: benchmarks only (benches/align.rs).
 [dev-dependencies]
-criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 
 [[bench]]
 name = "align"

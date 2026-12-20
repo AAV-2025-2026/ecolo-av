@@ -20,7 +20,7 @@ clarabel = "0.11.1"
 
 # TODO 203: benchmarks (benches/plan.rs), never in the node's build.
 [dev-dependencies]
-criterion = { version = "0.7", default-features = false, features = ["cargo_bench_support"] }
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 # The campus's lanes.yaml, read in a test (tests/lanelet2.rs).
 serde-saphyr = "3"
 
