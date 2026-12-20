@@ -124,7 +124,9 @@ docs/history/league-results-2026-11-16.md).
                                             behaviour must hold the car for each
                                             (WAIT(moving)), the car keep clear and reach
                                             its goal after. --movers-only skips the road
-                                            world's run)
+                                            world's run; --movers-case NAME (repeatable:
+                                            oncoming car, person along the roadside,
+                                            cross traffic) picks)
     pixi run sim-check --pass-oncoming    (14 Dec, Ravensim: a parked car to pass and a
                                             car coming the other way; the behaviour must
                                             wait for the gap (WAIT(oncoming lane)), then
@@ -2938,9 +2940,15 @@ def check_movers(probe, movers=MOVERS, goal=26.0):
         held = held or (people and any(w.endswith('(person)') for w in seen))
         must_hold = not (people and name.startswith('person'))
         clear = min(gaps) if gaps else float('nan')
+        # Standing while it was still coming or crossing (a crosser 4 m past the lane: gone),
+        # not at a stop line after.
+        crossed = t0 + (abs(side) + 4.0) / abs(side_v) if side_v else math.inf
+        stood = stood_for(probe.track[start:], t0, crossed)
         result(f'mover: {name}', reached and (held or not must_hold) and not clear <= 0.3,
                f'{"reached" if reached else "did not reach"} the goal; '
-               f'{"held" if held else "never held"} for it; {clear:.2f} m clear ahead of '
+               f'{"held" if held else "never held"} for it, stood {stood:.0f} s while it '
+               f'came; '
+               f'{clear:.2f} m clear ahead of '
                f'the moving car; states {" > ".join(seen) or "none heard"}')
 
 
@@ -3034,6 +3042,12 @@ def out_left(track, x0, y0, c, s, t0=-math.inf, t1=math.inf):
     """Return the most the car was left of its start line (m) between t0 and t1."""
     return max((-(x - x0) * s + (y - y0) * c for t, x, y, _, _ in track if t0 <= t <= t1),
                default=0.0)
+
+
+def stood_for(track, t0=-math.inf, t1=math.inf, still=0.1):
+    """Return the seconds the car stood (under `still` m/s) between t0 and t1."""
+    rows = [(t, abs(v)) for t, *_, v in track if t0 <= t <= t1]
+    return sum(b[0] - a[0] for a, b in zip(rows, rows[1:]) if a[1] < still)
 
 
 def check_pass_wait(probe, case):
@@ -3142,8 +3156,10 @@ def check_pass_wait(probe, case):
             reached = done.done() and done.result().status == 4
             held = any('(traffic)' in w for w in seen)
             ok = reached and out < 0.5 and gap > 0.3 and held and standing
+            waited_s = stood_for(probe.track[start:], t_stop, t_go)
             words.append(f'{"reached" if reached else "did not reach"} the goal after it '
-                         f'drove off; while it stood: {out:.2f} m out at most, {gap:.2f} m '
+                         f'drove off; stood {waited_s:.0f} s behind it; '
+                         f'while it stood: {out:.2f} m out at most, {gap:.2f} m '
                          f'behind it, {"standing" if standing else "not standing"} at the '
                          f'end; {"waited as traffic" if held else "never waited as traffic"}')
         elif case == 'stop-line':
@@ -3228,7 +3244,8 @@ def check_pass_wait(probe, case):
             reached = done.done() and done.result().status == 4
             waited = 'WAIT(oncoming lane)' in seen or 'WAIT(moving)' in seen
             ok = reached and widest < PASS_WAIT_OUT and not zone
-            words.append(f'{"reached" if reached else "did not reach"} the goal; at most '
+            words.append(f'{"reached" if reached else "did not reach"} the goal; '
+                         f'stood {stood_for(probe.track[start:], t0):.0f} s; at most '
                          f'{widest:.2f} m out while it was ahead; '
                          f'{"the stop zone fired" if zone else "no stop zone"}; '
                          f'{"waited for the gap" if waited else "never held"}')
@@ -4012,6 +4029,12 @@ def main():
     if '-h' in args or '--help' in args:
         print(__doc__)
         return 0
+    movers_picked = [args[i + 1] for i, a in enumerate(args[:-1]) if a == '--movers-case']
+    unknown = set(movers_picked) - {m[0] for m in MOVERS}
+    if unknown:
+        print(f'--movers-case: no {", ".join(sorted(unknown))}; the movers: '
+              f'{", ".join(m[0] for m in MOVERS)}', file=sys.stderr)
+        return 2
     perception = '--perception' in args
     if {'--thing-names', '--thing-names-only'} & set(args):
         perception = perception or importlib.util.find_spec('rfdetr') is not None
@@ -4291,6 +4314,8 @@ def main():
         # behaviour must hold for each (Ben, 16 Nov).
         stem, ext = os.path.splitext(log)
         for i, mover in enumerate(MOVERS):
+            if movers_picked and mover[0] not in movers_picked:
+                continue
             logs.append(f'{stem}-movers-{i}{ext}')
             session(['behaviour:=true', 'things:=true', 'lidar:=true'],
                     [lambda probe, m=mover: check_movers(probe, [m])], logs[-1],
