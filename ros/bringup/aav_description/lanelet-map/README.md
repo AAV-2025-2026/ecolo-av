@@ -53,6 +53,7 @@ Python asks `lanemap-json`.
 | `lanelets()`, `lanelet(id)`, `line(id)`, `rule(id)` | the parts |
 | `Lanelet::centre` | the lane's middle: lines drawn in pairs across the lane (as many points, each pair square to it within 11°, as `tools/campus_lanelet.py` draws them), the middle of each pair; else both lines resampled by length, a point every 1 m (2 Dec: by length, on a curve the middle wandered inside the lane, and the campus joins turned tighter than drawn). A lane with a kerb on one side has its centre half `EDGE_INSET` (0.25 m) away from it, between its painted line and the edge line, as `lanes.yaml`'s; a join with no kerb eases from the lane before's to the lane after's (19 Dec, gate 2) |
 | `following(id)`, `beside(id)` | the routing graph |
+| `retain(keep)` | the map with only the lanelets `keep` takes, gone from the graph and the index (the planner's Lanelet2 router leaves a lot's aisles out, as the lane layer's does) |
 | `nearest(x, y)` | the lanelet whose centre line passes nearest (an R-tree of the centre lines' segments, `rstar`; of two as near, the smaller id) |
 | `route(from, to)` | A* over lanes: length driven, a lane change counted as 10 m, a turn-round 100 m more; `None` if no way |
 | `stops_on(route)` | each stop line met: (lanelet, rule, the line's middle) |

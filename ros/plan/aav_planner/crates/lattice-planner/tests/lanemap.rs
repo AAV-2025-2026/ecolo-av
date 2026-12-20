@@ -249,6 +249,11 @@ fn gate_one_the_campus_legs_route_over_the_same_lanes_as_lanelet2() {
             theirs.lane_line(&from, &goal, radius),
         );
         assert_eq!(a.is_some(), b.is_some(), "leg {i}");
+        // Legs 0 and 3 start in lot P4, among its aisles only: both leave the way out to
+        // the lattice (19 Dec: the map tags its aisles since the fresh OpenStreetMap data).
+        if from == scenes::CAMPUS_START {
+            assert!(a.is_none(), "leg {i}: out of the lot by the lattice");
+        }
         if let (Some(a), Some(b)) = (a, b) {
             // Points every 0.5 m along each: their spacing, plus the 5 cm of the centres.
             let d = apart(&a, &b);

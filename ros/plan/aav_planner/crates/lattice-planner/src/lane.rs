@@ -405,12 +405,15 @@ impl LaneRouter {
     /// The route level on a lane map in memory (the lane layer's, or a test's; read from a
     /// Lanelet2 `.osm` by `lane_graph:=lanelet2` until 18 Dec, TODO 175): routed by
     /// lanes (A lanelet's followers, its neighbours over a dashed line, one way each), the
-    /// line each lane's own centre, the stop lines on the way found.
+    /// line each lane's own centre, the stop lines on the way found. A lot's aisles are
+    /// left to the lattice, as on the lane layer ([`LaneRouter::from_layer`]): the two
+    /// route over the same lanes (19 Dec: once the campus map tagged its aisles, the
+    /// campus start in lot P4 met only aisles, and the two disagreed on leg 0).
     #[must_use]
     pub fn from_lanelets(map: LaneletMap, settings: LaneSettings) -> Self {
         Self {
             settings,
-            graph: Graph::Lanelets(Box::new(map)),
+            graph: Graph::Lanelets(Box::new(map.retain(|l| !l.is_parking_aisle()))),
             lanemap: None,
         }
     }

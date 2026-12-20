@@ -196,6 +196,12 @@ fn kind_of(tags: &HashMap<String, String>) -> Option<String> {
 }
 
 impl Lanelet {
+    /// Is it a lane along a parking lot's aisle ([`PARKING_AISLE`])?
+    #[must_use]
+    pub fn is_parking_aisle(&self) -> bool {
+        self.kind.as_deref() == Some(PARKING_AISLE)
+    }
+
     /// The centre line's length (m).
     #[must_use]
     pub fn length(&self) -> f64 {
@@ -706,6 +712,28 @@ impl LaneletMap {
                 .collect();
             self.beside.insert(a.id, beside);
         }
+    }
+
+    /// The map with only the lanelets `keep` says yes to: the others gone from the routing
+    /// graph (no follower, neighbour or side points at one) and from the index. The lines
+    /// and rules stay.
+    #[must_use]
+    pub fn retain(mut self, keep: impl Fn(&Lanelet) -> bool) -> Self {
+        self.lanelets.retain(|_, l| keep(l));
+        let kept = |id: &Id| self.lanelets.contains_key(id);
+        self.next.retain(|id, _| kept(id));
+        self.beside.retain(|id, _| kept(id));
+        self.sides.retain(|id, _| kept(id));
+        for ids in self.next.values_mut().chain(self.beside.values_mut()) {
+            ids.retain(|id| self.lanelets.contains_key(id));
+        }
+        for s in self.sides.values_mut() {
+            for side in [&mut s.left_lane, &mut s.right_lane, &mut s.opposite] {
+                *side = side.filter(|id| self.lanelets.contains_key(id));
+            }
+        }
+        self.index = rstar::RTree::bulk_load(Segment::of(&self.lanelets));
+        self
     }
 
     /// Every lanelet.

@@ -107,6 +107,22 @@ fn lanes_follow_and_sit_beside_each_other() {
 }
 
 #[test]
+fn a_lane_left_out_is_gone_from_the_graph_and_the_index() {
+    let m = map("dashed").retain(|l| l.id != 202);
+    assert_eq!(m.lanelets().count(), 3);
+    assert!(m.lanelet(202).is_none());
+    assert!(m.following(201).is_empty());
+    assert!(m.beside(102).is_empty());
+    assert_eq!(m.route(101, 202), None);
+    // Nearest to a point on 202 is now a lane still there.
+    assert_ne!(m.nearest(30.0, 4.5), Some(202));
+    assert!(m
+        .places_near(30.0, 4.5, 5.0)
+        .iter()
+        .all(|p| p.lanelet != 202));
+}
+
+#[test]
 fn a_solid_line_is_never_crossed() {
     let m = map("solid");
     assert!(m.beside(101).is_empty());
