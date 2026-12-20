@@ -32,6 +32,9 @@
 .side button.on{border-left-color:var(--red);color:var(--red);background:var(--g1)}
 .hc .side button.on{color:var(--ink)}
 .side small{display:block;padding:12px 18px;font-size:13px}
+.side{user-select:none;-webkit-user-select:none}
+.side .sub button{padding:6px 18px 6px 36px;font-size:15px;font-weight:400;border-left-width:3px}
+.side .sub button.on{background:none;font-weight:700}
 main{max-width:none;min-width:0}
 .jobs td:first-child{white-space:nowrap}.jobs small{color:var(--muted)}
 .card{box-sizing:border-box}.card>p.note{max-width:1100px}
@@ -70,7 +73,7 @@ details.why code{white-space:pre-wrap}
 .vgrid{display:grid;grid-template-columns:62fr 38fr;grid-template-rows:1fr 1fr 250px;gap:6px;height:calc(100vh - 116px);min-height:560px}
 .slot{display:flex;flex-direction:column;min-width:0;min-height:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--paper)}
 .slot[hidden]{display:none}
-/* hidden wins over a class's display (the Inside bar, the Watch layouts) */
+/* hidden wins over a class's display (the System bar, the Watch layouts) */
 [hidden]{display:none !important}
 .slot .sh{display:flex;align-items:center;gap:8px;padding:3px 8px;font-size:13px;background:var(--g1);border-bottom:1px solid var(--line)}
 .slot .sh b{letter-spacing:.05em;text-transform:uppercase}.slot .sh span{flex:1;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -93,7 +96,6 @@ details.why code{white-space:pre-wrap}
 /* The Places tab's Lab page */
 .places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wgraphs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wgraphs canvas{width:100%;height:130px}.wstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.wstrip canvas{width:100%;height:90px}
-.side .grp{display:block;margin:10px 0 2px 12px;font-weight:700;letter-spacing:.08em;font-size:11px;color:var(--muted)}
 .steps{display:inline-flex;gap:4px}.steps button.on{border-color:var(--red);color:var(--red)}.strip{position:sticky;top:0;z-index:2}
 .step h2 .n{display:inline-block;min-width:30px;color:var(--red)}
 .step .say{font-size:17px;margin:4px 0 8px}
@@ -132,19 +134,18 @@ details.why code{white-space:pre-wrap}
 <div id="watching"></div>
 <div class="layout">
 <nav class="side">
-  <small class="grp">HOME</small>
-  <button data-tab="places" class="on">Places</button>
-  <small class="grp">DRIVING</small>
-  <button data-tab="drive">Drive</button>
-  <button data-tab="car">Car</button>
-  <small class="grp">AFTER</small>
-  <button data-tab="tests">Tests</button>
-  <small class="grp">INSIDE</small>
-  <button data-inside="inside">Inside</button>
-  <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: every sensor. Tests: the scores and every recording. Inside: Nodes, ROS, Hops, Parts and Views.</small>
+  <button data-top="places" class="on">Places</button>
+  <div class="sub" data-under="places"><button data-place="lab" class="on">Lab</button><button data-place="hall">Hall</button><button data-place="lot">Test track</button><button data-place="campus">Campus</button></div>
+  <button data-top="drive">Drive</button>
+  <button data-top="car">Car</button>
+  <button data-top="tests">Tests</button>
+  <div class="sub" data-under="tests" hidden><button data-tgroup="bench" class="on">Bench</button><button data-tgroup="hall">Hall</button><button data-tgroup="lot">Lot</button></div>
+  <button data-top="system">System</button>
+  <div class="sub" data-under="system" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
+  <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: every sensor. Tests: the scores and every recording. System: Nodes, ROS, Hops, Parts and Views.</small>
 </nav>
 <main>
-<div class="places" id="inside-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
+<div class="places" id="system-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
 <section id="car">
   <div class="cargrid">
   <div class="card"><h2>Sensors and actuators</h2>
@@ -577,9 +578,14 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const cls = w => "v-" + String(w).replace(/ /g, "_");
 let tab = "places", last = null, lastOk = 0;
-// The tabs under INSIDE (Places as the home, step 6): one side button, a bar of its own.
-const INSIDE = ["nodes", "ros", "hops", "parts", "views"];
-let insideLast = "nodes";
+// The tabs under SYSTEM (was Inside; Ben, 20 Dec): one side button, its sub-items under it
+// and a bar of its own; the last one picked is remembered.
+const SYSTEM = ["nodes", "ros", "hops", "parts", "views"];
+let systemLast = "nodes";
+// The place picked (Places) and the test group (Tests): the side's sub-items show them too.
+let place = "lab", tgroup = "bench";
+// The side's top item a tab belongs to.
+const topOf = t => SYSTEM.includes(t) ? "system" : t;
 // The car picker: the car every tab follows (?car=<id>), and the cars aav_web lists.
 let carId = new URLSearchParams(location.search).get("car"), cars = [];
 const picked = () => cars.find(c => c.id === carId);
@@ -666,10 +672,8 @@ function show(next) {
   if (tab === "drive" && next !== "drive") stopGo();
   if (tab === "places" && next !== "places") { pedalUp(); holdUp(); }
   tab = next;
-  const inside = INSIDE.includes(tab);
-  if (inside) insideLast = tab;
-  $("inside-bar").hidden = !inside;
-  document.querySelectorAll(".side button, #inside-bar button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab || (inside && x.dataset.inside)));
+  if (SYSTEM.includes(tab)) systemLast = tab;
+  marks();
   document.querySelectorAll("section").forEach(s => s.classList.toggle("on", s.id === tab));
   // The views load only when their tab opens: a big download, and the car's WiFi is slow.
   placeViews();
@@ -677,10 +681,27 @@ function show(next) {
   setTimeout(ladderNow, 0);
   if (last) draw(last);
 }
-document.querySelectorAll(".side button, #inside-bar button").forEach(b => b.onclick = () => show(b.dataset.tab || insideLast));
-// A link to a tab: /#nodes opens the Nodes tab.
+// What shows as picked: exactly one side item, one sub-item and one bar button, each what is
+// open. Always a true or false to toggle (toggle(name, undefined) flips it: the 20 Dec bug).
+function marks() {
+  const top = topOf(tab);
+  document.querySelectorAll(".side > button").forEach(b => b.classList.toggle("on", b.dataset.top === top));
+  document.querySelectorAll(".side .sub").forEach(d => { d.hidden = d.dataset.under !== top; });
+  document.querySelectorAll(".side [data-tab], #system-bar [data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("[data-place]").forEach(b => b.classList.toggle("on", b.dataset.place === place));
+  document.querySelectorAll("[data-tgroup]").forEach(b => b.classList.toggle("on", b.dataset.tgroup === tgroup));
+  $("system-bar").hidden = top !== "system";
+}
+document.querySelectorAll(".side > button").forEach(b => b.onclick = () => show(b.dataset.top === "system" ? systemLast : b.dataset.top));
+document.querySelectorAll(".side [data-tab], #system-bar [data-tab]").forEach(b => b.onclick = () => show(b.dataset.tab));
+// A link to a tab: /#nodes opens the Nodes tab; /#system the last System tab (/#inside: its old name).
+// After the whole script has run: leaving Places lets go of its pedals, set up further down
+// (called at once, the link threw and the page stayed on Places: 20 Dec).
 const hashTab = location.hash.slice(1).split("&")[0];
-if (document.getElementById(hashTab)?.tagName === "SECTION") show(hashTab);
+setTimeout(() => {
+  if (hashTab === "system" || hashTab === "inside") show(systemLast);
+  else if (document.getElementById(hashTab)?.tagName === "SECTION") show(hashTab);
+}, 0);
 
 function header(s) {
   const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
@@ -1366,7 +1387,7 @@ $("lab-imu-go").onclick = () => plAct("imu_still", "&minutes=" + Math.max(1, Mat
 $("lab-imu-stop").onclick = () => plAct("lab_run_stop");
 
 // ---- The Places tab's Hall, Lot and Campus (aav_web --places REPO): POST /api/places ----
-let place = "lab", side = "virtual", courses = null, lotPick = "", coursePick = "", plStep = "watch";
+let side = "virtual", courses = null, lotPick = "", coursePick = "", plStep = "watch";
 // The record strip (④ Record): its place is the page's, its step the step picked.
 const stripPlace = () => place === "lot" ? "test_track" : place;
 document.querySelectorAll("[data-plstep]").forEach(b => b.onclick = () => { plStep = b.dataset.plstep; if (last) placesTab(last); });
@@ -1379,7 +1400,7 @@ document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("button[data-bake]");
   if (b && !b.disabled) plAct("campus_bake", "&area=" + encodeURIComponent(b.dataset.bake));
 });
-document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place = b.dataset.place; if (last) placesTab(last); });
+document.querySelectorAll("[data-place]").forEach(b => b.onclick = () => { place = b.dataset.place; if (tab !== "places") show("places"); marks(); if (last) placesTab(last); });
 $("rec-go").onclick = () => plAct("rec", "&place=" + stripPlace() + "&step=" + plStep);
 $("rec-mark").onclick = () => { plAct("mark", "&text=" + encodeURIComponent($("rec-words").value)); $("rec-words").value = ""; };
 $("rec-stop").onclick = () => plAct("rec_stop");
@@ -1616,8 +1637,7 @@ function drawHallTrace(t) {
       if (on) g.lineTo(X(s.t), Y(v)); else { g.moveTo(X(s.t), Y(v)); on = true; } } g.stroke(); };
   line("odom", "rgba(120,120,120,0.8)"); line("amcl", "rgb(240,130,20)"); line("ndt", "rgb(140,60,200)"); line("asked", cssVar("--red"));
 }
-let tgroup = "bench";
-document.querySelectorAll("[data-tgroup]").forEach(b => b.onclick = () => { tgroup = b.dataset.tgroup; if (last) placesTab(last); });
+document.querySelectorAll("[data-tgroup]").forEach(b => b.onclick = () => { tgroup = b.dataset.tgroup; if (tab !== "tests") show("tests"); marks(); if (last) placesTab(last); });
 function jobBox(p, where, box, st, lines) {
   const j = p && p.job && p.job.page === where ? p.job : null;
   $(box).hidden = !j;

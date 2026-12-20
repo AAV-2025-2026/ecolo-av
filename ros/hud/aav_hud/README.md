@@ -308,10 +308,14 @@ the steering 0, ±0.2, ±0.3 rad, 2.5 s each, then 0; the pedals' rules) is reco
 (`lab-steer`) and fitted once parked (`car-fit lag --what steer`): the verdict and the
 `check ... --take` line. Needs `--places` too. Tried 20 Dec in Ravensim (`pixi run lab-sim`).
 
-**The tabs, grouped** (19 Dec; Places as the home, step 6): the side bar has four groups.
-**HOME**: Places, where the page opens. **DRIVING**: Drive, Car. **AFTER**: Tests.
-**INSIDE**: one button opening a bar of the inner tabs (Nodes, ROS, Hops, Parts, Views),
-the last one picked remembered. Every tab and its address (`/#nodes`...) is as before.
+**The side bar** (19 Dec; Places as the home, step 6; Ben, 20 Dec): just the links, no
+headings: **Places** (where the page opens), **Drive**, **Car**, **Tests**, **System** (was
+Inside). The open one shows its sub-pages under it, indented: Places' Lab, Hall, Test track,
+Campus; Tests' Bench, Hall, Lot; System's Nodes, ROS, Hops, Parts, Views (also a bar at the
+top of the page; the last one picked remembered). One side item, one sub-item and one bar
+button show as picked, always the one open (`tools/tests/test_web_page_tabs.py` clicks
+them all in headless Chromium). Every tab keeps its address (`/#nodes`...); `/#system`, and
+the old `/#inside`, open System.
 
 **The Test track** (19 Dec; Places as the home, step 7): the fourth place (Lab, Hall, Test
 track, Campus). Its panel is the Tests tab's Lot, moved to where it shows: the lot and the

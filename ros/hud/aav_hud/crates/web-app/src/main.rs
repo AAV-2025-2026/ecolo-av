@@ -2518,16 +2518,23 @@ mod tests {
     }
 
     #[test]
-    fn places_is_the_home_and_the_tabs_are_grouped() {
-        // Places as the home, step 6: Home, Driving, After, Inside, in that order.
+    fn places_is_the_home_and_the_side_is_just_links() {
+        // Places as the home, step 6; the side bar just its links, no headings (Ben, 20 Dec:
+        // they looked clickable), Inside renamed System. Clicked in a browser:
+        // tools/tests/test_web_page_tabs.py.
         let page = page();
         let at = |w: &str| page.find(w).unwrap_or(usize::MAX);
-        let (home, driving, after, inside) =
-            (at(">HOME<"), at(">DRIVING<"), at(">AFTER<"), at(">INSIDE<"));
-        assert!(home < driving && driving < after && after < inside && inside < usize::MAX);
+        let side: Vec<usize> = ["places", "drive", "car", "tests", "system"]
+            .iter()
+            .map(|t| at(&format!("<button data-top=\"{t}\"")))
+            .collect();
+        assert!(side.windows(2).all(|w| w[0] < w[1]) && side[4] < usize::MAX);
+        assert!(!page.contains("class=\"grp\"") && !page.contains(">Inside<"));
+        // A toggle with no true or false flips: the highlight bug.
+        assert!(!page.contains("x.dataset.inside"));
         assert!(page.contains("<section id=\"places\" class=\"on\">"));
         assert!(page.contains("let tab = \"places\""));
-        // Every inside tab on its own bar; each section still there.
+        // Every System tab on its own bar and under the side's System; each section there.
         for t in ["nodes", "ros", "hops", "parts", "views"] {
             assert!(page.contains(&format!("<section id=\"{t}\"")), "{t}");
             assert!(page.contains(&format!("data-tab=\"{t}\"")), "{t}");
