@@ -812,6 +812,18 @@ world, Ben's MacBook.
 | `pixi run course s-course-walker` | **failed twice, then passed** once the lot's margin was cut: the plan ± 0.8 m counted each gate's cones, so the car slowed to 1.0 m/s through every gate, and the walker walked into it standing (0 m/s). With 0.3 m: passed, 5 of 5, no one hit |
 | `pixi run perception` | passed: 2 cars, 2 people, 2 cones found and kept 100 %, 0 made up, 0 turned boxes, 2 moving statics |
 
+### The two leftovers (20 Dec)
+
+| Leftover | Change | Runs | Result |
+|---|---|---|---|
+| a person passed 0.67 m clear (0.7 wanted) | the behaviour says when it goes round a person (`round_person`); the planner's pass then wants 1.5 m more than the least, not 1.0; a pass with too little room goes as wide as fits, not back to the least | `sim-check --pass-wait --pass-wait-case person`, 3 runs | **3 of 3**: 1.05, 0.75 and 1.14 m clear, at most 0.47 m/s beside them |
+| the margin with no lane map cut 0.8 to 0.3 m | none: checked | `--pass-wait-no-lanes`, box and parked car, 3 runs each | **6 of 6**: 2.1-4.1 m out beside it, never waited |
+| | | `pixi run course s-course-walker`, once | passed: 5 of 5 gates, no one hit, no cone touched, 123 s |
+| | | `pixi run course s-course`, once | passed: 5 of 5 gates, 110 s |
+
+The person's 0.75 m is close to the line: the road world is 4.5 m wide, so the pass is
+held by the kerb there.
+
 ## The lane layer, gate 1 (18 Dec)
 
 The lane layer plan's step 7: the planner routed on our own lane layer
