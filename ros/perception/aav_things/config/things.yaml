@@ -44,6 +44,17 @@ things:
     mover_keep_ratio: 1.0   # a mover unseen is kept this many times its followed time (keep at most)
     # 19 Dec: a long wall slid along itself as more of it came into view, and got a speed.
     grow_slack: 0.3         # m: a group this much longer or shorter than its thing: the edge that moved least holds it
+    # 19 Dec (TODO 0.8 5e): each thing's memory. A real move: its speed sure and over
+    # move_speed for move_time s on end, and move_distance m from where it began (a
+    # piece sliding under a second is not one). A new thing within inherit_gate m of one
+    # lost in the last inherit_for s takes its memory (seen behind something, found again).
+    move_speed: 0.8         # m/s
+    move_time: 1.0          # s
+    move_distance: 2.0      # m
+    inherit_gate: 2.5       # m
+    inherit_for: 5.0        # s
+    # From one that was moving: only straight on along its way, this far to a side.
+    inherit_across: 1.0     # m
     # The saved map as background (background.py, TODO 175 step 5): cubes under 0.7 m on
     # /map's walls, grown by the slack for pose error, are not things. Its switches,
     # `background` and `background_below`, are the launch's things_background:= (true) and

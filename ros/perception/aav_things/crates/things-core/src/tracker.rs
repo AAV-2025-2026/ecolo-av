@@ -51,7 +51,11 @@ use std::cmp::Ordering;
 use ego_core::hypot;
 use nalgebra::{Matrix2, Matrix4, RowVector4, SMatrix, Vector2, Vector4};
 
-use crate::{groups::Group, UNKNOWN};
+use crate::{
+    groups::Group,
+    memory::{inherit, Lost, Memory, MemoryShape},
+    UNKNOWN,
+};
 
 /// The tracker's settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +108,8 @@ pub struct TrackerShape {
     /// into view or went out of it: the edge that moved least holds the thing, and only
     /// that edge's move is measured (infinity: the group's middle, always).
     pub grow_slack: f64,
+    /// When a move is real, and when a new thing takes a lost one's memory (TODO 0.8 5e).
+    pub memory: MemoryShape,
 }
 
 impl Default for TrackerShape {
@@ -130,6 +136,7 @@ impl Default for TrackerShape {
             moving_chi2: 9.21,
             mover_keep_ratio: 1.0,
             grow_slack: 0.3,
+            memory: MemoryShape::default(),
         }
     }
 }
@@ -164,6 +171,8 @@ pub struct Track {
     pub speed_sure: bool,
     /// Its name from the cameras, or [`UNKNOWN`].
     pub kind: String,
+    /// Has it really moved, how long it has stood, its last name (TODO 0.8 5e).
+    pub memory: Memory,
 }
 
 impl Track {
@@ -184,6 +193,16 @@ impl Track {
     /// Where it will be `dt` s on, at its speed.
     fn moved(&self, dt: f64) -> [f64; 2] {
         [self.x[0] + self.x[2] * dt, self.x[1] + self.x[3] * dt]
+    }
+
+    /// As a thing lost: where and when it was last seen, its state being at `state_at`.
+    fn lost(&self, state_at: f64) -> Lost {
+        Lost {
+            at_time: self.last_seen,
+            at: self.moved(-(state_at - self.last_seen).max(0.0)),
+            velocity: [self.x[2], self.x[3]],
+            memory: self.memory.clone(),
+        }
     }
 }
 
@@ -265,6 +284,9 @@ pub struct Tracker {
     pub tracks: Vec<Track>,
     /// s: the last cloud's stamp, `None` before the first.
     pub time: Option<f64>,
+    /// Things dropped in the last `memory.inherit_for` s: a new one in a lost one's
+    /// place takes its memory.
+    pub lost: Vec<Lost>,
     next_id: u32,
 }
 
@@ -276,6 +298,7 @@ impl Tracker {
             shape,
             tracks: Vec::new(),
             time: None,
+            lost: Vec::new(),
             next_id: 1,
         }
     }
@@ -334,6 +357,13 @@ impl Tracker {
             t.seen += 1;
             t.coasting = false;
             t.speed_sure = speed_known(t, sh.moving_chi2);
+            t.memory.look(
+                now,
+                [t.x[0], t.x[1]],
+                [t.x[2], t.x[3]],
+                t.speed_sure,
+                &sh.memory,
+            );
         }
         for (t, _) in self.tracks.iter_mut().zip(&used_t).filter(|(_, &u)| !u) {
             t.coasting = true;
@@ -365,6 +395,7 @@ impl Tracker {
     pub fn rename(&mut self, mut name: impl FnMut(&Track) -> String) {
         for t in &mut self.tracks {
             t.kind = name(t);
+            t.memory.name(&t.kind);
         }
     }
 
@@ -436,7 +467,8 @@ impl Tracker {
     pub fn expire(&mut self, now: f64, car: [f64; 2]) {
         let sh = self.shape;
         let dt = (now - self.time.unwrap_or(now)).max(0.0);
-        self.tracks.retain(|t| {
+        let before = std::mem::take(&mut self.tracks);
+        let (kept, dropped): (Vec<Track>, Vec<Track>) = before.into_iter().partition(|t| {
             let unseen = now - t.last_seen;
             if t.seen < sh.confirm {
                 return unseen <= sh.keep_tentative;
@@ -451,6 +483,16 @@ impl Tracker {
                 unseen <= sh.keep
             }
         });
+        self.tracks = kept;
+        let state_at = self.time.unwrap_or(now);
+        self.lost.extend(
+            dropped
+                .into_iter()
+                .filter(|t| t.seen >= sh.confirm)
+                .map(|t| t.lost(state_at)),
+        );
+        self.lost
+            .retain(|l| now - l.at_time <= sh.memory.inherit_for);
     }
 
     /// The confirmed things as they will be at `now`, without changing the tracker.
@@ -500,6 +542,23 @@ impl Tracker {
     fn start(&mut self, g: &Group, now: f64) -> Track {
         let sh = &self.shape;
         let (pos, speed) = (sh.position_noise.powf(2.0), sh.start_speed_sigma.powf(2.0));
+        // In a lost (or unseen) thing's place: its memory (seen behind something, found
+        // again as a new thing).
+        // Unseen ones too, from where they were last seen: a car stopped behind something.
+        let unseen: Vec<Lost> = self
+            .tracks
+            .iter()
+            .filter(|t| t.coasting && t.seen >= sh.confirm)
+            .map(|t| t.lost(now))
+            .collect();
+        let memory = inherit(
+            [g.x, g.y],
+            now,
+            self.lost.iter().chain(&unseen),
+            sh.still_speed,
+            &sh.memory,
+        )
+        .unwrap_or_else(|| Memory::new(now));
         let track = Track {
             id: self.next_id,
             x: Vector4::new(g.x, g.y, 0.0, 0.0),
@@ -514,6 +573,7 @@ impl Tracker {
             coasting: false,
             speed_sure: false,
             kind: UNKNOWN.to_string(),
+            memory,
         };
         self.next_id += 1;
         track

@@ -36,7 +36,7 @@ use things_core::{
     tf_wait::{Look, Step, Waiting},
     to_frame,
     whole::Wholes,
-    yaw_of, CubesFrom, GroupShape, Outline, Pose2, Track, Tracker, TrackerShape,
+    yaw_of, CubesFrom, GroupShape, MemoryShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
 use voxel_map_core::{Grid, Level, Still};
 
@@ -96,6 +96,14 @@ fn settings(d: &mut Declarer<'_>) -> Result<Settings> {
         moving_chi2: d.number("moving_chi2", t.moving_chi2)?,
         mover_keep_ratio: d.number("mover_keep_ratio", t.mover_keep_ratio)?,
         grow_slack: d.number("grow_slack", t.grow_slack)?,
+        memory: MemoryShape {
+            move_speed: d.number("move_speed", t.memory.move_speed)?,
+            move_time: d.number("move_time", t.memory.move_time)?,
+            move_distance: d.number("move_distance", t.memory.move_distance)?,
+            inherit_gate: d.number("inherit_gate", t.memory.inherit_gate)?,
+            inherit_for: d.number("inherit_for", t.memory.inherit_for)?,
+            inherit_across: d.number("inherit_across", t.memory.inherit_across)?,
+        },
     };
     let radar = d.flag("radar", false)?;
     let rate = d.number("rate", 10.0)?;
@@ -825,6 +833,11 @@ impl ThingsNode {
                     seen: track.seen,
                     radar: track.radar,
                     coasting: track.coasting,
+                    moved: track.memory.moved,
+                    still_for: track.memory.still_for(t) as f32,
+                    moved_x: track.memory.moved_at.map_or(f32::NAN, |p| p[0] as f32),
+                    moved_y: track.memory.moved_at.map_or(f32::NAN, |p| p[1] as f32),
+                    named: track.memory.named.clone(),
                     ahead: ahead(&self.tracker, track, &HORIZONS)
                         .into_iter()
                         .map(|a| ThingAhead {

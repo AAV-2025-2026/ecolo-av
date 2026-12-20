@@ -40,6 +40,7 @@ reader, `behaviour-core`'s TF buffer, `voxels`' point type.
 |---|---|---|
 | `groups` | `group`, `to_frame`, `Group`, `GroupShape` (`along_sight`, `joins`: far off, the gap reaches further along the line of sight, 19 Dec) | `groups.py` |
 | `ahead` | `ahead`, `Ahead`, `Seconds`, `HORIZONS`, `widest_sigma`: where each thing will be 0.5, 1, 2, 3 s on, its filter run on with no sightings, so the doubt grows (rung 7, 29 Nov) | new |
+| `memory` | `Memory` (moved, still for, where it last moved, its last name), `MemoryShape`, `Lost`, `inherit` (19 Dec, TODO 0.8 5e) | new |
 | `tracker` | `Tracker` (`step`, `radar`, `expire`, `at`, `rename`), `Track`, `TrackerShape`, `predict` (the motion model per kind, TODO 217, went on 13 Dec: tag `save/things-per-kind-2026-12-13`) | `tracker.py` |
 | `radar` | `clusters`: a cluster cloud's rows as speeds along rays, in odom | `things_node.py` `use_clusters` |
 | `background` | `Background`, `new_only`, `ChunkBackground` | `background.py` |
@@ -176,6 +177,7 @@ So ours: about 300 lines of numpy, with tests.
 | `moving_chi2` | 9.21 | unseen, a thing keeps its speed only if, at its last sighting, its speed against its doubt (Mahalanobis distance²) was over this; else it stops |
 | `mover_keep_ratio` | 1.0 | a moving thing unseen is kept this many times as long as it was followed (`keep` at most) |
 | `grow_slack` | 0.3 m | a group this much longer or shorter (wider, narrower) than its thing came into view or went out of it: the edge that moved least holds the thing, so a wall seen more and more gets no speed (19 Dec) |
+| `move_speed`, `move_time`, `move_distance`, `inherit_gate`, `inherit_for`, `inherit_across` | 0.8 m/s, 1 s, 2 m, 2.5 m, 5 s, 1 m | each thing's memory (TODO 0.8 5e, 19 Dec; `memory.rs`): it has **moved** once it went `move_speed` or faster for `move_time` s on end and `move_distance` m from where it began (a piece sliding under a second is not one); how long it has stood (`still_for`), where it last moved, the last name it had. A new thing within `inherit_gate` m of where one lost (or unseen) was last seen, in the last `inherit_for` s, takes its memory; from one that was moving, only straight on along its way (`inherit_across` m to a side): a lead car that stops, not a car coming the other way past one parked. Out on `/world/things` as `moved`, `still_for`, `moved_x`, `moved_y` (NaN: never), `named` |
 | `name_vehicle_side` | 0.9 m | a thing narrower never takes a vehicle's name: a piece of a car is not a car (19 Dec) |
 | `radar` | false | the launch file sets it to `radar:=` |
 | `background` | false | the launch file sets it to `things_background:=` (never in `things.yaml`: a node's own block there outranks the launch's) |

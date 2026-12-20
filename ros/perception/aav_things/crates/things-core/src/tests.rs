@@ -1400,3 +1400,62 @@ fn a_new_thing_where_a_named_parked_car_was_takes_its_name() {
     // No place given (`name`): never taken over.
     assert_eq!(namer.name(10, &side, 12.0, true), UNKNOWN);
 }
+
+#[test]
+fn a_thing_that_drove_and_stopped_remembers_it_moved() {
+    // TODO 0.8 5e: a car drives 2 m/s for 4 s, then stands 6 s; a box stands all along.
+    let mut tracker = Tracker::default();
+    for k in 0..100 {
+        let t = f64::from(k) * 0.1;
+        let x = 10.0 + 2.0 * t.min(4.0);
+        tracker.step(t, &[seen(x, 0.0), seen(10.0, 6.0)], HERE);
+    }
+    let listed = tracker.at(9.9);
+    let car = listed.iter().find(|t| t.x[1].abs() < 1.0).expect("the car");
+    let pole = listed.iter().find(|t| t.x[1] > 5.0).expect("the box");
+    assert!(car.memory.moved, "{:?}", car.memory);
+    let at = car.memory.moved_at.expect("where it moved");
+    assert!(close(at[0], 18.0, 1.0), "{at:?}");
+    assert!(
+        car.memory.still_for(9.9) > 4.0,
+        "{}",
+        car.memory.still_for(9.9)
+    );
+    assert!(!pole.memory.moved);
+    assert!(close(pole.memory.still_for(9.9), 9.9, 1e-9));
+}
+
+#[test]
+fn a_new_thing_where_a_stopped_car_was_lost_takes_its_memory() {
+    let mut tracker = Tracker::default();
+    for k in 0..60 {
+        let t = f64::from(k) * 0.1;
+        tracker.step(t, &[seen(10.0 + 2.0 * t.min(4.0), 0.0)], HERE);
+    }
+    // Hidden 4 s (dropped after 3), then seen again as a new thing 0.5 m on.
+    for k in 60..100 {
+        tracker.step(f64::from(k) * 0.1, &[], HERE);
+    }
+    assert!(tracker.tracks.is_empty());
+    assert_eq!(tracker.lost.len(), 1);
+    for k in 100..104 {
+        tracker.step(f64::from(k) * 0.1, &[seen(18.5, 0.0)], HERE);
+    }
+    let again = &tracker.at(10.3)[0];
+    assert!(again.memory.moved, "{:?}", again.memory);
+    // Far from it: a new thing with a memory of its own.
+    let mut tracker = Tracker::default();
+    for k in 0..100 {
+        let t = f64::from(k) * 0.1;
+        let groups = if k < 60 {
+            vec![seen(10.0 + 2.0 * t.min(4.0), 0.0)]
+        } else {
+            vec![]
+        };
+        tracker.step(t, &groups, HERE);
+    }
+    for k in 100..104 {
+        tracker.step(f64::from(k) * 0.1, &[seen(30.0, 0.0)], HERE);
+    }
+    assert!(!tracker.at(10.3)[0].memory.moved);
+}
