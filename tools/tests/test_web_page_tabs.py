@@ -1,7 +1,8 @@
 """
-The Orin's web page (aav_web) in a real browser: every tab and sub-tab clicked, exactly one
-of each shows as picked, and it is the one open (Ben, 20 Dec: ROS lit Tests, Hops lit
-Places, Drive and Car, and three sub-tabs were red at once).
+The Orin's web page (aav_web) in a real browser: every tab and sub-tab clicked.
+
+Exactly one of each shows as picked, and it is the one open (Ben, 20 Dec: ROS lit Tests,
+Hops lit Places, Drive and Car, and three sub-tabs were red at once).
 
 Headless Chromium through Playwright (pixi's webviews environment):
 
@@ -30,7 +31,7 @@ pytestmark = pytest.mark.skipif(sync_playwright is None, reason='no Playwright h
 
 
 def page_html():
-    """The page as aav_web's `page()` serves it."""
+    """Return the page as aav_web's `page()` serves it."""
     return (WEB.read_text()
             .replace('/*AAV_CSS*/', (LOOK / 'aav.css').read_text(), 1)
             .replace('<!--AAV_RAVEN-->', (LOOK / 'raven.svg').read_text().rstrip(), 1)
@@ -65,13 +66,15 @@ def open_page(browser, hash_=''):
 
 
 def picked(page):
-    """What shows as picked: the side's top items, its sub-items shown, the System bar."""
-    return page.evaluate('''() => {
-      const on = sel => [...document.querySelectorAll(sel)].filter(b => b.classList.contains("on")
-        && b.offsetParent !== null).map(b => b.dataset.top || b.dataset.tab || b.dataset.place || b.dataset.tgroup);
-      return {top: on(".side > button"), sub: on(".side .sub button"), bar: on("#system-bar button"),
+    """Return what shows as picked: the side's top items, its sub-items, the System bar."""
+    return page.evaluate("""() => {
+      const on = sel => [...document.querySelectorAll(sel)]
+        .filter(b => b.classList.contains("on") && b.offsetParent !== null)
+        .map(b => b.dataset.top || b.dataset.tab || b.dataset.place || b.dataset.tgroup);
+      return {top: on(".side > button"), sub: on(".side .sub button"),
+              bar: on("#system-bar button"),
               open: [...document.querySelectorAll("section.on")].map(s => s.id)};
-    }''')
+    }""")
 
 
 def test_every_tab_and_sub_tab_picks_exactly_one(browser):
@@ -105,7 +108,7 @@ def test_every_tab_and_sub_tab_picks_exactly_one(browser):
     # The places and the test groups from the side, from another tab.
     for place in ['hall', 'lot', 'campus', 'lab']:
         page.click('.side > button[data-top="drive"]')
-        page.click(f'.side > button[data-top="places"]')
+        page.click('.side > button[data-top="places"]')
         page.click(f'.side .sub [data-place="{place}"]')
         p = picked(page)
         assert p == {'top': ['places'], 'sub': [place], 'bar': [], 'open': ['places']}, p
