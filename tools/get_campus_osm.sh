@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Download Carleton's OpenStreetMap data into maps/osm/, lined up with our datum: the
 # campus world (campus_world.py), the lane map, the street map's lots and storeys, the
-# campus routes. It stays out of git: a download, made again by this script.
+# campus routes. Kept in git since 19 Dec (maps/osm/README.md): a new download shows as a
+# change to commit, and the old copy stays in git's history.
 #
 # usage: tools/get_campus_osm.sh            (or: pixi run get campus-osm)
 #        tools/get_campus_osm.sh --roads    the roads alone (much smaller)
@@ -91,3 +92,8 @@ if ! grep -q '<way ' "$file.part"; then
 fi
 mv "$file.part" "$file"
 echo "$file: $(grep -c '<way ' "$file") ways, $(du -h "$file" | cut -f1 | tr -d ' ')"
+if git diff --quiet -- "$file" 2>/dev/null; then
+  echo "the same as the copy in git"
+else
+  echo "changed from the copy in git: pixi run campus, the tests, then commit $file (maps/osm/README.md)"
+fi

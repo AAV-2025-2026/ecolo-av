@@ -371,7 +371,7 @@ The rules every part keeps. The full list is in [CLAUDE.md](CLAUDE.md).
 - **On the car**: moves the actuators (steering, brake, throttle) through CAN or the
   ESP32's UART; opens the sensors' serial, USB, UDP and RTSP ports.
 - **Stand-ins** (turtle, sim, bench): stay on this computer (`tools/ros.sh --local`).
-- **Downloads** go into `vendor/`, `models/`, `maps/` and `car-kit/`, all outside git.
+- **Downloads** go into `vendor/`, `models/`, `maps/` and `car-kit/`, all outside git, except `maps/osm/`: the campus's OpenStreetMap data, kept in git (19 Dec).
 
 ## System verification
 
