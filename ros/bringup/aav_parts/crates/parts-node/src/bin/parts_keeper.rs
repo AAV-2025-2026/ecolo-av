@@ -32,7 +32,6 @@
 use std::collections::{BTreeMap, HashSet};
 use std::os::unix::process::CommandExt as _;
 use std::process::{Child, Command};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -73,42 +72,17 @@ fn main() -> Result<()> {
     let node = executor.create_node("parts_keeper")?;
     let (inner, keep) = start(&node)?;
     let commands = Arc::clone(executor.commands());
-    let stopping = Arc::new(AtomicBool::new(false));
-    let stop = Arc::clone(&stopping);
-    ctrlc::set_handler(move || {
-        stop.store(true, Ordering::Release);
-        commands.halt_spinning();
-    })?;
-    // rcl_wait can wake for the 100 ms tick a moment before the timer counts as ready and
-    // then say RCL_RET_TIMEOUT, with no timeout asked for (rclcpp spins on; rclrs 0.8 ends
-    // the spin). Seen 18 Dec in a busy `pixi run test`: the keeper exited 4 s in, stopped
-    // its parts, and test_parts_keeper's GPS was never FAILED. That is no failure: spin
-    // again. Halted (Ctrl-C): stop.
-    let result = loop {
-        let errors = executor.spin(SpinOptions::default());
-        if errors.is_empty() || stopping.load(Ordering::Acquire) || !context.ok() {
-            break Ok(());
-        }
-        match errors.into_iter().find(|e| !is_timeout(e)) {
-            Some(e) => break Err(e),
-            None => log_warn!(node.logger(), "the executor timed out: spinning again"),
-        }
-    };
+    ctrlc::set_handler(move || commands.halt_spinning())?;
+    // Ends when halted (Ctrl-C) or the context ends. rclrs waits out rcl_wait's early
+    // timeout itself (our fork, docs/languages.md): until 20 Dec this spun again on it, as
+    // the keeper had exited 4 s into a busy `pixi run test` (18 Dec).
+    let errors = executor.spin(SpinOptions::default());
     drop(keep);
     lock(&inner).stop_all();
-    result?;
-    Ok(())
-}
-
-/// rcl's "the wait timed out", which a wait with no timeout of its own can still give.
-fn is_timeout(e: &RclrsError) -> bool {
-    matches!(
-        e,
-        RclrsError::RclError {
-            code: RclReturnCode::Timeout,
-            ..
-        }
-    )
+    match errors.into_iter().next() {
+        Some(e) => Err(e.into()),
+        None => Ok(()),
+    }
 }
 
 type Keep = Vec<Box<dyn std::any::Any>>;

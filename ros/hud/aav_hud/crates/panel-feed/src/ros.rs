@@ -646,29 +646,14 @@ fn spin(
         r.send(Ok((config, Arc::clone(executor.commands()))))
             .map_err(|_| anyhow!("the window closed while the node started"))?;
     }
-    // rcl_wait can wake for a timer a moment before the timer counts as ready and then
-    // say RCL_RET_TIMEOUT (seen 29 Nov: aav_web stopped after a few minutes, its 10 ms
-    // sending timer on). That is no failure: spin again. Halted (Ctrl-C): no errors, stop.
-    loop {
-        let errors = executor.spin(SpinOptions::default());
-        if errors.is_empty() || shared.stopped.load(Ordering::SeqCst) {
-            return Ok(());
-        }
-        if let Some(e) = errors.into_iter().find(|e| !is_timeout(e)) {
-            return Err(e.into());
-        }
+    // Ends when halted (Ctrl-C: no errors) or the context ends. rclrs waits out
+    // rcl_wait's early timeout itself (our fork, docs/languages.md); until 20 Dec this spun
+    // again on it (29 Nov: aav_web stopped after a few minutes, its 10 ms sending timer on).
+    let errors = executor.spin(SpinOptions::default());
+    match errors.into_iter().next() {
+        Some(e) if !shared.stopped.load(Ordering::SeqCst) => Err(e.into()),
+        _ => Ok(()),
     }
-}
-
-/// rcl's "the wait timed out", which a wait with no timeout of its own can still give.
-fn is_timeout(e: &RclrsError) -> bool {
-    matches!(
-        e,
-        RclrsError::RclError {
-            code: RclReturnCode::Timeout,
-            ..
-        }
-    )
 }
 
 /// The sending timer: the buttons' command under hud-core's heartbeat and the E-STOP's

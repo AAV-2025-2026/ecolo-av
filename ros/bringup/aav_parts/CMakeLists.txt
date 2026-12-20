@@ -36,6 +36,16 @@ if(BUILD_TESTING)
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 300
     GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
+  # rclrs must wait out rcl_wait's early timeout itself (docs/languages.md, "rclrs from
+  # Ben's fork"): 8 nodes with 1, 10 and 100 ms timers spin 45 s beside 4 busy threads,
+  # and none may stop on its own. Unpatched rclrs 0.8.0 failed it in 5 runs of 5 (20 Dec).
+  ament_add_test(spin_guard
+    COMMAND ${CMAKE_COMMAND} -E env CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
+      ${CARGO} run --release --locked --quiet -p parts-node --example spin_guard
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    ENV ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST
+    TIMEOUT 300
+    GENERATE_RESULT_FOR_RETURN_CODE_ZERO)
   # The process itself: aav_io_mux's test_domains.py finds a car on its domain the same
   # way the launch does (domains.car_on); aav_bringup's launch tests check it starts only
   # with car_file:=.
