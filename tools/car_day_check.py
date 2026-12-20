@@ -360,7 +360,7 @@ def check_firmware(root):
 
 
 def esp_toolchain(root):
-    """The Xtensa Rust toolchain the ESP32 board names (its rust-toolchain.toml), or None."""
+    """Return the Xtensa Rust toolchain the ESP32 board names (rust-toolchain.toml), or None."""
     try:
         text = (root / ESP_TOOLCHAIN_FILE).read_text()
         return tomllib.loads(text)['toolchain']['channel']
