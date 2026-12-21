@@ -257,12 +257,16 @@ def same(x, y):
     return all(abs(p - q) <= 1e-6 for p, q in zip(x, y))
 
 
-def shifted(stamp, both, a, g):
+def shifted(stamp, a, g):
     """One run's command at `stamp` is the other's up to two ticks before or after."""
-    i = both.index(stamp)
     # Two, not one: on a busy ARM runner (20 Dec) the smoother's own timer slipped two.
-    near = [both[j] for j in (i - 2, i - 1, i + 1, i + 2) if 0 <= j < len(both)]
-    return any(same(a[stamp], g[n]) or same(g[stamp], a[n]) for n in near)
+    # Each run's own ticks, not the ones both heard: the tick before may be one only the
+    # other run heard (CI x86, 21 Dec: the group's smoother 104 ticks to 114).
+    def near(keys):
+        i = keys.index(stamp)
+        return [keys[j] for j in (i - 2, i - 1, i + 1, i + 2) if 0 <= j < len(keys)]
+    return (any(same(g[stamp], a[n]) for n in near(sorted(a)))
+            or any(same(a[stamp], g[n]) for n in near(sorted(g))))
 
 
 def aligned(a, g, most=10):
@@ -330,7 +334,7 @@ def test_the_group_answers_as_the_five_programs():
             # computer (CI's ARM, 19 Dec) one of its ticks may fall either side of a new
             # command: a tick's answer then equals the other run's answer a tick before
             # or after (two, under load). Only that is let through, and only now and then.
-            moved = [s for s in differ if shifted(s, both, a, g)]
+            moved = [s for s in differ if shifted(s, a, g)]
             assert len(moved) <= 0.05 * len(both), (
                 f'smoother: {len(moved)} of {len(both)} ticks a tick apart')
             differ = [s for s in differ if s not in moved]
