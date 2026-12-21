@@ -546,7 +546,8 @@ fn the_last_metres_to_a_goal_are_one_ease_not_the_lattice() {
     assert!(gap <= 0.3, "{gap}");
 }
 
-/// Ravensim's road world (worlds/road.lanes.yaml): 4.5 m of tarmac, one lane either way.
+/// A narrow road: 4.5 m of tarmac, one lane either way (Ravensim's road world until 20 Dec,
+/// when it got two lanes).
 fn narrow() -> LaneRouter {
     LaneRouter::new(
         vec![Road {

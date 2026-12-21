@@ -20,8 +20,8 @@ in the lane map the world draws no tarmac for).
   gt_y      each line's y in base_link (m) at GT_X metres ahead: for the scores
 
 The paint comes from the same rules the worlds were made by: the road world's two white
-lines (road.lanes.yaml), and the campus's white edge lines EDGE_INSET in from the kerb and
-its yellow dashed centre (tools/campus_world.py). `--lanemap`: from the worlds' lane layers
+edge lines and its yellow centre line (road.lanes.yaml, two lanes since 20 Dec), and the
+campus's white edge lines EDGE_INSET in from the kerb and its yellow dashed centre (tools/campus_world.py). `--lanemap`: from the worlds' lane layers
 instead (`painted_layer`, through lanelet-map's lanemap-json; the lane layer plan). A pose
 is left out when a road crossing the car's way is in view (its paint would be in the
 picture, unlabelled).
@@ -506,7 +506,8 @@ def main(argv=None) -> int:
         return 2
     rng = random.Random(args.seed)
     cam = load_camera()
-    worlds = [('road', ROAD_WORLD, ROAD_LANEMAP if args.lanemap else ROAD_LANES, False,
+    # The road world's dashed centre line since 20 Dec (two lanes).
+    worlds = [('road', ROAD_WORLD, ROAD_LANEMAP if args.lanemap else ROAD_LANES, True,
                args.road)]
     campus = args.campus_dir
     if (campus / 'lanes.yaml').exists():

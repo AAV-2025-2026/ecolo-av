@@ -51,7 +51,7 @@ def binary():
 
 
 def lane_map():
-    # aav_sim_models's road world: one lane along y = 0. Its source copy, if not installed.
+    # aav_sim_models's road world: two lanes, the east one along y = 0. Its source copy, if not installed.
     try:
         share = get_package_share_directory('aav_sim_models')
         path = os.path.join(share, 'worlds', 'road.lanes.yaml')
@@ -150,7 +150,7 @@ def test_a_drive_a_thing_ahead_and_a_lock():
         assert road.end == pytest.approx(30.0, abs=1e-4)          # the goal: /plan's end
         assert [s.reason for s in road.stops] == ['goal'] and road.stops[0].kind == 1
         assert all(abs(y) < 1e-6 for y in road.y)                  # the lane's centre
-        assert road.left_hard[0] == pytest.approx(2.25)            # the road world's kerb
+        assert road.left_hard[0] == pytest.approx(5.75)            # the far kerb: two lanes
 
         # A thing 6 m ahead: 6 - 2 (bumper) - 1 (stop gap) = 3 m left.
         run(2.0, speed=1.0, obstacle=6.0)

@@ -94,12 +94,13 @@ fn the_shapes_for_a_renderer_keep_their_kind_place_and_colour() {
 
 #[test]
 fn the_sky_and_the_sun_as_the_file_says() {
+    // tools/road_world.py's (the campus's) sky and sun.
     let road = load("road").lighting;
-    assert_eq!(road.background, Some([0.49, 0.69, 0.80, 1.0]));
-    assert_eq!(road.ambient, Some([0.5, 0.5, 0.5, 1.0]));
+    assert_eq!(road.background, Some([0.62, 0.76, 0.92, 1.0]));
+    assert_eq!(road.ambient, Some([0.55, 0.55, 0.58, 1.0]));
     let sun = road.sun.expect("the sun");
-    assert_eq!(sun.direction, Vec3::new(-0.5, 0.1, -0.9));
-    assert_eq!(sun.diffuse, [0.9, 0.9, 0.9, 1.0]);
+    assert_eq!(sun.direction, Vec3::new(-0.5, 0.3, -0.8));
+    assert_eq!(sun.diffuse, [0.95, 0.93, 0.88, 1.0]);
 }
 
 #[test]
@@ -109,10 +110,11 @@ fn the_road_has_its_stop_sign_from_model_paths() {
     // The sign's post: centred at (25.03, -2) after the include's half turn, 0.03 m round.
     let post = distance(&w, Vec3::new(20.0, -2.0, 1.0), Vec3::new(30.0, -2.0, 1.0)).expect("post");
     assert!((post - 5.0).abs() < 0.01, "{post}");
-    // The tarmac is a picture 4 mm thick, its top 4 mm up: a ray meets it, not the grass.
+    // The tarmac is a picture 4 mm thick, its top 1 cm down (the campus's road height,
+    // tools/road_world.py), the grass 2 cm down: a ray meets the tarmac, not the grass.
     let tarmac =
         distance(&w, Vec3::new(10.0, 0.0, 1.0), Vec3::new(10.0, 0.0, -1.0)).expect("tarmac");
-    assert!((tarmac - 0.996).abs() < 1e-6, "{tarmac}");
+    assert!((tarmac - 1.01).abs() < 1e-6, "{tarmac}");
 }
 
 #[test]

@@ -71,11 +71,12 @@ def test_a_crossing_road_in_view_is_found():
 
 def test_poses_stay_on_the_tarmac():
     import random
-    roads, paint = L.painted(L.ROAD_LANES, centre=False)
+    roads, paint = L.painted(L.ROAD_LANES, centre=True)
     poses = L.sample_poses(roads, 50, random.Random(3), paint)
     assert len(poses) == 50
     for x, y, yaw, road in poses:
-        assert -20.0 <= x <= 100.0 and abs(y) < 1.75 and road == 0
+        # Between the road world's edge lines (two lanes since 20 Dec).
+        assert -20.0 <= x <= 100.0 and -1.75 < y < 5.25 and road == 0
 
 
 def test_decode_reads_the_column_and_skips_absent_rows():
@@ -148,7 +149,7 @@ def test_a_lane_layers_paint_follows_the_worlds_rules():
 @pytest.mark.skipif(shutil.which('cargo') is None, reason='lanemap-json needs cargo')
 def test_the_road_worlds_lane_layer_labels_as_its_lanes_yaml():
     _, ours = L.painted_lanemap(L.ROAD_LANEMAP)
-    _, theirs = L.painted(L.ROAD_LANES, False)
+    _, theirs = L.painted(L.ROAD_LANES, True)   # its dashed centre line (20 Dec)
     for pose in [(0.0, 0.0, 0.0), (10.0, 0.5, 0.1), (60.0, 0.0, math.pi)]:
         a, b = L.label(ours, pose, CAM), L.label(theirs, pose, CAM)
         assert np.allclose(a[0], b[0], atol=0.5, equal_nan=True), pose

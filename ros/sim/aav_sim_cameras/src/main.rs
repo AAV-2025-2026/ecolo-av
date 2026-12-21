@@ -368,8 +368,14 @@ fn sdf_world(path: &Path, models: &[PathBuf]) -> Result<SimWorld, String> {
         core.shapes.len()
     );
     let mut world = SimWorld::from_core(&core);
-    // The lane map beside the world (maps/campus/lanes.yaml): the pretty pictures' paint.
-    let lanes = path.with_file_name("lanes.yaml");
+    // The lane map beside the world (maps/campus/lanes.yaml, or the world's own:
+    // worlds/road.lanes.yaml beside road.sdf): the pretty pictures' paint.
+    let own = path
+        .file_stem()
+        .map(|stem| path.with_file_name(format!("{}.lanes.yaml", stem.to_string_lossy())));
+    let lanes = own
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| path.with_file_name("lanes.yaml"));
     if let Ok(text) = std::fs::read_to_string(&lanes) {
         match camera_core::paint::from_lanes_yaml(&text) {
             Ok(marks) => world.markings = marks,

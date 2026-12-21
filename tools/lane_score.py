@@ -1,7 +1,7 @@
 """
 How well the car kept its lane, by the simulator's truth. No ROS: tools/tests/ tests it.
 
-    roads = road_world()                          # the road world's one lane
+    roads = road_world()                          # the road world's two lanes
     roads = load_roads('maps/campus/lanes.yaml')  # the campus's painted roads
     error, road = lane_error(roads, x, y, yaw)    # m, + = left of the lane's centre
     print(score(samples, lanes))                  # the table's numbers
@@ -19,8 +19,8 @@ A lane's centre:
 
 | Road | Its lane's centre |
 |---|---|
-| one lane (the road world) | the road's centre line |
-| two-way, two lanes | halfway from the centre line to the right edge line, as the car faces |
+| one lane | the road's centre line |
+| two-way, two lanes (the road world) | halfway from the centre line to the right edge line, as the car faces |
 | one-way, two lanes | the nearer of the two lane centres, the same distance either side |
 
 Units: m, rad, s. The map frame, x east, y north.
@@ -52,8 +52,8 @@ class Road:
 
 
 def road_world() -> List[Road]:
-    """Return the road world's lane: 3.5 m between the lines, east along y = 0 (road.sdf)."""
-    return [Road('road', ((-20.0, 0.0), (100.0, 0.0)), 3.5, lanes=1)]
+    """Return the road world's road: two lanes, its middle on y = 1.75 (road.lanes.yaml)."""
+    return [Road('road', ((-20.0, 1.75), (100.0, 1.75)), 8.0, lanes=2)]
 
 
 def load_roads(path: str) -> List[Road]:

@@ -1,26 +1,23 @@
 <?xml version="1.0"?>
 <!--
-  The bench's road, in 3D: what the bench's pretend camera draws
-  (aav_bench/config/bench.yaml), for the car's own camera and radar to see.
+  The road world: MADE by tools/road_world.py (Ben, 20 Dec: two lanes, trees and grass);
+  change that and run it again, never this file (tools/tests/test_road_world.py checks).
 
-    the road       one lane 3.5 m wide between the lines' centres, running east along
-                   y = 0 from x = -20 to 100 m: 0.15 m white lines, 0.5 m of tarmac
-                   outside them, grass beyond
-    a stop sign    25 m east, 2 m right of the centre line, facing the traffic: its plate's
-                   centre 2 m up (models/stop_sign)
+    the road       two-way, one lane each way, 3.5 m between the lines, east along
+                   y = 1.75 (the dashed centre line) from x = -20 to 100 m; the east lane's
+                   centre on y = 0, where the car starts: the bench's road
+                   (aav_bench/config/bench.yaml); kerbs and sidewalks for the cameras
+    a stop sign    25 m east, 2 m right of the east lane's centre, facing the traffic;
+                   its stop line across the east lane (models/stop_sign)
     an obstacle    off by default: ravensim.launch.py obstacle:=true puts the bench's 1 m box
-                   in the lane at x = 15-16 m (models/obstacle)
+                   in the east lane at x = 15-16 m (models/obstacle)
+    around it      grass, lamps (the cameras only), trees 12 m and more off the road,
+                   buildings 30 m and more
 
-  The road and its lines are pictures only (no collision): the car drives on the ground.
-  test/test_worlds.py checks that the numbers match bench.yaml. Pairs with the empty map.
-
-  The ravensim::sensors plugin draws the car's cameras, radar stand-in and lidar, as the
-  test_lot world's does. The empty world has none: it runs headless anywhere, without a GPU.
-  Ravensim reads it (SDF 1.9, as Gazebo did until 16 Nov). The world is named "aav" in
-  every file.
-
-  spherical_coordinates puts the world origin on the Earth: it MUST match the datum in
-  aav_localization/config/navsat.yaml, so world (x, y) = map (x, y), x east, y north.
+  The road, its paint, kerbs and lamps are pictures only (no collision): the car drives on
+  the ground. Pairs with the empty map. The ravensim::sensors plugin draws the car's cameras,
+  radar stand-in and lidar. Every world is named "aav"; spherical_coordinates puts the
+  origin on navsat.yaml's datum, so world (x, y) = map (x, y), x east, y north.
 -->
 <sdf version="1.9">
   <world name="aav">
@@ -34,63 +31,444 @@
     <spherical_coordinates>
       <surface_model>EARTH_WGS84</surface_model>
       <world_frame_orientation>ENU</world_frame_orientation>
-      <latitude_deg>45.3860</latitude_deg>
-      <longitude_deg>-75.6960</longitude_deg>
+      <latitude_deg>45.386</latitude_deg>
+      <longitude_deg>-75.696</longitude_deg>
       <elevation>70.0</elevation>
       <heading_deg>0</heading_deg>
     </spherical_coordinates>
 
-    <!-- The bench camera's sky (aav_bench pictures.py SKY). -->
     <scene>
-      <ambient>0.5 0.5 0.5 1</ambient>
-      <background>0.49 0.69 0.80 1</background>
+      <ambient>0.55 0.55 0.58 1</ambient>
+      <background>0.62 0.76 0.92 1</background>
       <shadows>true</shadows>
     </scene>
 
     <light type="directional" name="sun">
       <cast_shadows>true</cast_shadows>
-      <pose>0 0 10 0 0 0</pose>
-      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <pose>0 0 100 0 0 0</pose>
+      <diffuse>0.95 0.93 0.88 1</diffuse>
       <specular>0.2 0.2 0.2 1</specular>
-      <direction>-0.5 0.1 -0.9</direction>
+      <direction>-0.5 0.3 -0.8</direction>
     </light>
 
     <model name="ground_plane">
       <static>true</static>
+      <pose>0 0 0 0 0 0</pose>
       <link name="link">
         <collision name="collision">
           <geometry><plane><normal>0 0 1</normal><size>400 400</size></plane></geometry>
         </collision>
         <visual name="grass">
+          <pose>0 0 -0.02 0 0 0</pose>
           <geometry><plane><normal>0 0 1</normal><size>400 400</size></plane></geometry>
           <material><ambient>0.31 0.51 0.27 1</ambient><diffuse>0.31 0.51 0.27 1</diffuse></material>
         </visual>
       </link>
     </model>
 
-    <!-- The road: 4.5 m of tarmac (the lane, 3.5 m, and 0.5 m outside each line), then
-         the lines on it. Pictures only, a few millimetres thick, each above the last. -->
     <model name="road">
       <static>true</static>
+      <pose>40 1.75 -0.012 0 0 0</pose>
       <link name="link">
-        <visual name="tarmac">
-          <pose>40 0 0.002 0 0 0</pose>
-          <geometry><box><size>120 4.5 0.004</size></box></geometry>
-          <material><ambient>0.37 0.37 0.37 1</ambient><diffuse>0.37 0.37 0.37 1</diffuse></material>
+        <visual name="tarmac"><geometry><box><size>120 8 0.004</size></box></geometry><material><ambient>0.33 0.33 0.35 1</ambient><diffuse>0.33 0.33 0.35 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="right_line">
+      <static>true</static>
+      <pose>40 -1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="edge"><geometry><box><size>120 0.15 0.004</size></box></geometry><material><ambient>0.92 0.92 0.92 1</ambient><diffuse>0.92 0.92 0.92 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="left_line">
+      <static>true</static>
+      <pose>40 5.25 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="edge"><geometry><box><size>120 0.15 0.004</size></box></geometry><material><ambient>0.92 0.92 0.92 1</ambient><diffuse>0.92 0.92 0.92 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_0">
+      <static>true</static>
+      <pose>-18.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_1">
+      <static>true</static>
+      <pose>-9.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_2">
+      <static>true</static>
+      <pose>-0.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_3">
+      <static>true</static>
+      <pose>8.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_4">
+      <static>true</static>
+      <pose>17.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_5">
+      <static>true</static>
+      <pose>26.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_6">
+      <static>true</static>
+      <pose>35.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_7">
+      <static>true</static>
+      <pose>44.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_8">
+      <static>true</static>
+      <pose>53.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_9">
+      <static>true</static>
+      <pose>62.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_10">
+      <static>true</static>
+      <pose>71.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_11">
+      <static>true</static>
+      <pose>80.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_12">
+      <static>true</static>
+      <pose>89.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="centre_line_13">
+      <static>true</static>
+      <pose>98.5 1.75 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="paint"><geometry><box><size>3 0.15 0.004</size></box></geometry><material><ambient>0.95 0.78 0.15 1</ambient><diffuse>0.95 0.78 0.15 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="stop_line">
+      <static>true</static>
+      <pose>24.775 0 -0.006 0 0 0</pose>
+      <link name="link">
+        <visual name="edge"><geometry><box><size>0.45 3.5 0.004</size></box></geometry><material><ambient>0.92 0.92 0.92 1</ambient><diffuse>0.92 0.92 0.92 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="south_kerb">
+      <static>true</static>
+      <pose>40 -2.4 0.06 0 0 0</pose>
+      <link name="link">
+        <visual name="kerb"><visibility_flags>2</visibility_flags><geometry><box><size>120 0.3 0.12</size></box></geometry><material><ambient>0.62 0.61 0.58 1</ambient><diffuse>0.62 0.61 0.58 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="south_sidewalk">
+      <static>true</static>
+      <pose>40 -3.55 0.11 0 0 0</pose>
+      <link name="link">
+        <visual name="pavement"><visibility_flags>2</visibility_flags><geometry><box><size>120 2 0.02</size></box></geometry><material><ambient>0.7 0.69 0.66 1</ambient><diffuse>0.7 0.69 0.66 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="north_kerb">
+      <static>true</static>
+      <pose>40 5.9 0.06 0 0 0</pose>
+      <link name="link">
+        <visual name="kerb"><visibility_flags>2</visibility_flags><geometry><box><size>120 0.3 0.12</size></box></geometry><material><ambient>0.62 0.61 0.58 1</ambient><diffuse>0.62 0.61 0.58 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="north_sidewalk">
+      <static>true</static>
+      <pose>40 7.05 0.11 0 0 0</pose>
+      <link name="link">
+        <visual name="pavement"><visibility_flags>2</visibility_flags><geometry><box><size>120 2 0.02</size></box></geometry><material><ambient>0.7 0.69 0.66 1</ambient><diffuse>0.7 0.69 0.66 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_0">
+      <static>true</static>
+      <pose>-15 -4.15 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_0_arm">
+      <static>true</static>
+      <pose>-15 -3.4 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_0_head">
+      <static>true</static>
+      <pose>-15 -2.75 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_0">
+      <static>true</static>
+      <pose>0 7.65 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_0_arm">
+      <static>true</static>
+      <pose>0 6.9 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_0_head">
+      <static>true</static>
+      <pose>0 6.25 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_1">
+      <static>true</static>
+      <pose>15 -4.15 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_1_arm">
+      <static>true</static>
+      <pose>15 -3.4 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_1_head">
+      <static>true</static>
+      <pose>15 -2.75 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_1">
+      <static>true</static>
+      <pose>30 7.65 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_1_arm">
+      <static>true</static>
+      <pose>30 6.9 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_1_head">
+      <static>true</static>
+      <pose>30 6.25 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_2">
+      <static>true</static>
+      <pose>45 -4.15 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_2_arm">
+      <static>true</static>
+      <pose>45 -3.4 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_2_head">
+      <static>true</static>
+      <pose>45 -2.75 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_2">
+      <static>true</static>
+      <pose>60 7.65 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_2_arm">
+      <static>true</static>
+      <pose>60 6.9 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_2_head">
+      <static>true</static>
+      <pose>60 6.25 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_3">
+      <static>true</static>
+      <pose>75 -4.15 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_3_arm">
+      <static>true</static>
+      <pose>75 -3.4 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_south_3_head">
+      <static>true</static>
+      <pose>75 -2.75 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_3">
+      <static>true</static>
+      <pose>90 7.65 3.12 0 0 0</pose>
+      <link name="link">
+        <visual name="pole"><visibility_flags>2</visibility_flags><geometry><box><size>0.14 0.14 6</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_3_arm">
+      <static>true</static>
+      <pose>90 6.9 6.07 0 0 0</pose>
+      <link name="link">
+        <visual name="arm"><visibility_flags>2</visibility_flags><geometry><box><size>0.08 1.5 0.08</size></box></geometry><material><ambient>0.35 0.36 0.38 1</ambient><diffuse>0.35 0.36 0.38 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="lamp_north_3_head">
+      <static>true</static>
+      <pose>90 6.25 5.97 0 0 0</pose>
+      <link name="link">
+        <visual name="lamp"><visibility_flags>2</visibility_flags><geometry><box><size>0.5 0.3 0.12</size></box></geometry><material><ambient>0.92 0.9 0.8 1</ambient><diffuse>0.92 0.9 0.8 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="building_0">
+      <static>true</static>
+      <pose>-40 42.75 5 0 0 0</pose>
+      <link name="link">
+        <visual name="brick"><geometry><box><size>28 14 10</size></box></geometry><material><ambient>0.62 0.34 0.24 1</ambient><diffuse>0.62 0.34 0.24 1</diffuse></material></visual><collision name="brick_collision"><geometry><box><size>28 14 10</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="building_0_roof">
+      <static>true</static>
+      <pose>-40 42.75 10.1 0 0 0</pose>
+      <link name="link">
+        <visual name="roof"><geometry><box><size>28.4 14.4 0.2</size></box></geometry><material><ambient>0.3 0.3 0.32 1</ambient><diffuse>0.3 0.3 0.32 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="building_1">
+      <static>true</static>
+      <pose>15 -40.25 7 0 0 0</pose>
+      <link name="link">
+        <visual name="brick"><geometry><box><size>24 16 14</size></box></geometry><material><ambient>0.7 0.66 0.58 1</ambient><diffuse>0.7 0.66 0.58 1</diffuse></material></visual><collision name="brick_collision"><geometry><box><size>24 16 14</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="building_1_roof">
+      <static>true</static>
+      <pose>15 -40.25 14.1 0 0 0</pose>
+      <link name="link">
+        <visual name="roof"><geometry><box><size>24.4 16.4 0.2</size></box></geometry><material><ambient>0.3 0.3 0.32 1</ambient><diffuse>0.3 0.3 0.32 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="building_2">
+      <static>true</static>
+      <pose>55 42.75 9 0 0 0</pose>
+      <link name="link">
+        <visual name="brick"><geometry><box><size>36 14 18</size></box></geometry><material><ambient>0.45 0.48 0.52 1</ambient><diffuse>0.45 0.48 0.52 1</diffuse></material></visual><collision name="brick_collision"><geometry><box><size>36 14 18</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="building_2_roof">
+      <static>true</static>
+      <pose>55 42.75 18.1 0 0 0</pose>
+      <link name="link">
+        <visual name="roof"><geometry><box><size>36.4 14.4 0.2</size></box></geometry><material><ambient>0.3 0.3 0.32 1</ambient><diffuse>0.3 0.3 0.32 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="building_3">
+      <static>true</static>
+      <pose>105 -41.25 4 0 0 0</pose>
+      <link name="link">
+        <visual name="brick"><geometry><box><size>26 18 8</size></box></geometry><material><ambient>0.62 0.34 0.24 1</ambient><diffuse>0.62 0.34 0.24 1</diffuse></material></visual><collision name="brick_collision"><geometry><box><size>26 18 8</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="building_3_roof">
+      <static>true</static>
+      <pose>105 -41.25 8.1 0 0 0</pose>
+      <link name="link">
+        <visual name="roof"><geometry><box><size>26.4 18.4 0.2</size></box></geometry><material><ambient>0.3 0.3 0.32 1</ambient><diffuse>0.3 0.3 0.32 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="building_4">
+      <static>true</static>
+      <pose>125 45.75 11 0 0 0</pose>
+      <link name="link">
+        <visual name="brick"><geometry><box><size>20 20 22</size></box></geometry><material><ambient>0.7 0.66 0.58 1</ambient><diffuse>0.7 0.66 0.58 1</diffuse></material></visual><collision name="brick_collision"><geometry><box><size>20 20 22</size></box></geometry></collision>
+      </link>
+    </model>
+    <model name="building_4_roof">
+      <static>true</static>
+      <pose>125 45.75 22.1 0 0 0</pose>
+      <link name="link">
+        <visual name="roof"><geometry><box><size>20.4 20.4 0.2</size></box></geometry><material><ambient>0.3 0.3 0.32 1</ambient><diffuse>0.3 0.3 0.32 1</diffuse></material></visual>
+      </link>
+    </model>
+    <model name="trees">
+      <static>true</static>
+      <link name="link">
+        <visual name="bark"><geometry><mesh><uri>road/meshes/bark.obj</uri></mesh></geometry>
+          <material><ambient>0.33 0.24 0.17 1</ambient><diffuse>0.33 0.24 0.17 1</diffuse></material>
         </visual>
-        <visual name="left_line">
-          <pose>40 1.75 0.006 0 0 0</pose>
-          <geometry><box><size>120 0.15 0.004</size></box></geometry>
-          <material><ambient>0.92 0.92 0.92 1</ambient><diffuse>0.92 0.92 0.92 1</diffuse></material>
-        </visual>
-        <visual name="right_line">
-          <pose>40 -1.75 0.006 0 0 0</pose>
-          <geometry><box><size>120 0.15 0.004</size></box></geometry>
-          <material><ambient>0.92 0.92 0.92 1</ambient><diffuse>0.92 0.92 0.92 1</diffuse></material>
+        <visual name="leaves"><geometry><mesh><uri>road/meshes/leaves.obj</uri></mesh></geometry>
+          <material><ambient>0.25 0.48 0.2 1</ambient><diffuse>0.25 0.48 0.2 1</diffuse></material>
         </visual>
       </link>
     </model>
-
     <!-- Facing west, at the traffic, which drives east. -->
     <include>
       <uri>model://stop_sign</uri>

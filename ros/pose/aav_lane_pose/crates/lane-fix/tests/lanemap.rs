@@ -22,13 +22,13 @@ fn at(x: f64, y: f64, yaw: f64) -> Pose {
     Pose { x, y, yaw }
 }
 
-/// The road world as lanes.yaml has it.
+/// The road world as lanes.yaml has it: two lanes since 20 Dec, its middle on y = 1.75.
 fn lanes_yaml() -> LaneMap {
     LaneMap::new(vec![Road {
         name: "road".into(),
-        points: vec![(-20.0, 0.0), (100.0, 0.0)],
-        width: 4.5,
-        lanes: 1,
+        points: vec![(-20.0, 1.75), (100.0, 1.75)],
+        width: 8.0,
+        lanes: 2,
         oneway: false,
         edge_inset: 0.5,
     }])
@@ -45,7 +45,7 @@ fn the_road_worlds_lane_layer_fixes_and_refuses_as_lanes_yaml() {
     let mut theirs = LanePose::new(lanes_yaml(), Settings::default());
     let cases = [
         (at(30.0, 0.5, 0.0), Some(seen(0.2))),
-        (at(30.0, -0.1, std::f64::consts::PI), Some(seen(0.2))),
+        (at(30.0, 3.4, std::f64::consts::PI), Some(seen(0.2))), // the west lane
         (at(60.0, 0.3, 0.05), Some(seen(-0.1))),
         (at(30.0, 8.0, 0.0), Some(seen(0.1))),
         (at(30.0, 0.0, 0.0), None),

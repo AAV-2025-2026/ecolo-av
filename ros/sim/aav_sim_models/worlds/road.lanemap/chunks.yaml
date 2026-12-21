@@ -1,7 +1,6 @@
 # RavenTiles: the map in fixed chunks, every layer of a chunk named i_j
-# (map-tiles; docs/map-tiles.md). fine/ coarse/ .pgm, ndt/ .pcd, lanes/ .osm,
-# stops/, objects/ and lanemap/ .yaml, scene/ .bin. layers: each layer and its number of chunk files.
-# joined: the areas the map joiner put in (tile-join).
+# (map-tiles; docs/map-tiles.md). The road world's lane layer alone: MADE by
+# tools/road_world.py. layers: each layer and its number of chunk files.
 version: 3
 origin:
 - -64.0

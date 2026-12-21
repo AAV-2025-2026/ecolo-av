@@ -1,15 +1,18 @@
-# The road world's lane map (road.sdf, and the bench's road: aav_bench bench.yaml). The
-# format: aav_description lane_map.py. One lane, 3.5 m between the painted lines' centres,
-# 0.5 m of tarmac outside each line, running east along y = 0 from x = -20 to 100 m.
+# The road world's lane map (road.sdf; MADE by tools/road_world.py: change that, not this).
+# The format: aav_description lane_map.py. A two-way road, one lane each way (Ben, 20 Dec),
+# 3.5 m between the painted lines' centres, 0.5 m of tarmac outside each edge
+# line, its middle (the dashed centre line) along y = 1.75 from x = -20 to 100 m;
+# the east lane's centre on y = 0, where the car starts (and the bench's road).
 # The behaviour planner reads it with sim.launch.py lane_map:=world, and its stops with
-# map_stops:=world (the default): the stop sign's line, at the sign (road.sdf: 25 m east),
-# for the traffic going east (heading 0 rad); the car's middle, as the lane is one.
+# map_stops:=world (the default): the stop sign's line, at the sign (road.sdf: 25 m
+# east), for the traffic going east (heading 0 rad), across the east lane. The pretty
+# pictures paint its lines (aav_sim_cameras, camera_core paint.rs).
 roads:
 - name: road
-  width: 4.5        # m, kerb to kerb: the tarmac
+  width: 8        # m, kerb to kerb: the tarmac
   edge_inset: 0.5   # m from the tarmac's edge to the painted line's centre
-  lanes: 1          # one lane, either way: the car drives down its middle
+  lanes: 2          # one each way
   oneway: false
-  points: [[-20.0, 0.0], [100.0, 0.0]]
+  points: [[-20.0, 1.75], [100.0, 1.75]]
 stops:
 - {x: 25.0, y: 0.0, heading: 0.0, road: road}

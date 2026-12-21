@@ -1,12 +1,21 @@
 # The lane layer (lanelet-map; docs/map-tiles.md): lines, lanes, stop lines.
+# MADE by tools/road_world.py: change that, not this.
 version: 1
 lines:
-- {id: 4, paint: solid, points: [[25.0, 1.75], [100.0, 1.75]]}
+- {id: 4, paint: dashed, points: [[25.0, 1.75], [100.0, 1.75]]}
+- {id: 6, paint: solid, points: [[25.0, 5.25], [100.0, 5.25]]}
 lanes:
 - id: 20
   left: 4
   right: 3
   opposite: 21
   dead_end: true
+  road: "road"
+- id: 21
+  left: 4
+  right: 6
+  reversed: true
+  next: [11]
+  opposite: 20
   road: "road"
 stops: []

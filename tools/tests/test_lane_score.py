@@ -11,12 +11,13 @@ ONE_WAY = s.Road('one way', ((0.0, 50.0), (100.0, 50.0)), 8.0, oneway=True)
 LANE = (4.0 - s.EDGE_INSET) / 2.0     # m: a lane centre from the centre line, 8 m roads
 
 
-def test_the_road_worlds_lane_is_its_middle():
+def test_the_road_worlds_lanes_are_each_ways():
+    # Two lanes since 20 Dec: the east one's centre on y = 0, the west one's on y = 3.5.
     road = s.road_world()
     assert s.lane_error(road, 10.0, 0.3, 0.0)[0] == pytest.approx(0.3)
     # Facing west, left is south.
-    assert s.lane_error(road, 10.0, 0.3, math.pi)[0] == pytest.approx(-0.3)
-    assert s.lane_error(road, 10.0, 3.0, 0.0) == (None, None)
+    assert s.lane_error(road, 10.0, 3.2, math.pi)[0] == pytest.approx(0.3)
+    assert s.lane_error(road, 10.0, 6.0, 0.0) == (None, None)
 
 
 def test_a_two_way_road_keeps_right_whichever_way_the_car_goes():
