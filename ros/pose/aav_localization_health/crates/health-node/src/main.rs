@@ -16,9 +16,14 @@
 //!             diagnostics                diagnostic_msgs/DiagnosticArray, at rate_hz: one
 //!                                        status per check, "localization_health: <check>"
 //!
+//!             system/localization_health/health  diagnostic_msgs/DiagnosticArray, 1 Hz,
+//!                                        only with watch:=true (aav_watch: its own
+//!                                        topics' rates and ages, callback times)
+//!
 //! Parameters  rate_hz (1.0), and health-core's `Settings` by the same names
 //!             (aav_localization_health's config/localization_health.yaml). The wheelbase
-//!             and front track come from aav_description's vehicle.yaml.
+//!             and front track come from aav_description's vehicle.yaml. watch, trace,
+//!             trace_dir: aav_watch's (all off by default).
 //! Each change of state is logged once. Stops cleanly on SIGINT, SIGTERM or SIGHUP.
 
 use std::any::Any;
@@ -40,6 +45,7 @@ use ros_env::sensor_msgs::msg::{Imu, NavSatFix};
 use ros_env::std_msgs::msg::{Header, String as Text};
 use ros_env::tf2_msgs::msg::TFMessage;
 use serde::Deserialize;
+use watch_rclrs::Watch;
 
 /// The static frames base_link must reach.
 const STATIC: [&str; 2] = ["imu_link", "gps_link"];
@@ -137,10 +143,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         clock: node.get_clock(),
         logger: node.logger().clone(),
     };
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(state);
     keep.push(Box::new(worker.create_subscription(
         "sensors/imu/data".keep_last(50),
-        |s: &mut HealthNode, m: Imu| {
+        watch.worker_sub("sensors/imu/data", |s: &mut HealthNode, m: Imu| {
             let now = s.now();
             let a = &m.linear_acceleration;
             s.health.imu(
@@ -150,11 +157,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 m.angular_velocity.z,
                 [a.x, a.y, a.z],
             );
-        },
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "vehicle/odom".keep_last(50),
-        |s: &mut HealthNode, m: Odometry| {
+        watch.worker_sub("vehicle/odom", |s: &mut HealthNode, m: Odometry| {
             let now = s.now();
             s.health.odom(
                 now,
@@ -163,11 +170,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 &m.child_frame_id,
                 m.twist.twist.linear.x,
             );
-        },
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "vehicle/wheels".keep_last(50),
-        |s: &mut HealthNode, m: WheelSpeeds| {
+        watch.worker_sub("vehicle/wheels", |s: &mut HealthNode, m: WheelSpeeds| {
             let now = s.now();
             s.health.wheels(
                 now,
@@ -176,11 +183,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 f64::from(m.front_left),
                 f64::from(m.front_right),
             );
-        },
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "sensors/gps/fix".keep_last(10),
-        |s: &mut HealthNode, m: NavSatFix| {
+        watch.worker_sub("sensors/gps/fix", |s: &mut HealthNode, m: NavSatFix| {
             let now = s.now();
             s.health.gps_fix(
                 now,
@@ -190,7 +197,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 m.position_covariance_type,
                 &m.position_covariance,
             );
-        },
+        }),
     )?));
     for (topic, which) in [
         ("localization/odom/local", Ekf::Local),
@@ -198,7 +205,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     ] {
         keep.push(Box::new(worker.create_subscription(
             topic.keep_last(10),
-            move |s: &mut HealthNode, m: Odometry| {
+            watch.worker_sub(topic, move |s: &mut HealthNode, m: Odometry| {
                 let now = s.now();
                 let (p, t) = (&m.pose.pose.position, &m.twist.twist);
                 s.health.ekf(
@@ -213,23 +220,27 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                         yaw_rate: t.angular.z,
                     },
                 );
-            },
+            }),
         )?));
     }
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     keep.push(Box::new(worker.create_subscription(
         "/tf".keep_last(100).reliable(),
-        |s: &mut HealthNode, m: TFMessage| s.on_tf(&m, false),
+        watch.worker_sub("/tf", |s: &mut HealthNode, m: TFMessage| s.on_tf(&m, false)),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        |s: &mut HealthNode, m: TFMessage| s.on_tf(&m, true),
+        watch.worker_sub("/tf_static", |s: &mut HealthNode, m: TFMessage| {
+            s.on_tf(&m, true)
+        }),
     )?));
+    let every = Duration::from_secs_f64(1.0 / rate);
     keep.push(Box::new(worker.create_timer_repeating(
-        Duration::from_secs_f64(1.0 / rate).node_time(),
-        |s: &mut HealthNode| s.tick(),
+        every.node_time(),
+        watch.worker_timer("tick", every, |s: &mut HealthNode| s.tick()),
     )?));
     keep.push(Box::new(worker));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
 

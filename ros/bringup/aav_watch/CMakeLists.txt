@@ -16,9 +16,9 @@ set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
 add_custom_target(cargo_build ALL
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
     CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
-    ${CARGO} build --release --locked --quiet --bin watch-trace -p watch-rclrs
+    ${CARGO} build --release --locked --quiet -p watch-trace -p watch-rclrs
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  COMMENT "cargo build --release --bin watch-trace -p watch-rclrs"
+  COMMENT "cargo build --release -p watch-trace -p watch-rclrs"
   VERBATIM)
 
 install(PROGRAMS ${CARGO_TARGET_DIR}/release/watch-trace

@@ -14,7 +14,8 @@
 //!
 //! Parameters  profile, nav, planner, tracker, lidar, radar, voxels, amcl, ndt, ndt_ekf,
 //!             virtual_things: the launch's own choices, already checked (sim.launch.py,
-//!             car.launch.py fill them); period (2.0 s).
+//!             car.launch.py fill them); period (2.0 s); watch, trace, trace_dir (aav_watch:
+//!             with watch:=true it also publishes system/run_info/health, 1 Hz).
 //!
 //! It says what the launch asked for, not what is alive (/drivers/nav/track/status says
 //! which follower runs). The words are the run-info-core crate (no ROS).
@@ -26,6 +27,7 @@ use anyhow::{bail, Result};
 use rclrs::*;
 use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use run_info_core::{Choices, Switches};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -82,6 +84,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
         bail!("period:={period}: seconds above 0");
     }
     let choices = Choices::try_from(switches)?;
+    let watch = Watch::new(node)?;
     let msg = DiagnosticStatus {
         level: DiagnosticStatus::OK,
         name: "algorithms".to_owned(),
@@ -103,14 +106,20 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
             .transient_local(),
     )?;
     publisher.publish(msg.clone())?;
+    watch.published("system/algorithms");
     log_info!(node.logger(), "run_info: {}", msg.message);
     let again = Arc::clone(&publisher);
     let logger = node.logger().clone();
-    let timer =
-        node.create_timer_repeating(Duration::from_secs_f64(period).node_time(), move || {
-            if let Err(e) = again.publish(msg.clone()) {
-                log_warn!(&logger, "run_info: could not publish: {e}");
+    let every = Duration::from_secs_f64(period);
+    let sent = watch.clone();
+    let timer = node.create_timer_repeating(
+        every.node_time(),
+        watch.timer("republish", every, move || {
+            match again.publish(msg.clone()) {
+                Ok(()) => sent.published("system/algorithms"),
+                Err(e) => log_warn!(&logger, "run_info: could not publish: {e}"),
             }
-        })?;
-    Ok(vec![Box::new(publisher), Box::new(timer)])
+        }),
+    )?;
+    Ok(vec![Box::new(publisher), Box::new(timer), Box::new(watch)])
 }

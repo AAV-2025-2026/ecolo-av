@@ -66,6 +66,21 @@ ros2 run aav_watch watch-trace merge ~/aav-tests/trace > run.json   # then ui.pe
 
 Empty `~/aav-tests/trace` between runs: the merge reads every file in it.
 
+## Wired in (21 Dec)
+
+| Node | What it watches |
+|---|---|
+| `localization_health` | its 8 subscriptions and its tick |
+| `run_info` | its republish timer, what it sends on `/system/algorithms` |
+
+The safety locks stay unwired until step 5's numbers (the design's W10).
+
+## Is the arrow right?
+
+`examples/ping.rs`: one node sends at 50 Hz and takes it back, traced. 21 Dec, on Ben's
+Mac (Cyclone): 150 of 150 takes joined; the trace's publish and DDS's source stamp
+5 µs apart (median), 28 µs at most, well inside the merge's 2 ms window.
+
 ## Tests
 
 `cargo test -p watch-core` (no ROS): the numbers, lost messages, overruns, the trace file

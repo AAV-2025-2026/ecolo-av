@@ -39,6 +39,7 @@ The message: `name` algorithms, `level` OK, `message` one short line
 | `lidar`, `radar`, `voxels` | false | what navigation sees obstacles with |
 | `amcl`, `ndt`, `ndt_ekf` | false | the trial localizers |
 | `period` | 2.0 s | how often it says it again |
+| `watch`, `trace`, `trace_dir` | off | [aav_watch](../aav_watch/README.md): with `watch:=true`, `/system/run_info/health` (its timer's run time, what it sent) |
 
 ### Crates (Rust; the Python went on 15 Dec, git tag `save/python-fallbacks-2026-12-15`)
 

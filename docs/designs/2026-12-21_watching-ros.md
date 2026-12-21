@@ -206,13 +206,24 @@ incompatible QoS, message lost), which rclrs has the handle for but never calls.
 | 1 | this design | read |
 | 2 | `watch-core`: stats, process, trace writer, merge with arrows | `cargo test -p watch-core`; the cost test |
 | 3 | `watch-rclrs`: `Watch`, the wrappers, the health topic; `/system/<node>/health` in `interfaces.yaml` | `cargo build`; `cargo clippy -D warnings` |
-| 4 | wired into `localization_health` and `run_info`, `watch:=false` | their tests unchanged; one node by hand on domain 210 with `watch:=true`, the topic seen |
+| 4 | wired into `localization_health` and `run_info`, `watch:=false` | their tests unchanged; one node by hand on domain 210 with `watch:=true`, the topic seen. **Done 21 Dec** (see below) |
 | 5 | measured on Ravensim's s-course, on and off (`profile_run.py`) | under the budget; then on by default for `watch`, `trace` stays off |
 | 6 | every other Rust node, except the safety locks until 5's numbers are in | each package's tests |
 | 7 | the Health page; into row 1's store | `web-app` tests |
 | 8 | TF age, QoS mismatches, chrony, GPU, IO, tegrastats | the bench, then the Orin |
 
 ---
+
+## Built (21 Dec)
+
+| Step | Result |
+|---|---|
+| 2 | `watch-core`: 7 tests; **65 ns** per watched callback (release, Ben's Mac), budget 2 µs |
+| 3 | `watch-rclrs`, `watch-trace`; `/system/localization_health/health`, `/system/run_info/health` in the contract |
+| 4 | `run_info` (domain 213): its health seen, 10 runs a second at `period:=0.1`, 0.03 ms each. `localization_health` (domain 214, the IMU at 50 Hz from `ros2 topic pub`): 49.2 Hz, age 0.165 ms, lost 0, 0.022 ms a callback. `examples/ping.rs` (domain 215): 150 of 150 takes joined to their publish, 5 µs apart (median) |
+
+Not yet run: `pixi run build` and `colcon test` for the three packages (built with cargo
+only, against the main checkout's install); steps 5-8.
 
 ## Decided for now (21 Dec, Ben to check)
 
