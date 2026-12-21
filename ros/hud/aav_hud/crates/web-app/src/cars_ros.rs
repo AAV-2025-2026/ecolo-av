@@ -11,6 +11,7 @@
 //! | selected | sub | the views' `/localization/odom/local`, `/plan`, `/world/things` and (a virtual car) Ravensim's `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` ([`crate::views_ros::subscribe`], `--views` only) |
 //! | attached | sub | `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras asked for (the real car's previews; a virtual car's pictures) and the info pages' topics (feed-ros, watch only) ([`crate::views_ros::Attached`], `--views` only; 5 s after the last browser lets go, dropped) |
 //! | selected | sub | a second node `web_watch`: the page's own listener (panel-feed's [`RosSource::watch_only`]): the CAR, HOPS, NODES, ROS and Parts tabs' topics, and the graph once a second |
+//! | the Monitor open | sub | the Monitor's topics on `web_cars` ([`crate::monitor_ros`]; 10 s after the last ask, dropped) |
 //! | never | pub, calls, serves | **nothing**: no publisher, no client, no service, no rosout, no parameter services |
 //!
 //! On the real car's domain (42) every subscription is best-effort; on a virtual car's the
@@ -51,7 +52,8 @@ use crate::{
     contract::Contract,
     drive::WebDrive,
     feed::{self, TabsInput},
-    nodes,
+    monitor::{self, Monitor},
+    monitor_ros, nodes,
     parts::{PartsNews, PartsTab},
     parts_ros::{self, SharedCars},
     snapshot::PageCar,
@@ -133,6 +135,9 @@ struct Link {
     profile: &'static str,
     latest: Latest,
     wanted: Wanted,
+    /// The Monitor (the Car tab) and its subscriptions on `node`, made while it is open.
+    monitor: monitor::Shared,
+    monitor_subs: monitor_ros::Keeper,
     _listed: (
         Subscription<CarInfo>,
         Subscription<Parts>,
@@ -221,6 +226,12 @@ pub fn start(
         profile,
         latest: Arc::new(std::sync::RwLock::new(Arc::new("{}".to_owned()))),
         wanted: Arc::default(),
+        monitor: Monitor::shared(),
+        monitor_subs: monitor_ros::Keeper::new(if Kind::of_domain(domain) == Some(Kind::Real) {
+            views_ros::Cameras::Preview
+        } else {
+            views_ros::Cameras::Raw
+        }),
         _listed: (car, slots, pose, algorithms),
     };
     let other = OtherCar {
@@ -230,6 +241,7 @@ pub fn start(
             .as_ref()
             .map(|h| h.lock().unwrap_or_else(PoisonError::into_inner).door()),
         wanted: Arc::clone(&link.wanted),
+        monitor: Arc::clone(&link.monitor),
     };
     let spin_stop = Arc::clone(&stop);
     thread::Builder::new()
@@ -252,6 +264,10 @@ impl Link {
         let mut selected: Option<Selected> = None;
         while !stop.load(Ordering::SeqCst) {
             let now = Instant::now();
+            // The Monitor's subscriptions, while a browser has it open (best-effort).
+            if let Err(e) = self.monitor_subs.follow(&self.node, &self.monitor, now) {
+                eprintln!("aav_web: domain {}: the Monitor: {e:#}", self.plan.domain);
+            }
             let asked = self
                 .wanted
                 .lock()

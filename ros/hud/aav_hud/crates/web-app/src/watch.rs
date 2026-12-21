@@ -88,7 +88,7 @@ impl BodyStatus {
             .map(|(_, v)| v.as_str())
     }
 
-    fn number(&self, key: &str) -> Option<f64> {
+    pub(crate) fn number(&self, key: &str) -> Option<f64> {
         self.get(key)?
             .trim()
             .parse()
@@ -174,10 +174,69 @@ pub struct WatchView {
     pub body: Option<BodyView>,
 }
 
+/// Named lines of samples: at most one point every `step` s, the last `span` s kept.
+/// Watch's and the Monitor's ([`crate::monitor`]) graphs both keep theirs in one.
+#[derive(Debug)]
+pub struct Lines {
+    span: f64,
+    step: f64,
+    lines: BTreeMap<&'static str, VecDeque<(Instant, f64)>>,
+}
+
+impl Lines {
+    #[must_use]
+    pub fn new(span: f64, step: f64) -> Self {
+        Self {
+            span,
+            step,
+            lines: BTreeMap::new(),
+        }
+    }
+
+    /// One sample on `name`; a NaN is dropped, and so is one sooner than `step` after the
+    /// last. Whether it was kept.
+    pub fn push(&mut self, name: &'static str, value: f64, at: Instant) -> bool {
+        if !value.is_finite() {
+            return false;
+        }
+        let line = self.lines.entry(name).or_default();
+        if line
+            .back()
+            .is_some_and(|(t, _)| at.saturating_duration_since(*t).as_secs_f64() < self.step)
+        {
+            return false;
+        }
+        line.push_back((at, value));
+        while line
+            .front()
+            .is_some_and(|(t, _)| at.saturating_duration_since(*t).as_secs_f64() > self.span)
+        {
+            line.pop_front();
+        }
+        true
+    }
+
+    /// Every line, by name.
+    pub fn iter(&self) -> impl Iterator<Item = (&'static str, &VecDeque<(Instant, f64)>)> {
+        self.lines.iter().map(|(n, l)| (*n, l))
+    }
+
+    /// One line's samples, oldest first.
+    pub fn line(&self, name: &str) -> Option<&VecDeque<(Instant, f64)>> {
+        self.lines.get(name)
+    }
+}
+
+impl Default for Lines {
+    fn default() -> Self {
+        Self::new(SPAN, STEP)
+    }
+}
+
 /// The samples of the last [`SPAN`] s.
 #[derive(Debug, Default)]
 pub struct Watch {
-    lines: BTreeMap<&'static str, VecDeque<(Instant, f64)>>,
+    lines: Lines,
     body: Option<(BodyStatus, Instant)>,
     speeds: VecDeque<(Instant, f64)>,
 }
@@ -195,20 +254,7 @@ impl Watch {
         if name == "speed" {
             self.accel_from(value, at);
         }
-        let line = self.lines.entry(name).or_default();
-        if line
-            .back()
-            .is_some_and(|(t, _)| at.saturating_duration_since(*t).as_secs_f64() < STEP)
-        {
-            return;
-        }
-        line.push_back((at, value));
-        while line
-            .front()
-            .is_some_and(|(t, _)| at.saturating_duration_since(*t).as_secs_f64() > SPAN)
-        {
-            line.pop_front();
-        }
+        self.lines.push(name, value, at);
     }
 
     /// The acceleration from the speed's change over [`ACCEL_OVER`].
@@ -252,7 +298,7 @@ impl Watch {
                 .iter()
                 .map(|(name, pts)| {
                     (
-                        *name,
+                        name,
                         pts.iter()
                             .map(|(t, v)| [-now.saturating_duration_since(*t).as_secs_f64(), *v])
                             .filter(|p| p[0] >= -SPAN)

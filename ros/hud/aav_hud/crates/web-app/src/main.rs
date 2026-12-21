@@ -26,6 +26,8 @@
 //! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows; `/world/virtual/switch` (`std_srvs/SetBool`), the Lot's Virtual people ON/OFF (`slot=virtual&part=on|off`) |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
+//! | sub | the Monitor (the Car tab), only while a browser has it open: node `web_monitor` ([`monitor_ros`]): the actuators, ego's speed, the local EKF, the IMU, wheels, GPS, battery, level body, lidar, radar, the cameras' info and, with its pictures on, the cameras; best-effort; publishes nothing |
+//! | serves | `GET /api/monitor?car=&window=&since=&pictures=` (the Monitor's JSON, [`monitor`]) and `GET /api/monitor/picture?car=&name=` (a camera's JPEG) |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
 //! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
 //! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
@@ -55,6 +57,9 @@ mod lab_runs;
 mod ladder;
 mod map_live;
 mod maps;
+mod monitor;
+#[cfg(feature = "ros")]
+mod monitor_ros;
 mod nodes;
 mod parts;
 #[cfg(feature = "ros")]
@@ -351,6 +356,10 @@ fn main() -> Result<()> {
         cars: Arc::clone(&cars),
     };
     let feed = feed::start(args, &opts, contract, links)?;
+    // The Monitor (the Car tab): its own node, subscribing only while a browser has it open.
+    let own_monitor = monitor::Monitor::shared();
+    #[cfg(feature = "ros")]
+    let _monitor = monitor_ros::start_own(Arc::clone(&own_monitor), &stop, own)?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
@@ -422,6 +431,7 @@ fn main() -> Result<()> {
             esp32_direct: opts.esp32.as_deref().and_then(lab::esp32_direct_url),
             cars,
             others: Arc::new(other_cars),
+            own_monitor,
         },
         latest,
         Arc::clone(&stop),
@@ -449,6 +459,8 @@ struct OtherCar {
     latest: Latest,
     door: Option<views::Door>,
     wanted: Wanted,
+    /// Its Monitor (the Car tab), run while a browser has it open.
+    monitor: monitor::Shared,
 }
 
 impl OtherCar {
@@ -1163,6 +1175,57 @@ fn snapshot_for(
     (200, json)
 }
 
+/// The Monitor of the car `car=` names (the page's own without it), or why not.
+fn monitor_of(
+    query: Option<&str>,
+    own_monitor: &monitor::Shared,
+    cars: &SharedCars,
+    others: &Others,
+) -> Result<monitor::Shared, (u16, String)> {
+    let Some(named) = cars::query_car(query) else {
+        return Ok(Arc::clone(own_monitor));
+    };
+    let (domain, own) = named
+        .parse::<cars::CarId>()
+        .and_then(|id| {
+            let c = cars.lock().unwrap_or_else(|p| p.into_inner());
+            Ok((c.follow(&id)?, c.own()))
+        })
+        .map_err(|why| (404, why))?;
+    if domain == own {
+        return Ok(Arc::clone(own_monitor));
+    }
+    others
+        .get(&domain)
+        .map(|o| Arc::clone(&o.monitor))
+        .ok_or_else(|| (404, format!("domain {domain} isn't joined")))
+}
+
+/// `/api/monitor?car=<id>&window=&since=&pictures=`: that car's Monitor (it runs while
+/// asked), or why not.
+fn monitor_json(
+    query: Option<&str>,
+    own_monitor: &monitor::Shared,
+    cars: &SharedCars,
+    others: &Others,
+) -> (u16, String) {
+    match monitor_of(query, own_monitor, cars, others) {
+        Ok(m) => {
+            let ask = monitor::Ask::from_query(query);
+            let now = Instant::now();
+            let mut m = m.lock().unwrap_or_else(|p| p.into_inner());
+            m.ask(ask.pictures, now);
+            let view = m.view(now, ask.window, ask.since);
+            drop(m);
+            (
+                200,
+                serde_json::to_string(&view).unwrap_or_else(|_| "{}".into()),
+            )
+        }
+        Err((code, why)) => (code, serde_json::json!({ "error": why }).to_string()),
+    }
+}
+
 /// What the page's Drive tab hands the feed thread: an input and when it came.
 type DriveInputs = mpsc::Sender<(drive::Input, Instant)>;
 
@@ -1490,6 +1553,8 @@ struct Served {
     /// The car picker, and the other cars' domains (`--domains`).
     cars: SharedCars,
     others: Arc<Others>,
+    /// The page's own car's Monitor (the Car tab); the others' are in `others`.
+    own_monitor: monitor::Shared,
 }
 
 /// The web server, until `stop`: plain HTTP, and with [`Tls`] HTTPS beside it.
@@ -1507,6 +1572,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         esp32_direct,
         cars,
         others,
+        own_monitor,
     } = served;
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
@@ -1794,6 +1860,73 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             None => serde_json::Value::Null,
                         };
                         ([(header::CACHE_CONTROL, "no-store")], axum::Json(body))
+                    }
+                }),
+            )
+            .route(
+                "/api/monitor",
+                get({
+                    let (cars, others, mine) = (
+                        Arc::clone(&cars),
+                        Arc::clone(&others),
+                        Arc::clone(&own_monitor),
+                    );
+                    move |uri: Uri| {
+                        let (cars, others, mine) =
+                            (Arc::clone(&cars), Arc::clone(&others), Arc::clone(&mine));
+                        async move {
+                            let (code, json) = monitor_json(uri.query(), &mine, &cars, &others);
+                            (
+                                StatusCode::from_u16(code).unwrap_or(StatusCode::NOT_FOUND),
+                                [
+                                    (header::CONTENT_TYPE, "application/json"),
+                                    (header::CACHE_CONTROL, "no-store"),
+                                ],
+                                json,
+                            )
+                        }
+                    }
+                }),
+            )
+            .route(
+                "/api/monitor/picture",
+                get({
+                    let (cars, others, mine) = (
+                        Arc::clone(&cars),
+                        Arc::clone(&others),
+                        Arc::clone(&own_monitor),
+                    );
+                    move |uri: Uri| {
+                        let (cars, others, mine) =
+                            (Arc::clone(&cars), Arc::clone(&others), Arc::clone(&mine));
+                        async move {
+                            let jpeg = monitor_of(uri.query(), &mine, &cars, &others)
+                                .ok()
+                                .zip(monitor::query_camera(uri.query()))
+                                .and_then(|(m, name)| {
+                                    m.lock()
+                                        .unwrap_or_else(|p| p.into_inner())
+                                        .picture(name, Instant::now())
+                                });
+                            match jpeg {
+                                Some(j) => (
+                                    StatusCode::OK,
+                                    [
+                                        (header::CONTENT_TYPE, "image/jpeg"),
+                                        (header::CACHE_CONTROL, "no-store"),
+                                    ],
+                                    j.as_ref().clone(),
+                                ),
+                                None => (
+                                    StatusCode::NOT_FOUND,
+                                    [
+                                        (header::CONTENT_TYPE, "text/plain"),
+                                        (header::CACHE_CONTROL, "no-store"),
+                                    ],
+                                    b"no picture".to_vec(),
+                                ),
+                            }
+                        }
                     }
                 }),
             )
@@ -2820,6 +2953,7 @@ mod tests {
             latest: Arc::new(RwLock::new(Arc::new("{}".to_owned()))),
             door: None,
             wanted: Wanted::default(),
+            monitor: monitor::Monitor::shared(),
         };
         let others: Others = [(62, other.clone())].into_iter().collect();
         assert_eq!(
@@ -3321,6 +3455,54 @@ mod tests {
         // attached the voxels, the voxel map and its new cubes, the lidar and a camera (raw
         // or preview). The info pages' are feed-ros's, which only subscribes too.
         assert_eq!(node.matches("create_subscription(").count(), 17);
+    }
+
+    #[test]
+    fn the_monitor_never_writes_to_ros() {
+        let node = include_str!("monitor_ros.rs");
+        for writes in [
+            "create_publisher",
+            "create_client",
+            "create_service",
+            "create_action",
+            "publish(",
+        ] {
+            assert!(!node.contains(writes), "monitor_ros.rs has {writes}");
+        }
+        // The actuators (one for three), the speed asked, the odometry, the IMU, the
+        // wheels, the GPS, the battery, the level body, the lidar, the radar, the cameras'
+        // info (one for three); the pictures, preview or raw.
+        assert_eq!(node.matches("create_subscription(").count(), 13);
+        // Every one best-effort but a virtual car's raw pictures (as the views take them).
+        assert_eq!(node.matches(".reliable()").count(), 1);
+    }
+
+    #[test]
+    fn the_monitor_is_the_cars_asked_for() {
+        let cars: SharedCars = Arc::new(Mutex::new(cars::Cars::new(61, &[62])));
+        let mine = monitor::Monitor::shared();
+        let other = OtherCar {
+            latest: Arc::new(RwLock::new(Arc::new("{}".to_owned()))),
+            door: None,
+            wanted: Wanted::default(),
+            monitor: monitor::Monitor::shared(),
+        };
+        let others: Others = [(62, other.clone())].into_iter().collect();
+        let (code, json) = monitor_json(Some("window=10"), &mine, &cars, &others);
+        assert_eq!(code, 200, "{json}");
+        assert!(json.contains("\"actuators\""), "{json}");
+        // Asked: the page's own Monitor runs, the other's doesn't.
+        let now = Instant::now();
+        assert!(mine.lock().unwrap().wanted(now));
+        assert!(!other.monitor.lock().unwrap().wanted(now));
+        assert_eq!(
+            monitor_json(Some("car=62&pictures=0"), &mine, &cars, &others).0,
+            200
+        );
+        let m = other.monitor.lock().unwrap();
+        assert!(m.wanted(now) && !m.pictures_wanted(now));
+        drop(m);
+        assert_eq!(monitor_json(Some("car=63"), &mine, &cars, &others).0, 404);
     }
 
     #[test]
