@@ -125,7 +125,7 @@ current): after adding, moving or removing a package, run
 
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
-| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/rl-state`, `crates/views-wire`, `crates/web-app` | - | `test/` | `config/`, `launch/` |
+| [aav_hud](../ros/hud/aav_hud/README.md) | Rust | hud | `crates/debug-app`, `crates/debug-core`, `crates/hud-app`, `crates/hud-core`, `crates/map-app`, `crates/map-core`, `crates/panel-app`, `crates/panel-core`, `crates/panel-feed`, `crates/results-core`, `crates/rl-state`, `crates/views-wire`, `crates/web-app` | - | `test/` | `config/`, `launch/` |
 
 ## ros/view
 
