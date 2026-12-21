@@ -35,6 +35,9 @@ Into `~/aav-tests/nightly/` (never into git):
 | `scores.png` | the graph: a row a test; passes a night, each run's time, its closest |
 | `<date>/<time>-<test>-<n>/` | that run's own files and `print.log` |
 
+Each row also goes into the one store of results, `~/aav-tests/results/<computer>.jsonl`
+([results website](designs/2026-12-21_results-website.md)), beside every other test's runs.
+
 The columns of `scores.csv`:
 
 | Column | Means |

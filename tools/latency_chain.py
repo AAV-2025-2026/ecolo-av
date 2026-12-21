@@ -56,6 +56,8 @@ import course_run
 import courses
 import latency
 from profile_run import commit
+import results
+import results_import
 
 OUT = Path.home() / 'aav-tests' / 'latency'
 POST = course_run.PERSON          # 0.5 x 0.5 x 1.8 m
@@ -274,6 +276,7 @@ def main(argv=None):
         report += ['## Medians', '', medians(chains), '']
         print(medians(chains))
     (folder / 'latency.md').write_text('\n'.join(report))
+    results.keep(results_import.latency_record(folder / 'latency.md'))
     say(f'the report: {folder / "latency.md"}')
     return 0 if chains else 2
 

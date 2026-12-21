@@ -243,11 +243,9 @@ def perception_record(report, passed=None, at=None):
     numbers = perception_numbers(report.read_text())
     if not numbers:
         return None
-    return results.record('perception', 'perception', numbers, passed=passed,
-                          at=at or UNKNOWN, when=folder_time(report.parent.parent
-                                                             if report.parent.name.startswith(
-                                                                 'run-') else report.parent),
-                          files=[str(report)])
+    run = report.parent.parent if report.parent.name.startswith('run-') else report.parent
+    return results.record('perception', 'perception', numbers, passed=passed, at=at,
+                          when=folder_time(run), files=[str(report)])
 
 
 # ---- hard stop and any JSON score ----
@@ -272,7 +270,7 @@ def hard_stop_record(summary, folder, at=None, when=None):
     """Return the Record of a hard stop's `summary.json` (a dict)."""
     numbers = json_numbers({k: v for k, v in summary.items() if k not in ('seeds', 'verdict')})
     return results.record('hard-stop', 'hard-stop', numbers,
-                          passed=summary.get('verdict') == 'good', at=at or UNKNOWN,
+                          passed=summary.get('verdict') == 'good', at=at,
                           when=when or folder_time(folder),
                           note='' if summary.get('verdict') == 'good'
                           else str(summary.get('verdict', '')),
@@ -322,8 +320,32 @@ def run_all_record(folder, passed=None, at=None):
     if not report.exists():
         return None
     return results.record('run-all', 'run-all', run_all_numbers(report.read_text()),
-                          passed=passed, at=at or UNKNOWN, when=folder_time(folder),
+                          passed=passed, at=at, when=folder_time(folder),
                           files=[str(report)])
+
+
+# ---- sim-check ----
+
+def sim_check_record(checks, test='sim-check', wall_s=None, files=()):
+    """
+    Return the Record of a sim-check: [(name, ok, detail)], `ok` True, False or None (a note).
+
+    Each check a number, 1 passed or 0 not (the Safety tab's history of each), and the counts.
+    """
+    numbers, seen = [], set()
+    for name, ok, _ in checks:
+        key = slug(name)
+        if ok is None or key in seen:
+            continue
+        seen.add(key)
+        numbers.append(results.Number(f'check/{key}', 1 if ok else 0, '', 'higher'))
+    failed = sum(ok is False for _, ok, _ in checks)
+    numbers += [results.Number('checks/passed', sum(ok is True for _, ok, _ in checks), '',
+                               'higher'),
+                results.Number('checks/failed', failed, '', 'lower')]
+    note = '; '.join(f'{n}: {d}' for n, ok, d in checks if ok is False)[:500]
+    return results.record('sim-check', test, numbers, passed=failed == 0, wall_s=wall_s,
+                          note=note, files=files)
 
 
 # ---- the ladder ----
@@ -347,13 +369,15 @@ def backfill(tests=TESTS, criterion=CRITERION):
     found += [profile_folder(f) for f in sorted((tests / 'profile').glob('*'))]
     found += [latency_record(f) for f in sorted((tests / 'latency').glob('*/latency.md'))]
     reports = sorted((tests / 'perception').glob('*/run-*/perception.md'))
-    found += [perception_record(f) for f in reports]
+    found += [perception_record(f, at=UNKNOWN) for f in reports]
     for summary in sorted((tests / 'hard-stop').glob('*/summary.json')):
         try:
-            found.append(hard_stop_record(json.loads(summary.read_text()), summary.parent))
+            data = json.loads(summary.read_text())
+            found.append(hard_stop_record(data, summary.parent, at=UNKNOWN))
         except ValueError:
             pass
-    found += [run_all_record(f) for f in sorted((results.ROOT / 'bags').glob('*_run-all'))]
+    found += [run_all_record(f, at=UNKNOWN)
+              for f in sorted((results.ROOT / 'bags').glob('*_run-all'))]
     ladder = tests / 'ladder.yaml'
     if ladder.exists():
         import yaml

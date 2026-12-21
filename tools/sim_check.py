@@ -339,6 +339,7 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STARTED = time.monotonic()    # the check's wall time, for the results store
 # A private ROS domain, on this computer only, set before rclpy
 # starts: the check can't disturb a car, another laptop or someone else's simulator. The
 # domain is one nobody on this computer uses now (aav_io_mux domains: on 24 Oct a guard
@@ -369,6 +370,8 @@ from rclpy.node import Node  # noqa: E402
 from rclpy.parameter import Parameter  # noqa: E402
 from rclpy.parameter_client import AsyncParameterClient  # noqa: E402
 from rclpy.qos import qos_profile_sensor_data  # noqa: E402
+import results  # noqa: E402
+import results_import  # noqa: E402
 from robot_localization.srv import ToLL  # noqa: E402
 from sensor_msgs.msg import CameraInfo, Image, LaserScan, PointCloud2  # noqa: E402
 from sensor_msgs_py import point_cloud2  # noqa: E402
@@ -4476,6 +4479,10 @@ def main():
         print(f'| {name} | {"ℹ️" if ok is None else "✅" if ok else "❌"} | {detail} |')
     print_stops()
     print(f'\nThe launch log: {", ".join(logs)}')
+    # The one store (0.9): each check's pass, named by the flags it ran with.
+    results.keep(results_import.sim_check_record(
+        RESULTS, ' '.join(['sim-check'] + sorted(a for a in args if a.startswith('--'))),
+        wall_s=time.monotonic() - STARTED, files=logs))
     return 0 if all(ok is not False for _, ok, _ in RESULTS) else 1
 
 

@@ -162,3 +162,16 @@ def test_backfill_adds_once(tmp_path):
 def test_markdown_tables_are_read_apart():
     tables = imp.md_tables('| a | b |\n|---|---|\n| 1 | 2 |\n\ntext\n| c |\n|---|\n| 3 |\n')
     assert tables == [[{'a': '1', 'b': '2'}], [{'c': '3'}]]
+
+
+def test_sim_check_each_check_and_the_counts():
+    checks = [('start-up', True, 'up'), ('drive', False, 'stuck at 3 m'),
+              ('a note', None, 'the camera off'), ('drive', True, 'again')]
+    r = imp.sim_check_record(checks, 'sim-check --obstacle', wall_s=120)
+    assert names(r) == {'check/start-up': 1, 'check/drive': 0, 'checks/passed': 2,
+                        'checks/failed': 1}
+    assert (r.passed, r.test, r.note) == (False, 'sim-check --obstacle', 'drive: stuck at 3 m')
+
+
+def test_a_test_session_never_writes_the_real_store():
+    assert 'aav-tests' not in str(results.folder())

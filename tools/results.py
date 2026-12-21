@@ -191,6 +191,18 @@ def add(*args, **kwargs):
         return None
 
 
+def keep(record):
+    """Add a made record to the store; return it, or None. Never raises (as `add`)."""
+    if record is None:
+        return None
+    try:
+        write([record])
+        return record
+    except Exception as e:  # noqa: B902: a broken store must not stop a run
+        print(f'results: not stored: {e}', file=sys.stderr)
+        return None
+
+
 def read(where=None):
     """Return every record (dicts) of every computer's file, oldest first; bad lines skipped."""
     where = Path(where) if where else folder()

@@ -27,6 +27,7 @@ print). Schedule it on a Mac with launchd: docs/nightly.md.
 """
 
 import argparse
+from dataclasses import asdict
 import os
 from pathlib import Path
 import signal
@@ -36,6 +37,8 @@ import threading
 import time
 
 import nightly_scores as scores
+import results
+import results_import
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -173,6 +176,7 @@ def main(argv=None):
                 for n in range(1, args.runs + 1):
                     row = one_run(test, n, night, args.max_load)
                     scores.append(table, row)
+                    results.keep(results_import.nightly_record(asdict(row), night))
                     verdict = {'1': 'PASS', '0': 'FAIL'}.get(row.passed, 'no score')
                     say(f'{test} run {n}: {verdict} {row.gates} {row.note}')
         except KeyboardInterrupt:
