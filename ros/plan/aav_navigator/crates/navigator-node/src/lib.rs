@@ -13,6 +13,7 @@ use futures::stream;
 use map_core::earth::{Datum, LatLon, BUILT_IN_NAVSAT_YAML};
 use navigator::call::{follow_call, Called};
 use navigator::path::straight_back;
+use navigator::said::Repeats;
 use navigator::{
     Abort, BackUp as BackUpSettings, Command, FollowError, Mission, Navigator, Outcome, PlanError,
     Pose, ReplanFrom, Settings, Token, WaypointMode,
@@ -163,6 +164,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         logger: node.logger().clone(),
         ticks: 0,
         checking: false,
+        blocked_said: Repeats::default(),
         step: "idle",
         last_end: String::new(),
         done: (0, 0),
@@ -475,6 +477,8 @@ struct Waiting {
 /// The worker's payload.
 struct Core {
     nav: Navigator,
+    /// "the kept path is blocked": said once, then counted (`said`).
+    blocked_said: Repeats,
     frames: Frames,
     datum: Datum,
     /// map -> odom and odom -> base_link, each with when it arrived (s).
@@ -1079,14 +1083,21 @@ impl Core {
                 let promise: Promise<IsPathValid_Response> = client.call(&request).ok()?;
                 promise.await.ok().map(|r| r.is_valid)
             },
-            move |c: &mut Core, valid: Option<bool>, _now| {
+            move |c: &mut Core, valid: Option<bool>, now| {
                 c.checking = false;
                 if let Some(valid) = valid {
                     if !valid {
-                        log_warn!(
-                            &c.logger,
-                            "IsPathValid: the kept path is blocked: planning again"
-                        );
+                        if let Some(n) = c.blocked_said.came(now) {
+                            let times = if n > 1 {
+                                format!(" ({n} times since it was last said)")
+                            } else {
+                                String::new()
+                            };
+                            log_warn!(
+                                &c.logger,
+                                "IsPathValid: the kept path is blocked: planning again{times}"
+                            );
+                        }
                     }
                     c.nav.path_checked(made, valid);
                 }

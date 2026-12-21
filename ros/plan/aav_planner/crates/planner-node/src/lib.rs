@@ -726,7 +726,17 @@ impl Core {
                 .map_or(0, |(i, _)| i)
         });
         let blocked = grid.blocked_along(&points, from);
-        if blocked.is_empty() {
+        // The behaviour waits behind what blocks it (its `wait_behind`): a path planned
+        // holding the lane is the one to keep, not one to plan round it (20 Dec: "blocked:
+        // planning again" every tick, and the plans swung round a car crossing ahead). A
+        // path planned before the hold (a pass round it, clear or not) is planned again,
+        // held (20 Dec, Ravensim: a pass planned round a car before it drove off was kept,
+        // and the car followed it into the oncoming lane).
+        let hold = self.behind_heard.is_some_and(|t| now - t <= HOLD_FOR);
+        if hold && !self.held {
+            return invalid(Vec::new());
+        }
+        if blocked.is_empty() || hold {
             IsPathValid_Response {
                 is_valid: true,
                 invalid_pose_indices: Vec::new(),

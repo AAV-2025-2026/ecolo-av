@@ -342,14 +342,19 @@ impl Navigator {
 
     /// The path to ask IsPathValid about while it is kept, not replanned (the final
     /// approach, or a to-pose path still young enough): its `made` time (to name it in the
-    /// answer) and its poses. `None` elsewhere: the second's replan already checks the way.
+    /// answer) and its poses. `None` elsewhere: the second's replan already checks the way;
+    /// and once a path is found blocked, until the replan takes its place (20 Dec: asked
+    /// again every tick, the same "blocked" came back dozens of times a second).
     #[must_use]
     pub fn path_to_check(&self, now: f64, car: Option<&Pose>) -> Option<(f64, &[Pose])> {
         let a = self.active.as_ref()?;
         if !holding(a, car, now, &self.settings) {
             return None;
         }
-        a.path.as_ref().map(|h| (h.made, h.poses.as_slice()))
+        a.path
+            .as_ref()
+            .filter(|h| !h.blocked)
+            .map(|h| (h.made, h.poses.as_slice()))
     }
 
     /// IsPathValid's answer about the path made at `made`: a blocked path isn't kept, so

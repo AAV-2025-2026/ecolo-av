@@ -116,7 +116,7 @@ use behaviour_core::fence::Polygon;
 use behaviour_core::hypot;
 use behaviour_core::lanes::{self, LaneMap, SMOOTH};
 use behaviour_core::machine::{
-    diagnostic, Behaviour, Decision, Lock, Settings, State, Stop, StopReason, World,
+    diagnostic, Behaviour, Decision, Lock, Reason, Settings, State, Stop, StopReason, World,
 };
 use behaviour_core::paths::{
     active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, oncoming_near,
@@ -1597,6 +1597,13 @@ impl BehaviourNode {
         // lane while it says so (no pass, no lattice round it).
         let now = self.now();
         let fresh = self.p.things && now - self.things_time <= self.p.things_timeout;
+        // Held for something moving near (WAIT(moving): cross traffic, a person walking
+        // across), the car waits too: the planner holds the lane, never plans round a thing
+        // that moves (20 Dec: its plans swung wide round a car crossing ahead).
+        let moving = self
+            .decision
+            .as_ref()
+            .is_some_and(|d| d.state == State::Wait && d.reason == Reason::Moving);
         let behind = match self.traffic.wait.filter(|_| fresh) {
             Some(w) => format!(
                 "{:.1} m, {}, thing {}",
@@ -1604,6 +1611,7 @@ impl BehaviourNode {
                 w.why.as_str(),
                 w.id
             ),
+            None if moving => "0.0 m, moving".to_string(),
             None => "-".to_string(),
         };
         // Going round a person (20 Dec): the planner's pass is wider than a box's.

@@ -119,6 +119,8 @@ fn a_valid_path_is_kept_for_10_s() {
     nav.follower_heard(11.2);
     let (made, _) = nav.path_to_check(11.2, Some(&far)).expect("checked");
     nav.path_checked(made, false);
+    // Blocked: not asked about again (20 Dec: the same answer dozens of times a second).
+    assert!(nav.path_to_check(11.2, Some(&far)).is_none());
     plan_token(&nav.tick(11.2, Some(&far)));
 }
 

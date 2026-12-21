@@ -29,6 +29,7 @@ pub mod call;
 pub mod line;
 mod machine;
 pub mod path;
+pub mod said;
 
 pub use machine::{Navigator, Progress};
 
