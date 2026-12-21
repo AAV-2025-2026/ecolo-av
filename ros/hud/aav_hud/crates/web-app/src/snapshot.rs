@@ -9,7 +9,6 @@ use hud_core::{gps::FixKind, health::Health};
 use panel_core::{
     config::{PanelConfig, Topic},
     graphs::{Channel, Esp32Line, Hop, Line, Point},
-    rules::Kind,
     state::{Esp32Link, PanelState, Row as PanelRow},
 };
 use serde::Serialize;
@@ -319,43 +318,22 @@ pub fn facts(
     out
 }
 
-/// A row whose silence is normal, not a fault (Ben, 20 Dec): its word and why, or the
-/// health's own word. twist_mux passes a command only while someone drives, so a quiet mux
-/// is IDLE (a dead one shows on the Nodes tab); the simulator has no battery unless the
-/// ESP32 stand-in's kit runs (`esp32:=true` starts `mock_battery`).
-#[must_use]
-pub fn quiet_is_normal(
-    row: PanelRow,
-    word: &'static str,
-    kind: Kind,
-) -> (&'static str, Option<&'static str>) {
-    match (row, word) {
-        (PanelRow::Mux, "STALE" | "NEVER") => (
-            "IDLE",
-            Some("nobody is driving: twist_mux sends only while a driver does"),
-        ),
-        (PanelRow::Battery, "NEVER") if kind == Kind::Sim => (
-            "NONE",
-            Some("no battery in the simulator (esp32:=true starts its stand-in)"),
-        ),
-        _ => (word, None),
-    }
-}
-
 /// The snapshot at `now`.
 #[must_use]
 pub fn build(state: &PanelState, ros: Ros, nodes: nodes::Nodes, now: Instant) -> Snapshot {
     let rows = CAR_ROWS
         .iter()
         .map(|&row| {
-            let health = state.health(row, now);
-            let (word, why) = quiet_is_normal(row, health.word(), state.kind());
+            // panel-core's rule, the same as hw_panel's: a quiet twist_mux is IDLE.
+            let status = state.status(row, now);
             CarRow {
                 name: row.label(),
-                health: word,
-                age_s: health.age().map(|d| d.as_secs_f64()),
+                health: status.word(),
+                age_s: state.health(row, now).age().map(|d| d.as_secs_f64()),
                 rate_hz: state.rate(row, now),
-                detail: why.map_or_else(|| state.detail(row, now, None), str::to_owned),
+                detail: status
+                    .why()
+                    .map_or_else(|| state.detail(row, now, None), str::to_owned),
             }
         })
         .collect();
@@ -499,17 +477,6 @@ mod tests {
         let json = serde_json::to_string(&s).expect("serialises");
         assert!(json.contains("\"graphs\""));
         assert!(json.contains("\"delays\":{\"ego_to_mux\":null,\"pi_to_esp32\":null}"));
-    }
-
-    #[test]
-    fn a_quiet_mux_is_idle_and_the_sim_has_no_battery() {
-        let q = |row, word, kind| quiet_is_normal(row, word, kind).0;
-        assert_eq!(q(PanelRow::Mux, "STALE", Kind::Real), "IDLE");
-        assert_eq!(q(PanelRow::Mux, "OK", Kind::Real), "OK");
-        assert_eq!(q(PanelRow::Battery, "NEVER", Kind::Sim), "NONE");
-        // The real car's battery unheard is a fault.
-        assert_eq!(q(PanelRow::Battery, "NEVER", Kind::Real), "NEVER");
-        assert_eq!(q(PanelRow::Imu, "NEVER", Kind::Sim), "NEVER");
     }
 
     #[test]

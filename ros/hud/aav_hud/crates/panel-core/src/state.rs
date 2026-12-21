@@ -97,6 +97,55 @@ impl Row {
     }
 }
 
+/// A row's word on every screen (`hw_panel`, the map's HARDWARE page, the web page):
+/// its health, except where silence is normal and no fault (Ben, 20 Dec). twist_mux
+/// passes a command only while someone drives, so a quiet mux is IDLE (a dead one shows
+/// on the web page's Nodes tab); the simulator has no battery unless the ESP32
+/// stand-in's kit runs (`esp32:=true` starts `mock_battery`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowStatus {
+    /// Heard: OK, STALE or NEVER.
+    Heard(Health),
+    /// twist_mux quiet: nobody is driving.
+    Idle,
+    /// No battery: the simulator without the ESP32's stand-in.
+    NoBattery,
+}
+
+impl RowStatus {
+    /// `row`'s status from its health, on this kind of run.
+    #[must_use]
+    pub fn of(row: Row, health: Health, kind: Kind) -> Self {
+        match (row, health) {
+            (Row::Mux, Health::Stale(_) | Health::Never) => Self::Idle,
+            (Row::Battery, Health::Never) if kind == Kind::Sim => Self::NoBattery,
+            _ => Self::Heard(health),
+        }
+    }
+
+    /// Its word: OK, STALE, NEVER, IDLE or NONE.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Heard(h) => h.word(),
+            Self::Idle => "IDLE",
+            Self::NoBattery => "NONE",
+        }
+    }
+
+    /// Why a quiet row is normal; None for a heard one.
+    #[must_use]
+    pub fn why(self) -> Option<&'static str> {
+        match self {
+            Self::Heard(_) => None,
+            Self::Idle => Some("nobody is driving: twist_mux sends only while a driver does"),
+            Self::NoBattery => {
+                Some("no battery in the simulator (esp32:=true starts its stand-in)")
+            }
+        }
+    }
+}
+
 /// The car's speed, as far as the panel knows it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Speed {
@@ -469,6 +518,12 @@ impl PanelState {
             .health(now, self.stale_after)
     }
 
+    /// One row's word at `now`: its health, or why its silence is normal.
+    #[must_use]
+    pub fn status(&self, row: Row, now: Instant) -> RowStatus {
+        RowStatus::of(row, self.health(row, now), self.kind())
+    }
+
     /// Messages a second over the last 2 s, by arrival.
     #[must_use]
     pub fn rate(&self, row: Row, now: Instant) -> Option<f64> {
@@ -674,6 +729,37 @@ mod tests {
                 origin,
             }],
         })
+    }
+
+    #[test]
+    fn a_quiet_mux_is_idle_and_the_sim_has_no_battery() {
+        let t = Instant::now();
+        let mut s = state();
+        // Nobody driving: never heard, then quiet, is IDLE, not a fault.
+        assert_eq!(s.status(Row::Mux, t), RowStatus::Idle);
+        assert_eq!(s.status(Row::Mux, t).word(), "IDLE");
+        s.apply(
+            Update::Mux(Command {
+                speed: 0.5,
+                yaw_rate: 0.0,
+            }),
+            t,
+        );
+        assert_eq!(s.status(Row::Mux, t).word(), "OK");
+        assert!(s.status(Row::Mux, t).why().is_none());
+        let later = t + Duration::from_secs(5);
+        assert_eq!(s.status(Row::Mux, later), RowStatus::Idle);
+        // A sensor gone quiet is still STALE.
+        s.apply(Update::Counted(Row::Lidar), t);
+        assert_eq!(s.status(Row::Lidar, later).word(), "STALE");
+        // The battery: NONE in the simulator, NEVER (a fault) on the real car.
+        let k = |kind| RowStatus::of(Row::Battery, Health::Never, kind).word();
+        assert_eq!(k(Kind::Sim), "NONE");
+        assert_eq!(k(Kind::Real), "NEVER");
+        assert_eq!(
+            RowStatus::of(Row::Imu, Health::Never, Kind::Sim).word(),
+            "NEVER"
+        );
     }
 
     #[test]
