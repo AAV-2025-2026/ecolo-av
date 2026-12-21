@@ -777,6 +777,20 @@ A lot's stall lines lie 5 mm over the lot (`LOT_PAINT_Z`), as a road's over the 
 The campus world must be made again to take it (`pixi run campus`): not done here, it
 writes the main checkout's `maps/`. Left in TODO (0.8, 5f).
 
+### Checked (21 Dec)
+
+The campus made again (19 Dec), then `pixi run perception` once, with a probe on
+`/vehicle/sim/truth` and both ground clouds (a plane fitted to each).
+
+| Look | Before | Now |
+|---|---|---|
+| the body's tilt, largest (2,940 poses) | 0.95° roll, 0.46° pitch | 0.19° roll, 0.18° pitch |
+| the voxel map's fitted road (579 clouds) | 2-3 a run at about 1° | none over 0.5° |
+| the voxels' fitted road (573 clouds) | the same | none over 0.5° |
+| made up, turned boxes | - | 0, 0 |
+
+The lot's 2 cm step down from a road (`LOT_Z` against `ROAD_Z`) is not on this course.
+
 ## Pass or wait behind it (19 Dec, 0.8 row 5e)
 
 The rule and the cases: [stopping.md](stopping.md#pass-or-wait-behind-it-19-dec).
