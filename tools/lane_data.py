@@ -21,10 +21,10 @@ in the lane map the world draws no tarmac for).
 
 The paint comes from the same rules the worlds were made by: the road world's two white
 edge lines and its yellow centre line (road.lanes.yaml, two lanes since 20 Dec), and the
-campus's white edge lines EDGE_INSET in from the kerb and its yellow dashed centre (tools/campus_world.py). `--lanemap`: from the worlds' lane layers
-instead (`painted_layer`, through lanelet-map's lanemap-json; the lane layer plan). A pose
-is left out when a road crossing the car's way is in view (its paint would be in the
-picture, unlabelled).
+campus's white edge lines EDGE_INSET in from the kerb and its yellow dashed centre
+(tools/campus_world.py). `--lanemap`: from the worlds' lane layers instead (`painted_layer`,
+through lanelet-map's lanemap-json; the lane layer plan). A pose is left out when a road
+crossing the car's way is in view (its paint would be in the picture, unlabelled).
 
 What it writes in --out (outside git, as models/ is):
 

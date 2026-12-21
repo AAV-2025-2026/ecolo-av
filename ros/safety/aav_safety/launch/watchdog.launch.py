@@ -55,7 +55,7 @@ def generate_launch_description():
                               description='true on it: the car is on its stands (the '
                                           "wheels' cross check pauses); empty: never"),
         DeclareLaunchArgument('stands_max_age', default_value='0.0',
-                              description="s a true on stands_topic counts; 0: latched"),
+                              description='s a true on stands_topic counts; 0: latched'),
         DeclareLaunchArgument('watchdog_impl', default_value=vehicle.DEFAULT_WATCHDOG_IMPL,
                               description='rust (aav_watchdog; the Python removed '
                                           '20 Nov)'),

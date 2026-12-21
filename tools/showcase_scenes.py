@@ -51,7 +51,7 @@ class Run:
     windows: bool = False
 
     def chase(self) -> List[str]:
-        """The launch switch for the chase camera alone, with windows; none headless."""
+        """Return the launch switch for the chase camera alone, with windows; none headless."""
         return ['cameras:=chase'] if self.windows else []
 
     def folder(self, scene: 'Scene') -> Path:

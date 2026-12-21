@@ -51,7 +51,8 @@ def binary():
 
 
 def lane_map():
-    # aav_sim_models's road world: two lanes, the east one along y = 0. Its source copy, if not installed.
+    # aav_sim_models's road world: two lanes, the east one along y = 0. Its source copy, if
+    # not installed.
     try:
         share = get_package_share_directory('aav_sim_models')
         path = os.path.join(share, 'worlds', 'road.lanes.yaml')

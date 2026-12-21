@@ -20,7 +20,7 @@ A lane's centre:
 | Road | Its lane's centre |
 |---|---|
 | one lane | the road's centre line |
-| two-way, two lanes (the road world) | halfway from the centre line to the right edge line, as the car faces |
+| two-way, two lanes (the road world) | halfway from the centre to the right edge line |
 | one-way, two lanes | the nearer of the two lane centres, the same distance either side |
 
 Units: m, rad, s. The map frame, x east, y north.

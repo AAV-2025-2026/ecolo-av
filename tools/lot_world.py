@@ -38,7 +38,7 @@ from pathlib import Path
 import random
 import sys
 
-from proving_ground import CONCRETE, TARMAC, WHITE, World, colour, obj_text
+from proving_ground import colour, CONCRETE, obj_text, TARMAC, WHITE, World
 import road_world
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -59,7 +59,7 @@ GRASS_Z, ROAD_Z, PAINT_Z = road_world.GRASS_Z, road_world.ROAD_Z, road_world.PAI
 
 
 def paint(world):
-    """The tarmac, the area's line round it, and stalls along the north side."""
+    """Paint the tarmac, the area's line round it, and stalls along the north side."""
     x0, x1, y0, y1 = TARMAC_XY
     world.box('lot', 'tarmac', ((x0 + x1) / 2, (y0 + y1) / 2, ROAD_Z - 0.002),
               (x1 - x0, y1 - y0, 0.004), TARMAC)
@@ -81,7 +81,7 @@ def paint(world):
 
 
 def kerbs(world):
-    """A kerb round the tarmac, and lamps outside it: for the cameras only."""
+    """Add a kerb round the tarmac, and lamps outside it: for the cameras only."""
     x0, x1, y0, y1 = TARMAC_XY
     wide, tall = KERB
     for name, at, size in (
@@ -143,16 +143,18 @@ def build():
 
 
 def world_sdf(models):
-    """The road world's SDF (its sky, sun, grass and datum), with this header and models."""
+    """Return the road world's SDF (sky, sun, grass, datum) with this header and models."""
     a0, a1, b0, b1 = AREA
+    tx0, tx1, ty0, ty1 = TARMAC_XY
     text = road_world.world_sdf(models)
     start, end = text.index('<!--'), text.index('-->') + 3
     header = f"""<!--
   The lot world: MADE by tools/lot_world.py (Ben, 20 Dec: RUN ALL with a picture); change
   that and run it again, never this file (tools/tests/test_lot_world.py checks).
 
-    the lot        open tarmac, x = {TARMAC_XY[0]:g} to {TARMAC_XY[1]:g}, y = {TARMAC_XY[2]:g} to {TARMAC_XY[3]:g} m; RUN ALL's area
-                   (x = {a0:g} to {a1:g}, y = {b0:g} to {b1:g} m) lined in white, stalls along the north
+    the lot        open tarmac, x = {tx0:g} to {tx1:g}, y = {ty0:g} to {ty1:g} m; RUN ALL's
+                   area (x = {a0:g} to {a1:g}, y = {b0:g} to {b1:g} m) lined in white,
+                   stalls along the north
     around it      a kerb and lamps (the cameras only), grass, trees 12 m and more off the
                    tarmac, buildings 30 m and more
 

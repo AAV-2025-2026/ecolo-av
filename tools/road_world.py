@@ -47,7 +47,7 @@ from pathlib import Path
 import random
 import sys
 
-from proving_ground import CONCRETE, GRASS, TARMAC, WHITE, World, colour, obj_text
+from proving_ground import colour, CONCRETE, GRASS, obj_text, TARMAC, WHITE, World
 
 ROOT = Path(__file__).resolve().parent.parent
 WORLDS = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds'
@@ -84,7 +84,7 @@ GRASS_Z, ROAD_Z, PAINT_Z = -0.02, -0.01, -0.004
 
 
 def paint(world):
-    """The tarmac, the edge lines, the dashed centre line and the stop line."""
+    """Paint the tarmac, the edge lines, the dashed centre line and the stop line."""
     length, middle = X1 - X0, (X0 + X1) / 2
     world.box('road', 'tarmac', (middle, CENTRE_Y, ROAD_Z - 0.002), (length, WIDTH, 0.004), TARMAC)
     for model, y in (('right_line', EAST_Y - LANE / 2), ('left_line', CENTRE_Y + LANE)):
@@ -101,7 +101,7 @@ def paint(world):
 
 
 def kerbs(world):
-    """The kerbs and sidewalks either side, for the cameras only."""
+    """Add the kerbs and sidewalks either side, for the cameras only."""
     length, middle = X1 - X0, (X0 + X1) / 2
     wide, tall = KERB
     for side, edge, sign in (('south', RIGHT_EDGE, -1.0), ('north', LEFT_EDGE, 1.0)):
@@ -153,16 +153,23 @@ def scenery(world):
 
 def lanes_yaml():
     """Return road.lanes.yaml: aav_description lane_map.py's format."""
-    return f"""# The road world's lane map (road.sdf; MADE by tools/road_world.py: change that, not this).
-# The format: aav_description lane_map.py. A two-way road, one lane each way (Ben, 20 Dec),
-# {LANE:g} m between the painted lines' centres, {EDGE_INSET:g} m of tarmac outside each edge
-# line, its middle (the dashed centre line) along y = {CENTRE_Y:g} from x = {X0:g} to {X1:g} m;
-# the east lane's centre on y = {EAST_Y:g}, where the car starts (and the bench's road).
-# The behaviour planner reads it with sim.launch.py lane_map:=world, and its stops with
-# map_stops:=world (the default): the stop sign's line, at the sign (road.sdf: {STOP_X:g} m
-# east), for the traffic going east (heading 0 rad), across the east lane. The pretty
-# pictures paint its lines (aav_sim_cameras, camera_core paint.rs).
-roads:
+    head = [
+        "The road world's lane map (road.sdf; MADE by tools/road_world.py: change that, "
+        'not this).',
+        'The format: aav_description lane_map.py. A two-way road, one lane each way '
+        '(Ben, 20 Dec),',
+        f"{LANE:g} m between the painted lines' centres, {EDGE_INSET:g} m of tarmac outside "
+        'each edge',
+        f'line, its middle (the dashed centre line) along y = {CENTRE_Y:g} from x = {X0:g} to '
+        f'{X1:g} m;',
+        f"the east lane's centre on y = {EAST_Y:g}, where the car starts (and the bench's "
+        'road).',
+        'The behaviour planner reads it with sim.launch.py lane_map:=world, and its stops with',
+        "map_stops:=world (the default): the stop sign's line, at the sign (road.sdf: "
+        f'{STOP_X:g} m',
+        'east), for the traffic going east (heading 0 rad), across the east lane. The pretty',
+        'pictures paint its lines (aav_sim_cameras, camera_core paint.rs).']
+    return ''.join(f'# {line}\n' for line in head) + f"""roads:
 - name: road
   width: {WIDTH:g}        # m, kerb to kerb: the tarmac
   edge_inset: {EDGE_INSET:g}   # m from the tarmac's edge to the painted line's centre
@@ -221,7 +228,7 @@ def lanemap_files():
         out[f'lanemap/{name}.yaml'] = text
     out['chunks.yaml'] = (
         '# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j\n'
-        '# (map-tiles; docs/map-tiles.md). The road world\'s lane layer alone: MADE by\n'
+        "# (map-tiles; docs/map-tiles.md). The road world's lane layer alone: MADE by\n"
         '# tools/road_world.py. layers: each layer and its number of chunk files.\n'
         'version: 3\norigin:\n- -64.0\n- -64.0\nsize: 64.0\nlayers:\n'
         f'  lanemap: {len(files)}\nnext_id: 100\n')
@@ -254,16 +261,17 @@ def build():
 def world_sdf(models):
     x0, x1, y0, y1 = GROUND
     sx, sy, cx, cy = x1 - x0, y1 - y0, (x0 + x1) / 2, (y0 + y1) / 2
+    c, sgx, sgy = CENTRE_Y, SIGN[0], -SIGN[1]
     return f"""<?xml version="1.0"?>
 <!--
   The road world: MADE by tools/road_world.py (Ben, 20 Dec: two lanes, trees and grass);
   change that and run it again, never this file (tools/tests/test_road_world.py checks).
 
     the road       two-way, one lane each way, {LANE:g} m between the lines, east along
-                   y = {CENTRE_Y:g} (the dashed centre line) from x = {X0:g} to {X1:g} m; the east lane's
+                   y = {c:g} (the dashed centre line) from x = {X0:g} to {X1:g} m; the east lane's
                    centre on y = {EAST_Y:g}, where the car starts: the bench's road
                    (aav_bench/config/bench.yaml); kerbs and sidewalks for the cameras
-    a stop sign    {SIGN[0]:g} m east, {-SIGN[1]:g} m right of the east lane's centre, facing the traffic;
+    a stop sign    {sgx:g} m east, {sgy:g} m right of the east lane's centre, facing the traffic;
                    its stop line across the east lane (models/stop_sign)
     an obstacle    off by default: ravensim.launch.py obstacle:=true puts the bench's 1 m box
                    in the east lane at x = 15-16 m (models/obstacle)

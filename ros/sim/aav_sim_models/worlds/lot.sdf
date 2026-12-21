@@ -3,8 +3,9 @@
   The lot world: MADE by tools/lot_world.py (Ben, 20 Dec: RUN ALL with a picture); change
   that and run it again, never this file (tools/tests/test_lot_world.py checks).
 
-    the lot        open tarmac, x = -5 to 65, y = -5 to 41 m; RUN ALL's area
-                   (x = 0 to 60, y = 0 to 36 m) lined in white, stalls along the north
+    the lot        open tarmac, x = -5 to 65, y = -5 to 41 m; RUN ALL's
+                   area (x = 0 to 60, y = 0 to 36 m) lined in white,
+                   stalls along the north
     around it      a kerb and lamps (the cameras only), grass, trees 12 m and more off the
                    tarmac, buildings 30 m and more
 

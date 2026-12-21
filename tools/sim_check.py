@@ -3931,8 +3931,6 @@ def attached(checks, label):
         if nav_up:
             for check in checks:
                 check(probe)
-            if no_touch:
-                result(f'nothing touched{tag}', not probe.contacts, touched(probe.contacts))
     finally:
         probe.destroy_node()
         rclpy.try_shutdown()
@@ -4039,6 +4037,8 @@ def session(launch_args, checks, log_path, label='', ignore=(), radar=True, spin
                            'spine' if spine and road else 'road' if road else 'sim')
             for check in checks:
                 check(probe)
+            if no_touch:
+                result(f'nothing touched{tag}', not probe.contacts, touched(probe.contacts))
     finally:
         probe.destroy_node()
         rclpy.try_shutdown()

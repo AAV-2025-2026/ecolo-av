@@ -1467,7 +1467,7 @@ def generate_launch_description():
         DeclareLaunchArgument('cameras', default_value=car_files.CHOSEN,
                               description='false: no cameras, so Ravensim runs on a '
                               'computer with no GPU (the parts that read them are refused); '
-                              'chase: only the chase camera (the car\'s own off); '
+                              "chase: only the chase camera (the car's own off); "
                               "empty: the car file's cameras slot, else true"),
         DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='a simulated 16-beam roof lidar, on '
