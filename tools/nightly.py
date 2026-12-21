@@ -176,7 +176,7 @@ def main(argv=None):
                 for n in range(1, args.runs + 1):
                     row = one_run(test, n, night, args.max_load)
                     scores.append(table, row)
-                    results.keep(results_import.nightly_record(asdict(row), night))
+                    results.keep(results_import.nightly_record, asdict(row), night)
                     verdict = {'1': 'PASS', '0': 'FAIL'}.get(row.passed, 'no score')
                     say(f'{test} run {n}: {verdict} {row.gates} {row.note}')
         except KeyboardInterrupt:

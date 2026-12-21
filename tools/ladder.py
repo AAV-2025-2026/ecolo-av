@@ -270,7 +270,7 @@ def record(rung, place, result, path=None, report='', note='', override='', when
     os.replace(path + '.new', path)
     import results
     import results_import
-    results.keep(results_import.ladder_record(entry))
+    results.keep(results_import.ladder_record, entry)
     return entry
 
 

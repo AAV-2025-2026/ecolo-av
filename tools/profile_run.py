@@ -156,10 +156,7 @@ def main(argv=None):
              '', usage_maths.table(usage), '']
     (folder / 'profile.md').write_text('\n'.join(lines))
     # The one store (0.9): the same record a backfill makes, with this run's load and time.
-    record = results_import.profile_folder(folder)
-    if record is not None:
-        record.load, record.wall_s = busy, round(wall, 1)
-        results.keep(record)
+    results.keep(results_import.profile_folder, folder, busy=busy, wall_s=wall)
     say(f'the course: {verdict}, {wall:.0f} s{"; " + note if note else ""}')
     print(usage_maths.table(usage, top=TOP))
     say(f'every program: {folder / "profile.md"}')

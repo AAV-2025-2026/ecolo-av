@@ -586,7 +586,7 @@ def main(argv=None):
     for line in lines:
         say(line)
     (out / 'hidden-vs-found.txt').write_text('\n'.join(the_plan.lines() + lines) + '\n')
-    results.keep(results_import.run_all_record(out, passed=passed))
+    results.keep(results_import.run_all_record, out, passed=passed)
     if not args.keep:
         for b in (b for bags in runs.values() for b in bags):
             shutil.move(str(b), out / b.name)

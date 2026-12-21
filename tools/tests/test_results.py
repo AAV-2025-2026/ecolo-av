@@ -76,3 +76,13 @@ def test_add_never_raises(monkeypatch, capsys, tmp_path):
 def test_commit_reads_this_checkout():
     head, dirty = results.commit()
     assert len(head) >= 7 and isinstance(dirty, bool)
+
+
+def test_keep_makes_the_record_itself_so_a_bad_file_never_stops_a_run(capsys):
+    def broken():
+        raise KeyError('rung')
+    assert results.keep(broken) is None
+    assert 'not stored' in capsys.readouterr().err
+    assert results.keep(lambda: None) is None
+    assert results.keep(one).test == 'perception'
+    assert len(results.read()) == 1

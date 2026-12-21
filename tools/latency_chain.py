@@ -276,7 +276,7 @@ def main(argv=None):
         report += ['## Medians', '', medians(chains), '']
         print(medians(chains))
     (folder / 'latency.md').write_text('\n'.join(report))
-    results.keep(results_import.latency_record(folder / 'latency.md'))
+    results.keep(results_import.latency_record, folder / 'latency.md')
     say(f'the report: {folder / "latency.md"}')
     return 0 if chains else 2
 

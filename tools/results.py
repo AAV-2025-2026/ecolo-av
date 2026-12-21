@@ -110,17 +110,18 @@ class Record:
     numbers: list = field(default_factory=list)
     files: list = field(default_factory=list)
     note: str = ''
-    id: str = ''  # noqa: A003: the store's own field name
+    run_id: str = ''    # the store's `id`
     v: int = VERSION
 
     def __post_init__(self):
-        if not self.id:
+        if not self.run_id:
             stamp = re.sub(r'[^0-9T]', '', self.time[:19])
-            self.id = '-'.join([stamp, self.tool, slug(self.test), self.machine])
+            self.run_id = '-'.join([stamp, self.tool, slug(self.test), self.machine])
 
     def as_dict(self):
         """Return the record as one JSON object's dict, its numbers finite only."""
         out = asdict(self)
+        out['id'] = out.pop('run_id')
         out['numbers'] = [asdict(n) for n in self.numbers if math.isfinite(n.value)]
         return out
 
@@ -168,10 +169,10 @@ def write(records, file=None):
     have, added = ids(file), 0
     with open(file, 'a') as f:
         for r in records:
-            if r.id in have:
+            if r.run_id in have:
                 continue
             f.write(json.dumps(r.as_dict(), separators=(',', ':')) + '\n')
-            have.add(r.id)
+            have.add(r.run_id)
             added += 1
     return added
 
@@ -186,19 +187,28 @@ def add(*args, **kwargs):
         r = record(*args, **kwargs)
         write([r])
         return r
-    except Exception as e:  # noqa: B902: a broken store must not stop a run
+    except TROUBLE as e:
         print(f'results: not stored: {e}', file=sys.stderr)
         return None
 
 
-def keep(record):
-    """Add a made record to the store; return it, or None. Never raises (as `add`)."""
-    if record is None:
-        return None
+# What a store or a tool's files can raise; any of them is said, and the run goes on.
+TROUBLE = (OSError, TypeError, ValueError, KeyError, IndexError, AttributeError)
+
+
+def keep(make, *args, **kwargs):
+    """
+    Add a record to the store; return it, or None. Never raises (as `add`).
+
+    `make`: a Record, or a function that makes one (or None) from `args`: made here, so a
+    tool's file read wrong can't stop the tool either.
+    """
     try:
-        write([record])
+        record = make(*args, **kwargs) if callable(make) else make
+        if record is not None:
+            write([record])
         return record
-    except Exception as e:  # noqa: B902: a broken store must not stop a run
+    except TROUBLE as e:
         print(f'results: not stored: {e}', file=sys.stderr)
         return None
 

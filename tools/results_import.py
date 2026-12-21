@@ -152,7 +152,7 @@ def profile_numbers(programs):
     return out
 
 
-def profile_folder(folder):
+def profile_folder(folder, busy=None, wall_s=None):
     """Return the Record of a `pixi run profile` folder (samples.csv), or None."""
     folder = Path(folder)
     try:
@@ -175,8 +175,8 @@ def profile_folder(folder):
     return results.record(
         'profile', course, profile_numbers({n: (statistics.fmean(c), mb[n])
                                             for n, c in cpu.items()}),
-        passed=passed, at=at_commit(text), when=folder_time(folder), busy=None,
-        files=[str(report)])
+        passed=passed, at=at_commit(text), when=folder_time(folder), busy=busy,
+        wall_s=wall_s, files=[str(report)])
 
 
 # ---- nightly ----
@@ -201,7 +201,7 @@ def nightly_record(row, folder=None):
                        at=plain_commit(row.get('commit')), when=when,
                        busy=number(row.get('load', '')), wall_s=number(row.get('wall_s', '')),
                        note=row.get('note', ''), files=[str(folder)] if folder else [])
-    r.id += f'-{row.get("run", 1)}'
+    r.run_id += f'-{row.get("run", 1)}'
     return r
 
 
@@ -443,7 +443,7 @@ def main(argv=None):
     found = [r for r in found if r is not None]
     if args.dry_run:
         for r in found:
-            print(f'{r.id}: {len(r.numbers)} numbers, passed {r.passed}')
+            print(f'{r.run_id}: {len(r.numbers)} numbers, passed {r.passed}')
         return 0
     added = results.write(found)
     print(f'results: {added} added, {len(found) - added} already there ({results.path()})')

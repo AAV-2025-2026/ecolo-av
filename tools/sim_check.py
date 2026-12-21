@@ -4480,9 +4480,9 @@ def main():
     print_stops()
     print(f'\nThe launch log: {", ".join(logs)}')
     # The one store (0.9): each check's pass, named by the flags it ran with.
-    results.keep(results_import.sim_check_record(
-        RESULTS, ' '.join(['sim-check'] + sorted(a for a in args if a.startswith('--'))),
-        wall_s=time.monotonic() - STARTED, files=logs))
+    results.keep(results_import.sim_check_record, RESULTS,
+                 ' '.join(['sim-check'] + sorted(a for a in args if a.startswith('--'))),
+                 wall_s=time.monotonic() - STARTED, files=logs)
     return 0 if all(ok is not False for _, ok, _ in RESULTS) else 1
 
 

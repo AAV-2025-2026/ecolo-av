@@ -267,7 +267,7 @@ def main(argv=None):
     summary = pool(runs)
     with open(os.path.join(out, 'summary.json'), 'w') as f:
         json.dump(summary, f, indent=1)
-    results.keep(results_import.hard_stop_record(summary, out))
+    results.keep(results_import.hard_stop_record, summary, out)
     print(json.dumps(summary, indent=1))
     print(f"hard stop: {summary['verdict']} ({out})")
     return 0 if summary['verdict'] == 'good' else 1

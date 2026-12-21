@@ -76,7 +76,7 @@ def test_nightly_rows_each_a_record(tmp_path):
     assert names(first) == {'time_s': 110.9, 'closest_m': 3.17, 'cpu_pct': 250.0,
                             'mem_mb': 2100.0, 'gates': 5.0}
     assert (first.passed, first.load, first.commit) == (True, 1.2, 'b3f27d1')
-    assert first.id != second.id and second.passed is None and second.note == 'no campus'
+    assert first.run_id != second.run_id and second.passed is None and second.note == 'no campus'
 
 
 PERCEPTION = """# Perception: perception
