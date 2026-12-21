@@ -14,12 +14,14 @@ map, the car standing at the origin (map = odom), an empty lidar scan, and one g
 | every parameter of each of the five nodes | equal, name by name (step 3) |
 | the global and local costmaps (raw, 0-255), from the goal on | the same cells, byte for byte |
 | the first plan (/plan) | the same poses, to the bit (its stamp is each run's clock) |
-| the follower's command (cmd_vel_nav) | the same at each tick both heard, to 1e-6 |
+| the follower's command (cmd_vel_nav) | the same at each tick both heard, to 1e-6 (*) |
 | the smoother's (/drivers/nav/cmd_vel) | the same at each tick both heard, to 1e-6 |
 
 The commands are matched by their stamp less the goal's: the clock moves 0.05 s a step
 and waits for the follower's answer, but a tick may go unheard, so only the ticks both
 runs heard are compared (most of them, checked).
+(*) Once lined up by one offset for the whole run: a late first plan starts one run's
+stream a tick or two later.
 
 Needs the workspace built and sourced: `colcon test` runs it.
 """
@@ -255,6 +257,26 @@ def shifted(stamp, both, a, g):
     return any(same(a[stamp], g[n]) or same(g[stamp], a[n]) for n in near)
 
 
+def aligned(a, g, most=10):
+    """
+    Return g re-keyed onto a's ticks by the whole-tick offset that matches most.
+
+    The follower answers once its first plan is in; on a busy computer (CI's ARM, 20 Dec)
+    one run's plan may come a tick or two later, so its whole stream starts later. The
+    answers must still be the same, only shifted: one offset for the whole run, at most
+    `most` ticks (50 ms each), and the stamps are ms since the goal.
+    """
+    keys = sorted(g)
+    best, best_hits = 0, -1
+    for d in range(-most, most + 1):
+        hits = sum(1 for i, s in enumerate(keys) if 0 <= i + d < len(keys)
+                   and keys[i + d] in a and same(a[keys[i + d]], g[s]))
+        if hits > best_hits:
+            best, best_hits = d, hits
+    return {keys[i + best]: g[s] for i, s in enumerate(keys)
+            if 0 <= i + best < len(keys)}, best
+
+
 def test_the_group_answers_as_the_five_programs():
     domain = os.environ.get('AAV_TEST_DOMAIN') or str(160 + os.getpid() % 40)
     os.environ.update(ROS_DOMAIN_ID=domain, ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
@@ -280,8 +302,16 @@ def test_the_group_answers_as_the_five_programs():
         assert grids_a[which] == grids_g[which], f'the {which} costmaps differ'
     assert plans_a and plans_g, 'no plan'
     assert plans_a[0] == plans_g[0], 'the first plans differ'
+    shift = 0
     for which in ('follower', 'smoother'):
         a, g = cmds_a[which], cmds_g[which]
+        if which == 'follower':
+            g, shift = aligned(a, g)
+            print(f'follower: the group run lined up {shift} ticks over')
+        else:
+            keys = sorted(g)
+            g = {keys[i + shift]: g[s] for i, s in enumerate(keys)
+                 if 0 <= i + shift < len(keys)}
         both = sorted(set(a) & set(g))
         print(f'{which}: {len(a)} alone, {len(g)} in the group, {len(both)} both')
         assert len(both) >= 0.8 * min(len(a), len(g)) > 0, f'{which}: few common ticks'

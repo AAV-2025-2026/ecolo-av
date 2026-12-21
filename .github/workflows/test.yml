@@ -75,7 +75,7 @@ jobs:
     # !cancelled(): runs even if the job changes failed (then the full run)
     if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.repository != 'AAV-2025-2026/ecolo-av') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 140
     env:
       DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
     steps:
@@ -125,11 +125,12 @@ jobs:
           rm -rf build/*/target/*/build/rclrs-* build/*/target/*/.fingerprint/rclrs-* \
                  build/*/target/*/build/rosidl_runtime_rs-* \
                  build/*/target/*/.fingerprint/rosidl_runtime_rs-*
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
         if: env.DOCS_ONLY != 'true'
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: Save the Rust cache, even if a later step fails
         if: always() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -205,7 +206,7 @@ jobs:
   mac:
     if: (github.event_name == 'schedule' && github.repository == 'AAV-2025-2026/ecolo-av') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v5
       - name: Install Pixi
@@ -233,10 +234,11 @@ jobs:
           echo "RUSTC_WRAPPER=$HOME/.pixi/bin/sccache" >> "$GITHUB_ENV"
           echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
           echo "SCCACHE_CACHE_SIZE=6G" >> "$GITHUB_ENV"
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: sccache's hits after the build
         if: always()
@@ -280,7 +282,7 @@ jobs:
     # Skipped for a docs-only change; !cancelled(): runs even if changes failed.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' && github.event_name != 'schedule' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.repository != 'AAV-2025-2026/ecolo-av') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v5
       - name: Install Pixi
@@ -326,10 +328,11 @@ jobs:
           rm -rf build/*/target/*/build/rclrs-* build/*/target/*/.fingerprint/rclrs-* \
                  build/*/target/*/build/rosidl_runtime_rs-* \
                  build/*/target/*/.fingerprint/rosidl_runtime_rs-*
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: Save the Rust cache, even if a later step fails
         if: always() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
