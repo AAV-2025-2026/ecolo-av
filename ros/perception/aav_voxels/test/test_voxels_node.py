@@ -53,8 +53,11 @@ def rows(cloud):
 def test_one_turn_gives_the_pythons_cubes():
     import lot
     mount = (list(lot.LIDAR), [0.0, 0.0, 0.0])
-    base = lot.turn([POST, WALL], roll=np.radians(2.0))
-    lidar = (base - np.asarray(lot.LIDAR)).astype(np.float32)
+    # The turn as it was when the cubes were written, frozen: lot.turn([POST, WALL],
+    # roll=2 deg) less the mount. Remade with numpy each run, its no-return (NaN) rows
+    # let BLAS round the others differently on another CPU (CI's x86, 20 Dec), which
+    # flips which of a post's two mirror-image points stands for its cube.
+    lidar = np.load(HERE / 'one_turn_lidar.npy')
     expected = json.loads((HERE / 'one_turn_cubes.json').read_text())
 
     ros_domain = os.environ.get('AAV_TEST_DOMAIN') or str(150 + os.getpid() % 30)
