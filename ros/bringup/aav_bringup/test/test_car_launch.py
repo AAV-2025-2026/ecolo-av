@@ -273,6 +273,11 @@ def test_the_watchdog_guards_navigation():
     # The safety drivers rely on the HUD: watched unless the session has no screen.
     no_hud = included(started(CAR, machine='all', watch_hud='false'))
     assert 'hud' not in no_hud['watchdog.launch.py']['inputs'].split(',')
+    # On the ground the wheels' cross check never pauses: no stands topic at all.
+    assert 'stands_topic' not in sent['watchdog.launch.py']
+    # On its stands (target:=stands) the interlock's heartbeat pauses it, 0.3 s a beat.
+    stands = included(started(CAR, machine='orin', target='stands'))['watchdog.launch.py']
+    assert (stands['stands_topic'], stands['stands_max_age']) == ('/safety/stands', '0.3')
 
 
 def test_bad_values_stop_the_launch():

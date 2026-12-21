@@ -20,6 +20,13 @@ each input's topic (odom, IMU, GPS, cameras, lidar, detections, actuators, nodes
                  ◄── /safety/sensor_watchdog/clear (Trigger): a person forgets the latches
 ```
 
+**On its stands** (20 Dec): with `stands_topic` (`/safety/stands`, the interlock's
+heartbeat) and `stands_max_age` (0.3 s; 0: a latched Bool), the wheels against the IMU and
+the GPS pause while the car is on its stands, where the wheels turn and the car stands
+still; every other check runs. The car passes it with `target:=stands`, Ravensim while its
+car is on its jacks (`sim_adapter` beats the heartbeat). On the ground the same spin still
+latches DISAGREE (`watchdog-core` `wheels.rs` tests).
+
 Pick it with `watchdog_impl:=rust` (`watchdog.launch.py`, `sim.launch.py`). What it
 checks, its states and which latch: `aav_safety`'s README.
 

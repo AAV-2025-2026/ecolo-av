@@ -169,6 +169,8 @@ pub struct WheelCheck {
     pub worst: (f64, f64, f64),
     /// The newest (speed, turn, GPS) gaps; `None`: not enough.
     pub gaps: Option<(f64, f64, f64)>,
+    /// The car on its stands: its wheels turn while it stands still.
+    on_stands: bool,
 }
 
 impl WheelCheck {
@@ -191,7 +193,29 @@ impl WheelCheck {
             last: None,
             worst: (0.0, 0.0, 0.0),
             gaps: None,
+            on_stands: false,
         }
+    }
+
+    /// The car on its stands, or back on the ground (20 Dec: the Lab on stands latched
+    /// DISAGREE, its driven wheels spinning while the IMU and the GPS stood still).
+    ///
+    /// On stands neither the IMU nor the GPS can check the wheels: nothing is compared or
+    /// kept, and a latch from before stays until a person clears it. Back on the ground the
+    /// check starts afresh, as tight as ever.
+    pub fn set_on_stands(&mut self, on: bool) {
+        if on != self.on_stands {
+            let latched = self.latched.take();
+            self.clear();
+            self.latched = latched;
+            self.on_stands = on;
+        }
+    }
+
+    /// True while the car is on its stands (`set_on_stands`).
+    #[must_use]
+    pub fn on_stands(&self) -> bool {
+        self.on_stands
     }
 
     /// Its settings.
@@ -202,7 +226,7 @@ impl WheelCheck {
 
     /// A wheel sample: forward speed (m/s) and turn rate (rad/s).
     pub fn wheels(&mut self, now: f64, speed: f64, yaw_rate: f64) {
-        if !(speed.is_finite() && yaw_rate.is_finite()) {
+        if self.on_stands || !(speed.is_finite() && yaw_rate.is_finite()) {
             return;
         }
         if let Some(last) = self.wheel.back() {
@@ -235,7 +259,7 @@ impl WheelCheck {
     /// An IMU sample: forward acceleration (m/s²) and yaw rate (rad/s). One the same as the
     /// last, to the bit, is a frozen IMU: left out.
     pub fn imu(&mut self, now: f64, forward: f64, yaw_rate: f64) {
-        if !(forward.is_finite() && yaw_rate.is_finite()) {
+        if self.on_stands || !(forward.is_finite() && yaw_rate.is_finite()) {
             return;
         }
         if let (Some(a), Some(g)) = (self.accel.back(), self.gyro.back()) {
@@ -253,7 +277,7 @@ impl WheelCheck {
 
     /// A good GPS fix: its stamp (s), and where (degrees).
     pub fn gps(&mut self, stamp: f64, latitude: f64, longitude: f64) {
-        if !(latitude.is_finite() && longitude.is_finite()) {
+        if self.on_stands || !(latitude.is_finite() && longitude.is_finite()) {
             return;
         }
         if self.fixes.back().is_some_and(|f| stamp <= f.0) {
@@ -375,6 +399,9 @@ impl WheelCheck {
         if self.latched.is_some() {
             return self.latched.clone();
         }
+        if self.on_stands {
+            return None;
+        }
         let got = self.measure(now);
         let by_gps = self.gps_gap();
         if got.is_none() && by_gps.is_none() {
@@ -481,6 +508,46 @@ mod tests {
         assert!(why.contains("disagree"), "{why}");
         w.clear();
         assert_eq!(w.update(t + 5.0), None);
+    }
+
+    /// The Lab on stands: the driven wheels spin up (1 m/s²) to `speed` while the IMU stands still
+    /// (its noise only), wheels and IMU at 50 Hz from `from` to `end`; when it first latched.
+    fn spin_on_stands(w: &mut WheelCheck, from: f64, end: f64, speed: f64) -> Option<f64> {
+        let mut t = from;
+        while t <= end {
+            w.wheels(t, (t - from).min(speed), 0.0);
+            w.imu(t, 0.01 * (t * 977.0).sin(), 0.001 * (t * 613.0).cos());
+            if w.update(t).is_some() {
+                return Some(t);
+            }
+            t += 0.02;
+        }
+        None
+    }
+
+    #[test]
+    fn wheels_spinning_on_stands_never_latch() {
+        let mut w = WheelCheck::new(CrossCheck::default());
+        w.set_on_stands(true);
+        assert_eq!(spin_on_stands(&mut w, 0.0, 30.0, 1.0), None);
+        assert!(w.on_stands());
+    }
+
+    #[test]
+    fn on_the_ground_the_same_spin_still_latches() {
+        // The same wheels, the car never on stands: DISAGREE, as tight as before.
+        let mut w = WheelCheck::new(CrossCheck::default());
+        assert!(spin_on_stands(&mut w, 0.0, 30.0, 1.0).is_some());
+        // Lifted, then lowered again: the check starts afresh and still latches.
+        let mut w = WheelCheck::new(CrossCheck::default());
+        w.set_on_stands(true);
+        assert_eq!(spin_on_stands(&mut w, 0.0, 10.0, 1.0), None);
+        w.set_on_stands(false);
+        let t = spin_on_stands(&mut w, 10.02, 40.0, 1.0).expect("latched on the ground");
+        assert!(t - 10.02 < 5.0, "latched {t}");
+        // A latch from before the stands stays until a person clears it.
+        w.set_on_stands(true);
+        assert!(w.update(t + 1.0).is_some(), "the latch stays on stands");
     }
 
     #[test]

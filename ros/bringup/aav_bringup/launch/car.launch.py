@@ -1011,7 +1011,12 @@ def launch_setup(context):
                                + (',status_level_body' if flag('level_body') else '')
                                + (',lidar' if on('lidar') else '')
                                + ''.join(f',{c}_stream' for c in streaming),
-                               watchdog_impl=impls['watchdog_impl']))
+                               watchdog_impl=impls['watchdog_impl'],
+                               # On its stands (target:=stands) the wheels turn while the
+                               # car stands still: the interlock's heartbeat pauses the
+                               # wheels' cross check, for 0.3 s a beat (as the output mux).
+                               **({'stands_topic': '/safety/stands', 'stands_max_age': 0.3}
+                                  if mux_target == 'stands' else {})))
         # The goal leash (TODO 116), next to the mux, always: the language driver runs on a
         # laptop and sends goals to drivers here; if its beats stop (the laptop dropped off),
         # its goals are cancelled and the car slows to a stop. Idle until a first beat.

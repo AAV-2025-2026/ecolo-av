@@ -26,6 +26,12 @@
 //!                                        model off; neither with spine)
 //!             vehicle/wheels             aav_interfaces/WheelSpeeds: each wheel's spin x
 //!                                        its radius; with spine on vehicle/sim/wheels
+//!             safety/stands              std_msgs/Bool, 10 Hz while the car is on its stands:
+//!                                        true, as the hardware's interlock beats (20 Dec:
+//!                                        the sensor watchdog pauses the wheels' cross
+//!                                        check by it, as on the car); nothing on the
+//!                                        ground, nor with source stands (the stands model's
+//!                                        own beat, stands_check.py)
 //!             system/source              aav_interfaces/DataSource, latched, once: all of
 //!                                        the above and Ravensim's sensors are SIM (STANDS
 //!                                        with source stands)
@@ -664,6 +670,22 @@ fn main() -> Result<()> {
             }
         },
     )?;
+
+    // The stands interlock, as the hardware beats it: true at 10 Hz while on stands.
+    let stands_pub = (source == Source::Sim)
+        .then(|| node.create_publisher::<Bool>("safety/stands"))
+        .transpose()?;
+    let stands_car = car.clone();
+    let stands_logger = logger.clone();
+    let _stands =
+        node.create_timer_repeating(Duration::from_millis(100).node_time(), move || {
+            let on = stands_car.lock().is_ok_and(|c| c.on_stands);
+            if let (true, Some(p)) = (on, &stands_pub) {
+                if let Err(e) = p.publish(Bool { data: true }) {
+                    log_warn!(&stands_logger, "the stands: {e}");
+                }
+            }
+        })?;
 
     spin(executor)
 }

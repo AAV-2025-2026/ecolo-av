@@ -285,6 +285,12 @@ impl Feed {
         self.speed = Some((speed, now));
     }
 
+    /// The car on its stands, or not: the wheels' cross checks pause on stands
+    /// (`Watchdog::on_stands`).
+    pub fn stands(&mut self, on: bool) {
+        self.dog.on_stands(on);
+    }
+
     /// The IMU for the cross check, where no input watches it.
     pub fn imu_only(&mut self, now: f64, forward: f64, yaw_rate: f64) {
         self.dog.imu(now, forward, yaw_rate);

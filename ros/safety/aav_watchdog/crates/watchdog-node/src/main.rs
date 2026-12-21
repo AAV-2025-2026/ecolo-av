@@ -21,7 +21,15 @@
 //!             diagnostics                   diagnostic_msgs/DiagnosticArray, once a second
 //! Serves      safety/sensor_watchdog/clear  std_srvs/Trigger: forget the latched faults
 //!
-//! Parameters  inputs, rate_hz (10), and each input's, as the Python (README).
+//!             stands_topic std_msgs/Bool, only when set: true while the car is on its
+//!                                           stands; the wheels' cross check pauses then
+//!                                           (/safety/stands, the interlock's heartbeat:
+//!                                           car.launch.py target:=stands, the hardware's;
+//!                                           sim.launch.py, sim_adapter's on the jacks;
+//!                                           stands_max_age 0.3 s)
+//!
+//! Parameters  inputs, rate_hz (10), and each input's, as the Python (README);
+//!             stands_topic ("" none), stands_max_age (s; 0: latched, kept until changed).
 //! Stops cleanly on SIGINT, SIGTERM or SIGHUP.
 
 mod params;
@@ -60,6 +68,10 @@ struct Dog {
     started: Instant,
     clock: Clock,
     logger: Logger,
+    /// The stands topic's newest word and when it came (s); its max age (0: latched).
+    stands: Option<(bool, f64)>,
+    stands_max_age: f64,
+    on_stands: bool,
 }
 
 fn stamp(ns: i64) -> Time {
@@ -148,6 +160,11 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         .iter()
         .map(|n| read_rule(&mut d, n))
         .collect::<Result<Vec<_>>>()?;
+    let stands_topic = d.text("stands_topic", "")?;
+    let stands_max_age = d.number("stands_max_age", 0.0)?;
+    if stands_max_age.is_nan() || stands_max_age < 0.0 {
+        anyhow::bail!("stands_max_age:={stands_max_age}: 0 (latched) or more");
+    }
     let logger = node.logger().clone();
     let watching: Vec<String> = rules
         .iter()
@@ -179,6 +196,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         started: Instant::now(),
         clock: node.get_clock(),
         logger: logger.clone(),
+        stands: None,
+        stands_max_age,
+        on_stands: false,
     };
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = Vec::new();
@@ -302,6 +322,25 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
             },
         )?));
     }
+    if !stands_topic.is_empty() {
+        let on = |s: &mut Dog, m: Bool| {
+            let now = s.now();
+            s.stands = Some((m.data, now));
+        };
+        // Latched (Ravensim's jacks) or a heartbeat (the hardware's interlock).
+        keep.push(Box::new(if stands_max_age > 0.0 {
+            worker.create_subscription(stands_topic.as_str().keep_last(10), on)?
+        } else {
+            worker.create_subscription(
+                stands_topic
+                    .as_str()
+                    .keep_last(1)
+                    .reliable()
+                    .transient_local(),
+                on,
+            )?
+        }));
+    }
     keep.push(Box::new(worker.create_service::<Trigger, _>(
         "safety/sensor_watchdog/clear",
         |s: &mut Dog, _: Trigger_Request| {
@@ -351,8 +390,32 @@ impl Dog {
         }
     }
 
+    /// True while the stands topic says the car is on its stands, and is fresh.
+    fn on_stands_now(&self, now: f64) -> bool {
+        self.stands.is_some_and(|(on, at)| {
+            on && (self.stands_max_age <= 0.0 || now - at <= self.stands_max_age)
+        })
+    }
+
     fn tick(&mut self) {
         let now = self.now();
+        let on = self.on_stands_now(now);
+        if on != self.on_stands {
+            self.on_stands = on;
+            self.feed.stands(on);
+            if on {
+                log_warn!(
+                    &self.logger,
+                    "the car is on its stands: the wheels against the IMU and the GPS \
+                     paused (its wheels turn while it stands still)"
+                );
+            } else {
+                log_info!(
+                    &self.logger,
+                    "the car is on the ground: the wheels against the IMU and the GPS again"
+                );
+            }
+        }
         let running = self.running();
         let steady = self.started.elapsed().as_secs_f64();
         let tick = self.feed.tick(now, steady, &running);

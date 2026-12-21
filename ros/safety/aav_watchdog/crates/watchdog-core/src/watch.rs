@@ -865,6 +865,13 @@ impl Watchdog {
         }
     }
 
+    /// The car on its stands, or not, for every cross check (`WheelCheck::set_on_stands`).
+    pub fn on_stands(&mut self, on: bool) {
+        for c in self.watches.iter_mut().filter_map(|w| w.cross.as_mut()) {
+            c.set_on_stands(on);
+        }
+    }
+
     /// Any input has a cross check.
     #[must_use]
     pub fn cross_checked(&self) -> bool {
