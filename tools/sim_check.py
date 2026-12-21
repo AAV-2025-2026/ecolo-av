@@ -2854,6 +2854,28 @@ def behaviour_seen(probe, since):
     return seen
 
 
+def stop_zone_settled(probe, clear_s=1.5, most_s=20.0):
+    """
+    Wait until the stop zone has been clear `clear_s` s (at most `most_s`); return the time.
+
+    Placing models stalls Ravensim for a moment with the cameras on (they load the meshes):
+    the lidar then falls more than 1 s behind and the stop zone stops the standing car,
+    "lidar is silent" (21 Dec, showcase scene 6). Rightly: that is the safety lock. A case
+    that judges the stop zone from its goal on starts its clock here, once that is over.
+    """
+    clear_since = [None]
+
+    def clear():
+        stopped = bool(probe.monitor) and probe.monitor[-1][0] == CollisionMonitorState.STOP
+        if stopped:
+            clear_since[0] = None
+        elif clear_since[0] is None:
+            clear_since[0] = time.monotonic()
+        return clear_since[0] is not None and time.monotonic() - clear_since[0] >= clear_s
+    probe.spin_for(most_s, clear)
+    return probe.now()
+
+
 def check_behaviour_things(probe):
     """
     Check the behaviour with the things on: a parked box is the planner's to go round.
@@ -3240,6 +3262,10 @@ def check_pass_wait(probe, case):
             if not good:
                 return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
             goal = 45.0
+            # The stop zone is judged from the goal on: one stop while the car stands and
+            # the models load (lidar silent) is reported, not counted (stop_zone_settled).
+            from_goal = stop_zone_settled(probe)
+            before = 'WAIT(stop_zone)' in behaviour_seen(probe, since)
             done = probe.go_to(x0 + goal * c, y0 + goal * s, h)
             if done is None:
                 return result(label, False, 'no navigator, or it refused the goal')
@@ -3251,14 +3277,15 @@ def check_pass_wait(probe, case):
                          + (oy - speed * s * max(0.0, t - t0) - y) * s) > front]
             widest = max(early, default=0.0)
             seen = behaviour_seen(probe, since)
-            zone = 'WAIT(stop_zone)' in seen
+            zone = 'WAIT(stop_zone)' in behaviour_seen(probe, from_goal)
             reached = done.done() and done.result().status == 4
             waited = 'WAIT(oncoming lane)' in seen or 'WAIT(moving)' in seen
             ok = reached and widest < PASS_WAIT_OUT and not zone
             words.append(f'{"reached" if reached else "did not reach"} the goal; '
                          f'stood {stood_for(probe.track[start:], t0):.0f} s; at most '
                          f'{widest:.2f} m out while it was ahead; '
-                         f'{"the stop zone fired" if zone else "no stop zone"}; '
+                         f'{"the stop zone fired" if zone else "no stop zone"}'
+                         f'{" (once before the goal, standing)" if before else ""}; '
                          f'{"waited for the gap" if waited else "never held"}')
         else:
             return result(label, False, f'no case {case}: {", ".join(PASS_WAIT)}')
