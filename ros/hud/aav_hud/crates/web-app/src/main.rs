@@ -25,7 +25,7 @@
 //! | sub | node `web_parts` (its own, `parts_ros`): `/system/parts`, `/system/car`, `/system/virtual_things` (latched: the purple VIRTUAL bar on every tab) |
 //! | calls | with `--parts`: `/system/swap_part` (`aav_interfaces/SwapPart`, who `web`), only for a swap [`parts`] allows; `/world/virtual/switch` (`std_srvs/SetBool`), the Lot's Virtual people ON/OFF (`slot=virtual&part=on|off`) |
 //! | pub | with `--drive`: `buttons_topic` `/drivers/buttons/cmd_vel` (`TwistStamped`, twist_mux slot 45; only while GO is held, then 0.5 s of zeros, 10 a second) and `estop_topic` `/safety/estop` (only `true`, five times) |
-//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON; with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
+//! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON (`?tab=<tab>`: only the heavy parts that tab draws; `&heavy=0`: none, the page keeps its last); with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | the Monitor (the Car tab), only while a browser has it open: node `web_monitor` ([`monitor_ros`]): the actuators, ego's speed, the local EKF, the IMU, wheels, GPS, battery, level body, lidar, radar, the cameras' info and, with its pictures on, the cameras; best-effort; publishes nothing |
 //! | serves | `GET /api/monitor?car=&window=&since=&pictures=` (the Monitor's JSON, [`monitor`]) and `GET /api/monitor/picture?car=&name=` (a camera's JPEG) |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
@@ -1939,6 +1939,13 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             (Arc::clone(&latest), Arc::clone(&cars), Arc::clone(&others));
                         async move {
                             let (code, json) = snapshot_for(uri.query(), &latest, &cars, &others);
+                            // The page names its tab: only the heavy parts it draws.
+                            let json = match snapshot::Tab::from_query(uri.query()) {
+                                Some(tab) if code == 200 => {
+                                    snapshot::for_tab(&json, tab, snapshot::heavy_held(uri.query()))
+                                }
+                                _ => json,
+                            };
                             (
                                 StatusCode::from_u16(code).unwrap_or(StatusCode::NOT_FOUND),
                                 [
