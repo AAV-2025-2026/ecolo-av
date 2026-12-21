@@ -22,6 +22,10 @@ setup(
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
         ('share/' + package_name + '/worlds', glob('worlds/*.sdf') + glob('worlds/*.lanes.yaml')),
         *tree('worlds/proving_ground'),
+        # The road world's trees (tools/road_world.py).
+        *tree('worlds/road'),
+        # The lot world's trees (tools/lot_world.py): RUN ALL's lot.
+        *tree('worlds/lot'),
         # The road world's lane layer (a tiles folder of its own: the lane layer plan, step 6).
         *tree('worlds/road.lanemap'),
         *tree('models'),

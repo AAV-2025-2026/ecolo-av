@@ -26,7 +26,8 @@ simulator: /vehicle/sim/odom, /joint_states ─> sim_adapter ─> /vehicle/odom,
 |---|---|
 | `empty.sdf` | flat ground; renders nothing, runs headless anywhere |
 | `test_lot.sdf` | the walls, building and parked cars of `aav_navigation`'s example lot map; renders the sensors too |
-| `road.sdf` | a road with a stop sign; renders the cameras, the radar stand-in and the roof lidar. Its lane map: `road.lanes.yaml` (`sim.launch.py lane_map:=world`); its lane layer: `road.lanemap/` (a tiles folder with `chunks.yaml` and `lanemap/`, converted once from it: the lane's two lines, east and west over them, the stop line at 25 m; `sim.launch.py lanemap:=world`, `worlds.lanemap_folder`) |
+| `road.sdf` | a two-way road, one lane each way (Ben, 20 Dec), with a stop sign, dressed as the campus: grass, kerbs and sidewalks, lamps, trees and buildings (none solid within 12 m of the road); renders the cameras, the radar stand-in and the roof lidar. The car starts in the east lane, which is the bench's road. Its lane map: `road.lanes.yaml` (`sim.launch.py lane_map:=world`; the pretty pictures paint its lines); its lane layer: `road.lanemap/` (the edge lines and the dashed centre, the lanes east and west, the stop line at 25 m across the east lane; `sim.launch.py lanemap:=world`, `worlds.lanemap_folder`). **Made** by `tools/road_world.py` with its trees in `worlds/road/`: change the tool, not the files |
+| `lot.sdf` | an open tarmac lot round RUN ALL's 60 x 36 m area (20 Dec), its edge lined, stalls, lamps; trees and buildings far off (none solid within 12 m); renders the sensors, so the chase camera shows RUN ALL (`run_all.py --world lot`). **Made** by `tools/lot_world.py` with its trees in `worlds/lot/` |
 | `proving_ground.sdf` | the test ladder's world (29 Nov): one road, a station per rung (the stands pad, the straight with a post every 5 m, the crosswalk, the lot, rung 5's painted road: its cars and kerbs for the cameras only), trees, parked cars, buildings; the dry run's world. **Made** by `tools/proving_ground.py` with its meshes and pictures in `worlds/proving_ground/`: change the tool, not the file ([Proving it](../../../docs/proving-it.md#the-proving-ground-29-nov)) |
 | `campus` | Carleton, from OpenStreetMap; made by `pixi run campus` into `maps/campus/`, not kept in git (`docs/campus.md`) |
 
@@ -55,8 +56,8 @@ the bridge's `speed_loop.mode`. The 2025-26 C++ in Python it replaced went on 17
 
 ### Launch: `launch/ravensim.launch.py`
 
-Arguments: `world` (empty, test_lot, road, proving_ground, or a path), `obstacle`, `start_x`, `start_y` (m),
-`start_yaw` (rad), `lidar`, `cameras`, `camera_lockstep` (auto, true, false; auto = on
+Arguments: `world` (empty, test_lot, road, lot, proving_ground, or a path), `obstacle`, `start_x`, `start_y` (m),
+`start_yaw` (rad), `lidar`, `cameras` (true, false, or chase: the chase camera alone), `camera_lockstep` (auto, true, false; auto = on
 under `tools/software_gl.sh`), `graphics` (auto, simple, pretty; auto = pretty on a GPU), `chase_camera`, `radar`, `actuator_model`, `speed_loop`,
 `payload` (kg aboard), `adaptive_brake`, `lag_scale`, `on_stands` (the car starts on stands),
 `speed_wheels` (rear, or front as today's car), `free_wheel_mass` (20 kg, a guess), `faults`, `spine`, `arm`, `bridge`

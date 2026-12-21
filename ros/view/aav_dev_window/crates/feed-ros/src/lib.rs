@@ -590,13 +590,26 @@ pub fn subscribe(
                 }
             },
         )?));
-        for (topic, wrap, what) in [
-            (&topics.map, Update::Map as fn(Grid) -> Update, "the map"),
-            (&topics.costmap, Update::Costmap, "the costmap"),
+        // The map is latched; our global costmap is sent again each second, volatile: a
+        // latched reader never heard it (20 Dec: RUN ALL's lot showed no fence). A volatile
+        // reader hears a latched sender too.
+        for (topic, wrap, what, class) in [
+            (
+                &topics.map,
+                Update::Map as fn(Grid) -> Update,
+                "the map",
+                Class::Latched,
+            ),
+            (
+                &topics.costmap,
+                Update::Costmap,
+                "the costmap",
+                Class::Newest,
+            ),
         ] {
             let sink = Arc::clone(sink);
             kept.push(Box::new(node.create_subscription(
-                topic.as_str().qos(q(Class::Latched)),
+                topic.as_str().qos(q(class)),
                 move |m: Box<OccupancyGrid>| match grid(&m) {
                     Ok(g) => sink(wrap(g)),
                     Err(e) => sink(Update::Log(Level::Warn, format!("{what}: {e}"))),

@@ -38,13 +38,15 @@ cameras:
     rate_hz: 10.0
     near: 0.1
     far: 150.0
-  # 7 m behind the rear axle and 3.5 m up, looking down 0.28 rad, 70 degrees across.
-  # Sees the car's body; no camera_info, frame base_link (as Gazebo's).
+  # 6 m behind the rear axle and 5.5 m up, looking down 0.45 rad, 70 degrees across: high
+  # enough to see the road between the car and a car it stops behind (20 Dec, Ben: from
+  # 3.5 m up the car ahead seemed inside ours, 1.5 m clear). Sees the car's body; no
+  # camera_info, frame base_link (as Gazebo's).
   - name: chase
     topic: /vehicle/sim/chase_camera
     frame_id: base_link
-    mount_xyz: [-7.0, 0.0, 3.5]
-    mount_rpy: [0.0, 0.28, 0.0]
+    mount_xyz: [-6.0, 0.0, 5.5]
+    mount_rpy: [0.0, 0.45, 0.0]
     width: 640
     height: 360
     horizontal_fov: 1.2217304764   # 70 degrees

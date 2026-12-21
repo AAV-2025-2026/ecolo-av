@@ -50,6 +50,26 @@ def test_the_lab_and_the_hard_stop_have_the_level_body():
     assert {'level_body:=true', 'body_springs:=true'} <= set(hard_stop.LAUNCH)
 
 
+def test_with_windows_the_tools_scenes_have_the_chase_camera():
+    # Ben, 20 Dec: "no picture yet" in scenes 7 and 8. Headless, the tools as they are.
+    shown = sc.Run(173, Path('/tmp/showcase-test'), Path('/repo'), 'python3', windows=True)
+    for key in ('hard-stop', 'lab'):
+        assert 'cameras:=chase' in by_key(key).command(shown)
+        assert 'cameras:=chase' not in by_key(key).command(RUN)
+    run_all = by_key('run-all').command(shown)
+    assert run_all[run_all.index('--world') + 1] == 'lot'
+    assert run_all[run_all.index('--launch') + 1:] == ['cameras:=chase']
+    assert '--world' not in by_key('run-all').command(RUN)
+
+
+def test_a_tools_step_is_a_caption():
+    assert sc.step('lab_sim (18:29:08): 8: STEERING STEPS, run 2 of 3 (held 21 s)\n') == \
+        '8: STEERING STEPS, run 2 of 3 (held 21 s)'
+    assert sc.step('lab_sim (18:30:00): 9: IMU STANDING STILL, 3:20 left') == \
+        '9: IMU STANDING STILL, 3:20 left'
+    assert sc.step('PASS  pass or wait: box: reached') is None
+
+
 def test_the_showcases_page(tmp_path):
     cmd = sc.web_command(tmp_path)
     assert cmd[:4] == ['ros2', 'launch', 'aav_hud', 'web.launch.py']
@@ -92,6 +112,18 @@ def test_traffic_caption():
                          'behind it, standing at the end; waited as traffic; states X')
     assert o.ok
     assert o.words.startswith('waited 38 s behind the stopped car (3.1 m back, as traffic)')
+
+
+def test_a_touch_fails_the_scene():
+    line = ('PASS  pass or wait: traffic: reached the goal after it drove off; stood 38 s '
+            'behind it; while it stood: 0.02 m out at most, 3.10 m behind it, standing at '
+            'the end; waited as traffic; states X\n')
+    clean = 'PASS  nothing touched (pass or wait: traffic, run 1): nothing touched\n'
+    hit = ('FAIL  nothing touched (pass or wait: traffic, run 1): touched lead (a wall) '
+           'at 0.30 m/s\n')
+    assert judge('traffic', line + clean).ok
+    o = judge('traffic', line + hit)
+    assert not o.ok and o.words.startswith('touched lead (a wall) at 0.30 m/s; waited 38 s')
 
 
 def test_cross_caption_fail_kept():

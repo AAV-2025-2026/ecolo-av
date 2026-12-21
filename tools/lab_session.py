@@ -160,13 +160,30 @@ def session(page, args, out):
         time.sleep(3)
     say(f'9: IMU STANDING STILL for {args.minutes} min')
     page.places(f'imu_still&minutes={args.minutes}')
-    s = page.wait(lambda s: lab_runs(s).get('imu') is not None,
-                  timeout=args.minutes * 60 * 3 + 600, every=5)
+    s = imu_still(page, args.minutes)
     if s is None:
         sys.exit(f'no IMU fit: {lab_runs(page.snapshot()).get("said")}')
     page.lab('tick&step=walkers&done=0')
     time.sleep(2)
     return page.snapshot()
+
+
+def imu_still(page, minutes, every=20.0):
+    """Wait for the IMU's fit, saying the time left every `every` s (the showcase's caption)."""
+    start, said = time.time(), 0.0
+    end = start + minutes * 60 * 3 + 600
+    while time.time() < end:
+        s = page.snapshot()
+        if s is not None and lab_runs(s).get('imu') is not None:
+            return s
+        gone = time.time() - start
+        if gone - said >= every:
+            said = gone
+            left = minutes * 60 - gone
+            say(f'9: IMU STANDING STILL, {int(left) // 60}:{int(left) % 60:02d} left' if left > 0
+                else '9: IMU STANDING STILL, done: the fit')
+        time.sleep(5)
+    return None
 
 
 def report(s, args, out):

@@ -46,6 +46,13 @@ class Run:
     out: Path
     root: Path
     python: str = 'python3'
+    # With windows: the tools' own scenes get the chase camera (cameras:=chase), so the
+    # developer window has a picture (Ben, 20 Dec: "no picture yet" in scenes 7 and 8).
+    windows: bool = False
+
+    def chase(self) -> List[str]:
+        """The launch switch for the chase camera alone, with windows; none headless."""
+        return ['cameras:=chase'] if self.windows else []
 
     def folder(self, scene: 'Scene') -> Path:
         return self.out / f'{scene.number}-{scene.key}'
@@ -74,6 +81,16 @@ class Scene:
 
     def caption(self) -> str:
         return f'Scene {self.number} of {len(SCENES)}: {self.title}'
+
+
+# A tool's progress line (`lab_sim (18:28:53): 8: STEERING STEPS, run 1 of 3`): its step.
+STEP = re.compile(r'^\w+ \(\d\d:\d\d:\d\d\): (\S.*)$')
+
+
+def step(line: str) -> Optional[str]:
+    """Return a tool's progress line's words, for the scene's caption; None for any other."""
+    m = STEP.match(line.strip())
+    return m.group(1).strip() if m else None
 
 
 def results(text: str) -> List[Tuple[str, Optional[bool], str]]:
@@ -105,12 +122,17 @@ def sim_check_judge(name: str, words: Callable[[str], str]) -> Callable[[Run, st
     """Judge a sim_check scene by its line starting `name`, captioned by `words(detail)`."""
     # Its name holds ': ' itself (`pass or wait: box`), so it is matched whole.
     line = re.compile(rf'^(PASS|FAIL)\s+{re.escape(name)}: (.*)$', re.M)
+    touch = re.compile(r'^FAIL\s+nothing touched(?: \(.*?\))?: (.*)$', re.M)
 
     def judge(run: Run, text: str, code: int) -> Outcome:
         mine = line.findall(text)
         if not mine:
             return Outcome(False, first_fail(results(text)))
         verdict, detail = mine[-1]
+        # The bodies touched (Ravensim's contacts): a fail, whatever the scene's line says.
+        hit = touch.findall(text)
+        if hit:
+            return Outcome(False, f'{hit[-1]}; {words(detail)}')
         return Outcome(verdict == 'PASS', words(detail))
     return judge
 
@@ -280,17 +302,20 @@ SCENES: Tuple[Scene, ...] = (
           sim_check_judge('pass or wait: long-blocked', blocked_words)),
     Scene(7, 'hard-stop', 'a hard stop: the body on springs, and the level body',
           lambda run: [run.python, 'tools/hard_stop.py', '--runs', '1',
-                       '--domain', str(run.domain), '--out', str(run.folder(SCENES[6]))],
+                       '--domain', str(run.domain), '--out', str(run.folder(SCENES[6])),
+                       *run.chase()],
           hard_stop_judge),
     Scene(8, 'run-all', 'RUN ALL: the tests laid into a lot, the car driving to each start',
+          # With windows in the lot world (tools/lot_world.py): the lot to see.
           lambda run: [run.python, 'tools/run_all.py', '--tests', 'steer',
-                       '--domain', str(run.domain)],
+                       '--domain', str(run.domain),
+                       *(['--world', 'lot', '--launch', *run.chase()] if run.windows else [])],
           run_all_judge, limit_s=1500.0),
     Scene(9, 'lab', 'the Lab: the checklist on the web page, the car on stands',
           lambda run: [run.python, 'tools/lab_session.py', '--minutes', '1',
                        '--domain', str(run.domain), '--port', str(LAB_PORT),
                        # Watch's IMU noise and body lines (Ben, 20 Dec: "No level body").
-                       '--launch', 'level_body:=true', 'body_springs:=true'],
+                       '--launch', 'level_body:=true', 'body_springs:=true', *run.chase()],
           lab_judge, limit_s=1500.0, page=f'http://127.0.0.1:{LAB_PORT}/#places'),
 )
 

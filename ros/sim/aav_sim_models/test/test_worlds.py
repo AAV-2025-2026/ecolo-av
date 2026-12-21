@@ -137,6 +137,8 @@ def test_our_cameras_run_from_the_repository_on_the_world_file():
     relay = 'front_left=/vehicle/sim/camera/front_left/image_raw'
     assert tail[tail.index('--image-topic') + 1] == relay
     assert '--cameras' not in worlds.sim_cameras_command(root, 'w', [])
+    chase = worlds.sim_cameras_command(root, 'w', [], only_chase=True)
+    assert chase[chase.index('--cameras') + 1] == 'chase'
     assert tail[-2:] == ['--graphics', 'auto']
     looks = worlds.sim_cameras_command(root, 'w', [], looks='Simple')
     assert looks[-2:] == ['--graphics', 'simple']
@@ -212,20 +214,33 @@ def test_every_world_is_named_aav_and_sits_on_the_datum():
         assert float(coordinates.findtext('heading_deg')) == 0.0, path.name
 
 
+def model(root, name):
+    found = [m for m in root.iter('model') if m.get('name') == name]
+    assert len(found) == 1, f'one model called {name}'
+    return found[0]
+
+
+def placed(m):
+    """Return a box model's pose (x, y, z) and its box's size (tools/road_world.py's)."""
+    return (numbers(m.findtext('pose'))[:3],
+            numbers(m.find('.//visual/geometry/box/size').text))
+
+
 def test_the_road_is_the_bench_road():
+    # Two lanes since 20 Dec (tools/road_world.py): the east one is the bench's lane, its
+    # edge line on the right, the dashed centre line on its left.
     road = sdf(PACKAGE / 'worlds' / 'road.sdf')
     half = CAMERA['lane_width'] / 2.0
-    tarmac = visual(road, 'tarmac')
-    assert numbers(tarmac.find('pose').text)[1] == CAMERA['road_y']
-    assert numbers(tarmac.find('geometry/box/size').text)[1] == pytest.approx(
-        2.0 * (half + CAMERA['shoulder']))
-    for name, side in (('left_line', 1.0), ('right_line', -1.0)):
-        line = visual(road, name)
-        assert numbers(line.find('pose').text)[1] == pytest.approx(CAMERA['road_y'] + side * half)
-        assert numbers(line.find('geometry/box/size').text)[1] == CAMERA['line_width']
+    (x, y, _), (length, width, _) = placed(model(road, 'road'))
+    assert y == pytest.approx(CAMERA['road_y'] + half)
+    assert width == pytest.approx(2.0 * (2.0 * half + CAMERA['shoulder']))
+    centre = [m for m in road.iter('model') if m.get('name').startswith('centre_line_')]
+    assert len(centre) > 5, 'a dashed centre line'
+    for line, side in [(model(road, 'right_line'), -1.0)] + [(c, 1.0) for c in centre]:
+        (_, ly, _), (_, lw, _) = placed(line)
+        assert ly == pytest.approx(CAMERA['road_y'] + side * half)
+        assert lw == CAMERA['line_width']
     # The road starts behind the car and runs well past the stop sign.
-    x, length = numbers(tarmac.find('pose').text)[0], numbers(tarmac.find('geometry/box/size')
-                                                              .text)[0]
     assert x - length / 2.0 <= -10.0 and x + length / 2.0 >= 60.0
 
 
@@ -255,18 +270,18 @@ def test_the_obstacle_is_the_benchs():
 def test_the_road_worlds_lane_map_matches_its_tarmac_and_lines():
     lanes = yaml.safe_load((PACKAGE / 'worlds' / 'road.lanes.yaml').read_text())
     (road,) = lanes['roads']
-    tarmac = visual(sdf(PACKAGE / 'worlds' / 'road.sdf'), 'tarmac')
-    x, y = numbers(tarmac.find('pose').text)[:2]
-    length, width = numbers(tarmac.find('geometry/box/size').text)[:2]
+    (x, y, _), (length, width, _) = placed(model(sdf(PACKAGE / 'worlds' / 'road.sdf'), 'road'))
     assert road['width'] == pytest.approx(width)
-    assert road['width'] - 2 * road['edge_inset'] == pytest.approx(CAMERA['lane_width'])
+    assert road['lanes'] == 2 and not road['oneway']
+    lane = (road['width'] - 2 * road['edge_inset']) / road['lanes']
+    assert lane == pytest.approx(CAMERA['lane_width'])
     assert road['points'] == [[x - length / 2, y], [x + length / 2, y]]
-    assert road['lanes'] == 1
 
 
 def test_the_road_worlds_lane_layer_is_its_lanes_yaml(tmp_path, monkeypatch):
     # The lane layer plan, step 6: worlds/road.lanemap, a tiles folder of its own, holds
-    # road.lanes.yaml's lane: its lines EDGE_INSET in from the tarmac's edges, end to end,
+    # road.lanes.yaml's two lanes: the edge lines EDGE_INSET in from the tarmac's edges and
+    # the centre line, end to end,
     # both ways, and its stop line where lanes.yaml's stop is.
     folder = PACKAGE / 'worlds' / 'road.lanemap'
     road = yaml.safe_load((PACKAGE / 'worlds' / 'road.lanes.yaml').read_text())
@@ -280,14 +295,19 @@ def test_the_road_worlds_lane_layer_is_its_lanes_yaml(tmp_path, monkeypatch):
         part = yaml.safe_load(f.read_text())
         for key in layer:
             layer[key] += part.get(key) or []
+    middle = lanes['points'][0][1]
+    lane = 2 * half / lanes['lanes']
     ys = sorted({p[1] for line in layer['lines'] for p in line['points']})
-    assert ys == [-half, half]
+    assert ys == [middle - half, middle, middle + half]
+    assert [p['paint'] for p in layer['lines'] if p['points'][0][1] == middle] == ['dashed'] * 2
     xs = sorted({p[0] for line in layer['lines'] for p in line['points']})
     assert (xs[0], xs[-1]) == tuple(p[0] for p in lanes['points'])
     assert sum(1 for lane in layer['lanes'] if lane.get('reversed')) == 2
     stop = road['stops'][0]
     (bar,) = layer['stops']
     assert {p[0] for p in bar['points']} == {stop['x']}
+    # Across the east lane alone: the traffic going west has no stop.
+    assert sorted(p[1] for p in bar['points']) == [stop['y'] - lane / 2, stop['y'] + lane / 2]
     assert worlds.lanemap_folder(str(PACKAGE), 'road', 'world') == str(folder)
     assert worlds.lanemap_folder(str(PACKAGE), 'road', '') == ''
     with pytest.raises(ValueError, match='no lane layer'):

@@ -413,6 +413,15 @@ def test_the_lidar_alone_guards_the_car_with_the_radar_off():
     assert 'lidar' not in off['inputs'].split(',')
 
 
+def test_the_watchdog_hears_when_ravensims_car_is_on_stands():
+    # The stands interlock's beat, as on the car: sim_adapter beats it while Ravensim's car
+    # is on its jacks (on_stands:=true, pixi run jacks); the wheels' cross check pauses only
+    # while it beats (20 Dec).
+    for stands in ('true', 'false'):
+        sent = included(started(SIM, world='road', on_stands=stands))['watchdog.launch.py']
+        assert (sent['stands_topic'], sent['stands_max_age']) == ('/safety/stands', '0.3')
+
+
 def test_faults_route_the_camera_and_the_watchdog_can_be_left_out():
     sent = included(started(SIM, world='road', faults='true'))
     assert sent['ravensim.launch.py']['faults'] == 'true'
@@ -810,6 +819,25 @@ def test_the_chase_camera_only_where_the_world_renders_it():
         assert 'chase_jpeg' not in names(actions)
     cmd = cameras_command(started(RAVENSIM, world='road', chase_camera='false'))
     assert cmd[cmd.index('--cameras') + 1] == 'front_left,front_right,rear'
+
+
+def test_cameras_chase_starts_the_chase_camera_alone():
+    # The tools' scenes (20 Dec: the hard stop, RUN ALL, the Lab): a picture to watch, the
+    # car's own cameras off.
+    road = started(RAVENSIM, world='road', cameras='chase')
+    cmd = cameras_command(road)
+    assert cmd[cmd.index('--cameras') + 1] == 'chase'
+    assert 'chase_jpeg' in names(road)
+    assert 'sim_camera_relay' not in names(started(RAVENSIM, world='road', cameras='chase',
+                                                   faults='true'))
+    assert included(started(SIM, world='road', cameras='chase'))[
+        'ravensim.launch.py']['cameras'] == 'chase'
+    assert 'chase_jpeg' not in names(started(RAVENSIM, world='empty', cameras='chase'))
+    # The measured sensors' camera slot names the car's cameras: left out (20 Dec: the
+    # cameras refused "--camera-rate: no camera called front_left").
+    measured = cameras_command(started(RAVENSIM, world='road', cameras='chase',
+                                       sensor_noise='measured'))
+    assert '--camera-rate' not in measured
 
 
 def test_the_spine_in_the_loop_runs_the_rust_bridge_unless_asked():

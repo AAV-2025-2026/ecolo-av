@@ -349,7 +349,8 @@ def sim_cameras_env(environ, system: str) -> dict:
 
 def sim_cameras_command(root: str, world: str, models, chase: bool = True,
                         relay: str = '', looks: str = 'auto', time_of_year: str = 'auto',
-                        sun: str = '', extra=(), sprung: bool = False) -> list:
+                        sun: str = '', extra=(), sprung: bool = False,
+                        only_chase: bool = False) -> list:
     """
     Return the command that runs Ravensim's cameras beside it.
 
@@ -361,13 +362,16 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
     sun: sun_time:= (an Ottawa local time, or '' for the world's own sun). extra: more
     arguments (a car file's camera slot: --camera-rate, --camera-mount-error). sprung: draw
     where /vehicle/sim/sprung puts the sprung body instead (body_springs:=true), so the
-    cameras pitch and roll with it.
+    cameras pitch and roll with it. only_chase: the chase camera alone (cameras:=chase), the
+    picture to watch.
     """
     cmd = ['cargo', 'run', '--release', '-q', '--features', sim_cameras_features(os.environ),
            '--manifest-path', os.path.join(root, SIM_CAMERAS), '--',
            '--ros', '--pose', 'sprung' if sprung else 'truth',
            '--world', world, '--models', ':'.join(models)]
-    if not chase:
+    if only_chase:
+        cmd += ['--cameras', 'chase']
+    elif not chase:
         cmd += ['--cameras', 'front_left,front_right,rear']
     if relay:
         cmd += ['--image-topic', 'front_left=' + relay]

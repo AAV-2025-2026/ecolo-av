@@ -23,7 +23,7 @@ Bevy draws the world from each camera on the car, with no window, and the pictur
 | front left | `/sensors/camera/front_left/image_raw`, `camera_info` | `camera_left_link` | `vehicle.yaml` |
 | front right | `/sensors/camera/front_right/...` | `camera_right_link` | `vehicle.yaml` |
 | rear | `/sensors/camera/rear/...` | `camera_rear_link` | `vehicle.yaml` |
-| chase | `/vehicle/sim/chase_camera/image_raw` | `base_link` | 7 m behind, 3.5 m up |
+| chase | `/vehicle/sim/chase_camera/image_raw` | `base_link` | 6 m behind, 5.5 m up |
 
 | Setting | Value | Same as Gazebo? |
 |---|---|---|

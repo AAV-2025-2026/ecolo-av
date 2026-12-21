@@ -272,9 +272,11 @@ def model_paths(share):
 
 
 def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=(),
-                    sprung=False):
+                    sprung=False, only_chase=False):
     """
     Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is.
+
+    only_chase: the chase camera alone (cameras:=chase).
 
     slot: the car file's camera slot's arguments (car_file.camera_args; measured only).
     sprung: drawn from the sprung body (body_springs:=true), not base_link.
@@ -283,7 +285,10 @@ def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=(
                                      chase=chase,
                                      relay=faults.CAMERA_RELAYED if relay else '',
                                      looks=looks, time_of_year=time_of_year, sun=sun,
-                                     extra=slot, sprung=sprung)
+                                     # The car file's slot names the car's cameras: none
+                                     # here with the chase camera alone.
+                                     extra=() if only_chase else slot, sprung=sprung,
+                                     only_chase=only_chase)
     env = worlds.sim_cameras_env(os.environ, platform.system())
     return ExecuteProcess(cmd=cmd, name='sim_cameras', output='screen',
                           additional_env=env or None)
@@ -393,7 +398,9 @@ def launch_setup(context):
     sensors = worlds.has_sensors(world)
     # Cameras where the world renders sensors (aav_sim_cameras, Bevy). cameras:=false:
     # none at all, so a computer with no GPU runs Ravensim (M2).
-    cameras = sensors and flag(context, 'cameras')
+    # cameras:=chase: the chase camera alone (the car's own cameras off).
+    chase_only = LaunchConfiguration('cameras').perform(context).lower() == 'chase'
+    cameras = sensors and (flag(context, 'cameras') or chase_only)
     lockstep = cameras and worlds.camera_lockstep(
         LaunchConfiguration('camera_lockstep').perform(context), os.environ)
     looks = worlds.graphics(LaunchConfiguration('graphics').perform(context))
@@ -401,9 +408,9 @@ def launch_setup(context):
     sun = worlds.sun_time(LaunchConfiguration('sun_time').perform(context))
     # The lidar only where the world renders it: elsewhere it would publish nothing.
     lidar = sensors and flag(context, 'lidar')
-    chase = cameras and flag(context, 'chase_camera')
+    chase = cameras and (chase_only or flag(context, 'chase_camera'))
     radar = sensors and flag(context, 'radar')
-    relay = cameras and flag(context, 'faults')
+    relay = cameras and not chase_only and flag(context, 'faults')
     lidar_relay = lidar and flag(context, 'faults')
     spine = flag(context, 'spine')
     esp32 = flag(context, 'esp32')
@@ -488,7 +495,8 @@ def launch_setup(context):
         # simulator's own).
         actions.append(cameras_process(share, world, chase, relay, looks, time_of_year,
                                        sun, camera_slot,
-                                       sprung=bool(body_springs(context, stands))))
+                                       sprung=bool(body_springs(context, stands)),
+                                       only_chase=chase_only))
     if chase:
         # The cameras publish the chase picture: only its JPEG for the developer window here.
         actions += chase_jpeg(sim_time)
@@ -598,7 +606,8 @@ def generate_launch_description():
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points (world:=road)'),
         DeclareLaunchArgument('cameras', default_value='true',
-                              description='false: no cameras (no picture, no chase camera), '
+                              description='false: no cameras (no picture, no chase camera); '
+                              'chase: the chase camera alone; '
                               'so Ravensim runs without a GPU; the lidar and radar stay'),
         DeclareLaunchArgument('camera_lockstep', default_value='auto',
                               description='hold the clock at each picture until it is out: '

@@ -312,6 +312,13 @@ def play(scene, run, env, keys, windows, captions, verbose, caption=None):
             lines.append(line)
             if verbose or scenes.ECHO.search(line):
                 print('   ' + line.rstrip(), flush=True)
+            # Each step on screen too: the console and the pages (Ben, 20 Dec: the Lab's
+            # "steering steps 2 of 3", "IMU standing still 3:20 left").
+            now = scenes.step(line)
+            if now:
+                captions.show(f'{scene.caption()}: {now}')
+                if caption is not None:
+                    caption.write(f'{scene.caption()}: {now}')
     reader = threading.Thread(target=read, daemon=True)
     reader.start()
     verdict = None
@@ -397,7 +404,7 @@ def main(argv=None):
     # between scenes is a calm note on the page, not the red alarm.
     env = dict(os.environ, AAV_SIM_DOMAIN=str(args.domain), PYTHONUNBUFFERED='1',
                AAV_SHOWCASE=str(caption.path))
-    run = scenes.Run(args.domain, out, ROOT, sys.executable)
+    run = scenes.Run(args.domain, out, ROOT, sys.executable, windows=not args.headless)
     say(f'{len(chosen)} scenes on ROS domain {args.domain} (this computer only); '
         f'{"no windows" if args.headless else "Enter = next scene, p = pause"}; '
         f'Ctrl-C stops everything. Files: {out}')

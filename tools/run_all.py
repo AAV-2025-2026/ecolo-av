@@ -463,6 +463,11 @@ def main(argv=None):
                         help='print the plan and stop: no simulator')
     parser.add_argument('--domain', type=int, default=171, help='its ROS domain (<= 232)')
     parser.add_argument('--keep', action='store_true', help='keep the bags in bags/')
+    parser.add_argument('--world', default='empty',
+                        help='the world: empty (the default), or lot (tools/lot_world.py: an '
+                        "open lot round the default area, with a picture's worth to see)")
+    parser.add_argument('--launch', nargs='*', default=[], metavar='NAME:=VALUE',
+                        help='more sim.launch.py switches (the showcase: cameras:=chase)')
     args = parser.parse_args(argv)
     hidden = numbers(args.hidden)
     springs = numbers(args.springs)
@@ -495,7 +500,7 @@ def main(argv=None):
         f'the run in {out}')
     with (out / 'sim.log').open('w') as log:
         sim = group(['tools/ros.sh', '--local', 'ros2', 'launch', 'aav_bringup', 'sim.launch.py',
-                     'world:=empty', 'cameras:=false', 'web:=false',
+                     f'world:={args.world}', 'cameras:=false', 'web:=false',
                      'sim_speed:=3.0', f'actuators:={args.hidden}', f'body_springs:={body}',
                      f'start_x:={sx:.3f}', f'start_y:={sy:.3f}', f'start_yaw:={syaw:.4f}',
                      # Navigation drives the car to each start, slowly; the tests' own
@@ -507,7 +512,7 @@ def main(argv=None):
                      # The wheels exact: the measured guess (8 spokes counted over 0.5 s)
                      # reads the speed 0.25 s late in 0.36 m/s steps, too coarse for the
                      # pitch's push (a finding for the wheel node's window, 19 Dec).
-                     'wheels_part:=ideal'],
+                     'wheels_part:=ideal', *args.launch],
                     log, env)
     runs, ended = {}, ''
     try:

@@ -3,7 +3,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
 
   ros2 launch aav_bringup sim.launch.py [setup:=|car] [stack:=ours|best|car|]
       [pose:=] [path:=] [steer:=] [lanes:=]
-      [world:=empty|test_lot|road|proving_ground|campus] [nav:=true]
+      [world:=empty|test_lot|road|lot|proving_ground|campus] [nav:=true]
       [teleop:=false] [joy_teleop:=stock]
       [perception:=false] [lane:=false|true] [camera_obstacles:=false] [hud:=false]
       [map:=false] [chase_camera:=true] [cameras:=true]
@@ -88,6 +88,8 @@ bench's argument names:
   cameras:=false      no cameras at all (no picture, no chase camera): Ravensim then
                       runs on a computer with no GPU, as CI's runners; perception, lane
                       and camera_obstacles are refused
+  cameras:=chase      only the chase camera, the picture to watch (the tools' scenes:
+                      the hard stop, RUN ALL, the Lab); the car's own cameras off, as false
   car_file:=<file>    a virtual car (docs/designs/2026-12-03_digital-twin.md): the
                       domain is checked first (a virtual car only on ROS_DOMAIN_ID
                       61-80, and no other car there), then car_announcer says who this
@@ -468,6 +470,7 @@ from launch_ros.substitutions import FindPackageShare
 import yaml
 
 MAPS = {'empty': 'empty.yaml', 'test_lot': 'example_lot.yaml', 'road': 'empty.yaml',
+        'lot': 'empty.yaml',   # RUN ALL's open lot (tools/lot_world.py)
         'proving_ground': 'proving_ground.yaml',   # the empty map, 100 m longer east (rung 5)
         worlds.CAMPUS: os.path.abspath(worlds.CAMPUS_MAP)}
 DEFAULT_NDT_MAP = os.path.join('maps', 'ndt', 'test_lot.pcd')
@@ -844,6 +847,9 @@ def launch_setup(context):
     # The lidar and radar where the world has them; the cameras only where they're drawn.
     sensors = worlds.has_sensors(world_path)
     cameras = worlds.has_cameras(world_path, simulator) and arg('cameras').lower() == 'true'
+    # cameras:=chase: only the chase camera, the picture to watch; the car's own are off.
+    chase_only = (worlds.has_cameras(world_path, simulator)
+                  and arg('cameras').lower() == 'chase')
     # lane_pose: the lane map lane_map:= names, else the world's own.
     pose_map = ''
     if lane_pose:
@@ -926,7 +932,7 @@ def launch_setup(context):
                 esp32_sim_speed=sim_speed,
                 lidar=arg('lidar'), radar=arg('radar'), chase_camera=arg('chase_camera'),
                 wheels_part=arg('wheels_part'),
-                cameras=str(cameras).lower(),
+                cameras='chase' if chase_only else str(cameras).lower(),
                 actuator_model=arg('actuator_model'), speed_loop=speed_loop,
                 payload=arg('payload'), adaptive_brake=arg('adaptive_brake'),
                 lag_scale=arg('lag_scale'), actuators=arg('actuators'),
@@ -1169,6 +1175,10 @@ def launch_setup(context):
                               things=flag['things']))
         actions.append(include(context, 'aav_safety', 'watchdog.launch.py',
                                inputs=','.join(inputs), use_sim_time='true',
+                               # Ravensim's car on its stands (on_stands:=true, pixi run
+                               # jacks): sim_adapter beats the interlock as the hardware
+                               # does, and the wheels' cross check pauses there, as on the car.
+                               stands_topic='/safety/stands', stands_max_age='0.3',
                                watchdog_impl=vehicle.check_watchdog_impl(
                                    arg('watchdog_impl'))))
     # The goal leash (TODO 116): a laptop driver (aav_language) that goes quiet loses its
@@ -1457,6 +1467,7 @@ def generate_launch_description():
         DeclareLaunchArgument('cameras', default_value=car_files.CHOSEN,
                               description='false: no cameras, so Ravensim runs on a '
                               'computer with no GPU (the parts that read them are refused); '
+                              'chase: only the chase camera (the car\'s own off); '
                               "empty: the car file's cameras slot, else true"),
         DeclareLaunchArgument('lidar', default_value=car_files.CHOSEN,
                               description='a simulated 16-beam roof lidar, on '

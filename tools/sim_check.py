@@ -353,7 +353,7 @@ os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
 
 from aav_description import vehicle  # noqa: E402
 from aav_interfaces.action import DriveToPoint, ScriptedDrive  # noqa: E402
-from aav_interfaces.msg import ActuatorState, SpineOutputs, VehicleStatus  # noqa: E402
+from aav_interfaces.msg import ActuatorState, Contact, SpineOutputs, VehicleStatus  # noqa: E402
 from aav_lane_geometry.msg import LaneGeometry  # noqa: E402
 from aav_sim_models.faults import ACTUATOR_NODE, NODES as FAULT_NODES  # noqa: E402
 from ackermann_msgs.msg import AckermannDriveStamped  # noqa: E402
@@ -610,6 +610,12 @@ class Probe(Node):
                                  lambda m: setattr(self, 'info', m), 2)
         self.create_subscription(PointCloud2, '/sensors/radar/points', self.on_cloud,
                                  qos_profile_sensor_data)
+        # What the car touched, as Ravensim says (/vehicle/sim/contacts): (t, what, kind,
+        # m/s). A pass or a wait must touch nothing (20 Dec: Ben saw the car in another).
+        self.contacts = []
+        self.create_subscription(Contact, '/vehicle/sim/contacts', lambda m: self.contacts.append(
+            (seconds(m.header.stamp), m.b, CONTACT_KINDS.get(m.kind, str(m.kind)), m.speed)),
+            10)
         self.drive = ActionClient(self, ScriptedDrive, '/scripted_drive')
         self.drive_to_point = ActionClient(self, DriveToPoint, '/drive_to_point')
         self.estop = self.create_publisher(Bool, '/safety/estop', 10)
@@ -2866,12 +2872,13 @@ def check_behaviour_things(probe):
 
 # Things moving near the car (Ben, 16 Nov: "if we see a car people or stuff moving around us
 # we should likely just stop"): each one must hold the car (WAIT(moving)), which must then
-# keep clear of it and reach its goal once it has gone. Our simulator's road world (one
-# 4.5 m road on y = 0, -20 to 100 m). Each: name, model, where it starts against the car
+# keep clear of it and reach its goal once it has gone. Our simulator's road world (two
+# lanes, 8 m of tarmac: the car's east lane on y = 0, the west lane on y = 3.5, -20 to
+# 100 m; 20 Dec). Each: name, model, where it starts against the car
 # (m ahead of the bumper, m to the left), its speed (m/s along the car's way, to the left).
 MOVERS = (
-    # An oncoming car in the other lane (3 m to the left), passing us at 2 m/s.
-    ('oncoming car', OBSTACLE, 30.0, 3.0, -2.0, 0.0),
+    # An oncoming car in the other lane (its centre, 3.5 m to the left), passing at 2 m/s.
+    ('oncoming car', OBSTACLE, 30.0, 3.5, -2.0, 0.0),
     # A person walking along the roadside 5 m to the right, towards the car.
     ('person along the roadside', POST, 18.0, -5.0, -1.0, 0.0),
     # Cross traffic: a car crossing the road 22 m ahead at 3 m/s, from 12 m to the right.
@@ -2952,7 +2959,7 @@ def check_movers(probe, movers=MOVERS, goal=26.0):
                f'the moving car; states {" > ".join(seen) or "none heard"}')
 
 
-def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=2.5, speed=1.5, goal=40.0):
+def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=3.5, speed=1.5, goal=40.0):
     """
     Check a pass waits for the oncoming lane (Ben, 14 Dec): WAIT(oncoming lane).
 
@@ -3022,7 +3029,7 @@ def check_pass_oncoming(probe, parked=15.0, ahead=35.0, side=2.5, speed=1.5, goa
 
 # Pass or wait behind (TODO 0.8 5e; Ben, 19 Dec: "if the car is moving and stopps then we
 # don't want to [pass] ... if its setting not moving like something in the way not like
-# traffic"). Each case its own session on the road world (one 4.5 m lane, a stop line at
+# traffic"). Each case its own session on the road world (two lanes, 20 Dec; a stop line at
 # x 25 m), lane_map:=world; all but the stop line's with map_stops:=false, so the line
 # never makes a queue of what is placed. `--pass-wait CASE` (repeatable; none: all) and
 # `--pass-wait-runs N`.
@@ -3063,7 +3070,7 @@ def check_pass_wait(probe, case):
     on. person: a 1.8 m post (a
     person's shape, unnamed) 15 m ahead: the car waits (standing), then after 30 s still
     goes round it slowly (at most 0.7 m/s beside it, out 1 m 25 s or more after the goal)
-    and wide (0.7 m clear: the road world is 4.5 m). long-blocked:
+    and wide (0.7 m clear). long-blocked:
     two parked cars in a row and a box coming the other way at 1.5 m/s: never out while it
     is ahead (as --pass-oncoming), then round both, the goal reached.
     """
@@ -3081,6 +3088,10 @@ def check_pass_wait(probe, case):
         return seconds(probe.truth.header.stamp)
 
     car_len = 2.121
+    # Another car's model (models/car) is ours: its origin on base_link, under the rear
+    # axle, its rear bumper rear_overhang behind it (20 Dec: the gaps took the origin for
+    # the middle, 0.66 m short of the truth).
+    lead_rear = -body['rear_overhang']
     placed = []
 
     def put(model, name, ahead, side=0.0, x=None):
@@ -3147,7 +3158,7 @@ def check_pass_wait(probe, case):
             walk_model('lead', sx, sy, h, 2.0 * c, 2.0 * s)
             probe.spin_for(240.0, done.done)
             out = out_left(probe.track[start:], x0, y0, c, s, t_stop, t_go)
-            rear = front + stop_ahead - car_len / 2.0
+            rear = front + stop_ahead + lead_rear
             gap = bumper_gap([r for r in probe.track[start:] if t_stop <= r[0] <= t_go],
                              front, rear, x0, y0, c, s)
             stood = [abs(v) for t, *_, v in probe.track[start:] if t_go - 3.0 <= t <= t_go]
@@ -3164,7 +3175,7 @@ def check_pass_wait(probe, case):
                          f'end; {"waited as traffic" if held else "never waited as traffic"}')
         elif case == 'stop-line':
             # Its bumper on the line, standing from the start (a queue we did not see form).
-            lx = PASS_WAIT_LINE - car_len / 2.0 - 0.2
+            lx = PASS_WAIT_LINE - (lead_rear + car_len) - 0.2
             good, _, _ = put(CAR, 'queued', 0.0, x=lx)
             if not good:
                 return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
@@ -3177,7 +3188,7 @@ def check_pass_wait(probe, case):
             probe.spin_for(60.0, lambda: now_t() - t_stand >= 30.0)
             t_go = now_t()
             out = out_left(probe.track[start:], x0, y0, c, s, -math.inf, t_go)
-            rear = (lx - x0) * c - car_len / 2.0
+            rear = (lx - x0) * c + lead_rear
             gap = bumper_gap([r for r in probe.track[start:] if r[0] <= t_go],
                              front, rear, x0, y0, c, s)
             remove_model('queued')
@@ -3224,7 +3235,7 @@ def check_pass_wait(probe, case):
                 good, _, _ = put(CAR, name, ahead)
                 if not good:
                     return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
-            speed, side, oncoming_ahead = 1.5, 2.5, 35.0
+            speed, side, oncoming_ahead = 1.5, 3.5, 35.0   # in the west lane
             good, ox, oy = put(OBSTACLE, 'oncoming', oncoming_ahead, side)
             if not good:
                 return result(label, False, f'could not place it: {SERVICE_SAID[0]}')
@@ -3920,6 +3931,8 @@ def attached(checks, label):
         if nav_up:
             for check in checks:
                 check(probe)
+            if no_touch:
+                result(f'nothing touched{tag}', not probe.contacts, touched(probe.contacts))
     finally:
         probe.destroy_node()
         rclpy.try_shutdown()
@@ -3935,10 +3948,24 @@ def check_people_here(probe, case, rung='things'):
     check_people(probe, case)
 
 
+CONTACT_KINDS = {Contact.WALL: 'a wall', Contact.PERSON: 'a person', Contact.PUSHED: 'pushed'}
+
+
+def touched(contacts):
+    """Return the words for Ravensim's contacts (t, what, kind, m/s): none, or each."""
+    if not contacts:
+        return 'nothing touched (no contact from Ravensim)'
+    return 'touched ' + '; '.join(f'{what} ({kind}) at {speed:.2f} m/s'
+                                  for _, what, kind, speed in contacts)
+
+
 def session(launch_args, checks, log_path, label='', ignore=(), radar=True, spine=False,
-            world='road'):
+            world='road', no_touch=False):
     """
     Start sim.launch.py's world with these arguments, run the checks, and stop it.
+
+    no_touch: after the checks, a `nothing touched` line: FAIL on any contact Ravensim
+    reports (/vehicle/sim/contacts), the true bodies touching.
 
     spine: the spine is in the loop (spine:=true): its status must come, and it must arm.
     world: road (the camera and radar must run, the road profile) or empty (only the truth
@@ -4319,7 +4346,7 @@ def main():
             logs.append(f'{stem}-movers-{i}{ext}')
             session(['behaviour:=true', 'things:=true', 'lidar:=true'],
                     [lambda probe, m=mover: check_movers(probe, [m])], logs[-1],
-                    f'mover: {mover[0]}')
+                    f'mover: {mover[0]}', no_touch=True)
     if {'--pass-oncoming', '--pass-oncoming-only'} & set(args):
         # Its own run: a pass waits for a gap in the oncoming lane (Ben, 14 Dec).
         stem, ext = os.path.splitext(log)
@@ -4341,7 +4368,7 @@ def main():
                 stops = [] if case == 'stop-line' else ['map_stops:=false']
                 session(['behaviour:=true', 'things:=true', 'lidar:=true'] + lanes
                         + stops, [lambda probe, k=case: check_pass_wait(probe, k)], logs[-1],
-                        f'pass or wait: {case}{word}, run {run + 1}')
+                        f'pass or wait: {case}{word}, run {run + 1}', no_touch=True)
     if {'--people', '--people-only'} & set(args):
         # Rung 7 (29 Nov): one run a case, as the movers (the road world's fence is near
         # past 60 m). The behaviour reads the things; the stop for people is on (people).
