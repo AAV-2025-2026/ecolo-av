@@ -32,7 +32,7 @@ once a second on a topic, and (when asked) writes a trace file that Perfetto ope
  └──────┬──────────────────────────┬────────────┘
         │ 1 Hz                     │ only with trace:=true
         ▼                          ▼
- /system/<node>/health      ~/aav-tests/trace/<run>/<node>-<pid>.json
+ /system/<node>/health      ~/aav-tests/trace/<node>-<pid>.json
  (DiagnosticArray)                 │
         │                          ▼  watch-trace merge (links publish → take)
         ▼                    one timeline, every node ─► ui.perfetto.dev
@@ -139,7 +139,7 @@ With `watch:=false` the wrapper calls your closure and returns: one atomic load.
 | transport age | `received_timestamp − source_timestamp` (DDS's own, wall clock) | `<topic> age_ms` (mean, max) |
 | drops | `publication_sequence_number` jumps, per publisher GID | `<topic> lost` |
 | callback time | `Instant` before and after | `<cb> run_ms` (mean, max) |
-| overrun | a timer callback longer than its period; a subscription callback longer than the mean gap | `<cb> overruns` |
+| overrun | a timer callback longer than its period (a subscription's: later, against its topic's mean gap) | `<cb> overruns` |
 | CPU, memory | `getrusage` (both systems); RSS from `/proc/self/statm` on Linux | `process cpu_pct`, `rss_mb` |
 | publishes | counted per topic | `<topic> sent` |
 
@@ -185,7 +185,7 @@ events (`s` and `f`) from that publish to the take's callback. One file, one tim
  health                           age 0.3 ms   run 0.04 ms
 ```
 
-`watch-trace merge ~/aav-tests/trace/<run>/ > run.json`, then open it in
+`watch-trace merge ~/aav-tests/trace > run.json`, then open it in
 [ui.perfetto.dev](https://ui.perfetto.dev) (the file stays on the computer).
 
 ---

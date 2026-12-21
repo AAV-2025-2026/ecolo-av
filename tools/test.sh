@@ -119,6 +119,8 @@ if command -v cargo >/dev/null; then
   (cd ros/inputs/aav_rc && cargo test -q --locked -p rc-core)
   section "ros/bringup/aav_run_info: run_info's words in Rust (algorithms.py, ported 15 Dec)"
   (cd ros/bringup/aav_run_info && cargo test -q --locked -p run-info-core)
+  section "ros/bringup/aav_watch: a node's own numbers, its trace and the merge (0.9)"
+  (cd ros/bringup/aav_watch && cargo test -q --locked -p watch-core)
   section "ros/inputs/aav_joy_teleop: the joystick as an Ackermann driver, its rules"
   (cd ros/inputs/aav_joy_teleop && cargo test -q --locked -p joy-teleop-core)
   section "ros/safety/aav_joy_alive: joy_alive's rules in Rust, joy_alive.py's answers"
@@ -258,6 +260,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/spine/aav_legacy -p legacy-bridge
   rust_style ros/inputs/aav_rc -p rc-core
   rust_style ros/bringup/aav_run_info -p run-info-core
+  rust_style ros/bringup/aav_watch -p watch-core -p watch-trace
   rust_style ros/inputs/aav_joy_teleop -p joy-teleop-core
   rust_style ros/safety/aav_joy_alive -p joy-alive-core
   rust_style ros/safety/aav_safety -p safety-core

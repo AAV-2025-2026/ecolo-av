@@ -391,6 +391,18 @@ topics:
     sub: [map, web_parts, web_cars]
     live: [sim]
     note: Which algorithms this run uses, as the launch chose them (aav_run_info run_info; sim.launch.py always, car.launch.py where navigation runs). Latched (reliable, transient local, depth 1), again every 2 s. name algorithms, level OK, message one short line (lattice, mpc, voxels, NDT scored...), hardware_id the run (sim world:=road, car); values one row each - run, planner, path follower (the MPC), obstacles (lidar scan or voxels, radar), local EKF and global EKF (their inputs), NDT, KISS-ICP, AMCL (off, scored only, or into an EKF). What the launch asked for, not what is alive - a live tracker swap shows on /drivers/nav/track/status. The cockpit layout's Algorithms table shows it.
+  /system/localization_health/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [localization_health]
+    sub: []
+    live: []  # only with watch:=true (off by default until measured, step 5)
+    note: "The node watching itself (aav_watch watch-rclrs; docs/designs/2026-12-21_watching-ros.md) - 1 Hz on the steady clock, best effort, depth 1. One status per topic taken (count, hz, gap_max_ms, age_mean_ms and age_max_ms from DDS's send and receive stamps, lost from the publishers' sequence numbers), per callback (count, run_mean_ms, run_max_ms, budget_ms, overruns), per topic sent, and the process (cpu_pct, rss_mb). WARN when a message was lost or a timer overran its period that second. Every watched Rust node has its own, /system/<node>/health; trace:=true also writes a trace file for watch-trace and Perfetto."
+  /system/run_info/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [run_info]
+    sub: []
+    live: []  # only with watch:=true
+    note: "run_info watching itself - as /system/localization_health/health: its timer's run time against its period, what it sent on /system/algorithms, the process."
   /system/car:
     type: aav_interfaces/msg/CarInfo
     pub: [car_announcer]
