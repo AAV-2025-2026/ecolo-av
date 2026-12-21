@@ -25,7 +25,7 @@ The deleted designs themselves: tag `save/designs-2026-12-17`.
 | [The lane layer plan](2026-12-15_lane-layer-plan.md) ([review](2026-12-15_lane-layer-plan_review.md)) | the lane layer in RavenTiles, step by step; steps 1-8b and 10 built 18 Dec (gate 1 passed); gate 2 passed 20 Dec (the joins bending least); 9 and 11 next (TODO) | 0.8 |
 | [The level body](2026-12-18_level-body.md) ([review](2026-12-18_level-body_review.md)) | the lidar levelled as the body tilts: the IMU's tilt, the pivots, each cloud at its own stamp, deskew, the IMU's self-check, `car-fit`; steps 1-6 and 8 built 18 Dec (step 7 is 0.8's Watch panel) | 0.7 |
 | [Places as the home](2026-12-18_places-home.md) ([review](2026-12-18_places-home_review.md)) | pick a place, then Map, Watch, Test, Record, Process; the record strip; processing on the Orin while parked | 0.8 |
-| [Results on the debug website](2026-12-21_results-website.md) | one store of every run; the Tests tab's Ladder, Scores, Perception, Safety, Car fits and Performance (bench history, CPU by program, what changed) | 0.9 |
+| [Results on the debug website](2026-12-21_results-website.md) | one store of every run; the Tests tab's Ladder, Scores, Perception, Safety, Car fits and Performance (bench history, CPU by program, what changed); steps 1-5 built 21 Dec (the store, every tool writing to it, the Rust reader); the page next | 0.9 |
 | [Shadow mode](2026-11-05_shadow-mode.md) | manual drives as tests of the automatic drivers | not planned |
 
 ## Built
