@@ -178,6 +178,8 @@ PAGES = [
      'At the car: print the board, run camera_calibration on the stream, file the result'),
     ('older-code.md', 'Older code', "The previous teams' repos: what we have, what's missing"),
     ('languages.md', 'Languages', "Python and Rust: what goes where, and the C++ we don't write"),
+    ('rclrs-upstream.md', 'rclrs issues',
+     "ros2-rust's open issues: which hit our nodes, the tests and fixes"),
     ('simulation.md', 'Simulation', 'Ravensim, replay; when nothing moves'),
     ('own-simulator.md', 'Our own simulator',
      'Ravensim, in Rust: the worlds, the car, the lidar, IMU, GPS; simulator:=ravensim'),
