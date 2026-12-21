@@ -105,6 +105,7 @@ class Rig:
         self.grids = {'global': set(), 'local': set()}
         self.plans = []
         self.cmds = {'follower': {}, 'smoother': {}}
+        self.listening = True
 
     def grid(self, which, msg):
         self.grids[which].add(bytes(msg.data))
@@ -115,6 +116,8 @@ class Rig:
                             p.pose.orientation.w) for p in msg.poses])
 
     def cmd(self, which, msg):
+        if not self.listening:
+            return
         t = msg.twist
         # By the time since the goal, in ms: the same tick in both runs.
         since = round((nanos(msg.header.stamp) - self.goal_ns) / 1e6)
@@ -229,6 +232,10 @@ def play(rig, nav_group):
             rig.spin(1.0, lambda s=stamp: s in rig.cmds['follower'])
             rig.spin(0.02)
         handle = sent.result()
+        # The stop that answers the cancel carries the last tick's stamp: it isn't an
+        # answer to that tick, and with the runs lined up a few ticks apart it would
+        # face the other run's driving command (CI x86, 21 Dec: offset 9, tick 6000).
+        rig.listening = False
         handle.cancel_goal_async()
         rig.spin(1.0)
         assert handle.status != GoalStatus.STATUS_ABORTED, 'the goal failed'
