@@ -1,0 +1,14 @@
+[package]
+name = "results-core"
+description = "The one store of every test run's results, read for aav_web's Tests tab (docs/designs/2026-12-21_results-website.md): the runs, a number's history and its flags, CPU stacked by program, the package ▸ file ▸ function tree, what changed. No ROS, only reads"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

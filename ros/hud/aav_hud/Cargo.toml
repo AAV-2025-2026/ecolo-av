@@ -21,6 +21,8 @@ resolver = "2"
 #   graphics). `cargo test -p web-app --no-default-features`.
 # views-wire: the frames on aav_web's /ws/views, shared with the views in a browser
 #   (aav_web_views, wasm). No ROS: `cargo test -p views-wire`.
+# results-core: the one store of every test run's results (tools/results.py), read for the
+#   Tests tab. No ROS: `cargo test -p results-core`.
 # panel-app: the hardware panel, binary `hw_panel`, built like hud-app:
 #   `cargo run -p panel-app --no-default-features -- --demo`
 # rl-state: safe calls for the rlgl settings raylib-rs doesn't wrap (viewport, matrices,
@@ -37,6 +39,7 @@ members = [
   "crates/panel-app",
   "crates/web-app",
   "crates/views-wire",
+  "crates/results-core",
   "crates/rl-state",
 ]
 
