@@ -922,6 +922,25 @@ themselves (steps 8 and 9). Then on a laptop on the car's network:
 The ticks are saved per session in `<lab>/checklists/<session>.json`; NEW SESSION starts
 a clean list. A person's tick always wins over the page's.
 
+### Keep the Monitor open on a second laptop {#the-monitor-on-stands}
+
+The **Car** tab is the **Monitor** (20 Dec): everything the car senses and does, live.
+On stands, keep it open beside the checklist (`http://aav-orin:8780/#car`).
+
+| Look at | During | Good looks like |
+|---|---|---|
+| the chips at the top | the whole session | all green; a red chip: click it, it jumps to its graphs |
+| **Actuators**: steering, throttle, brake, speed (asked blue, actual red) | steps 5-8 | each **OK**. **LAGGING** (amber): it gets there slowly. **STUCK** (red): asked moved, actual didn't. **ACTUAL ONLY**: the spine decides throttle and brake itself (their asked side is unknown on the car) |
+| **Motion**: the IMU, the four wheels, pitch and roll | steps 6-9 | wheels in the air spin up on ACCELERATE; the IMU quiet in step 9 |
+| **Sensors**: GPS, lidar, radar, cameras, battery | step 3 | each with its Hz; the cameras' pictures |
+
+- **Window**: 10 s, 30 s or 2 min. **PAUSE** freezes the graphs (it keeps listening).
+  **COMPACT** fits a laptop screen and drops the camera pictures.
+- **Read only**: it never sends anything to the car. It listens only while the tab is
+  open, and stops 10 s after the last browser closes it.
+- "The level body is off": start with `level_body:=true` for pitch and roll.
+- Tried 20 Dec in Ravensim only (a stuck steering showed **STUCK** within 3 s); **never yet on the car**.
+
 ### Step 8: the steering's lag {#step-8-the-steerings-lag}
 
 STEERING STEPS sends 0.1 m/s (about 3 % throttle: ego turns the wheels only when asked

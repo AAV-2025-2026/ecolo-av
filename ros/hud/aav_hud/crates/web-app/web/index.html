@@ -93,6 +93,29 @@ details.why code{white-space:pre-wrap}
 .inputs .key{display:block;font-size:12px}
 .cargrid{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:start}
 .cargrid .inputs{height:420px}
+/* The Car tab's Monitor (TODO 0.8 5j) */
+.mon-bar{gap:10px}.mon-bar h2{margin:0}.mon-bar .steps button.on,#mon-pause.on,#mon-compact.on{border-color:var(--red);color:var(--red)}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.mchips button{margin:0;padding:3px 12px;font-size:14px;font-weight:700;border:2px solid var(--line);border-left-width:8px;border-radius:14px;background:var(--paper);color:var(--ink)}
+.mchips .ok{border-color:var(--ok)}.mchips .warn{border-color:var(--wait)}.mchips .bad{border-color:var(--stop);background:var(--stop);color:#fff}.mchips .off{border-color:var(--line);color:var(--muted)}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:10px;align-items:start}
+.mon h3{margin:0 0 6px;font-size:18px}.mon h3 small{font-weight:400;color:var(--muted);font-size:13px}
+#mon-actuators,#mon-motion{grid-column:span 2}
+.mact{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.mact>div{border:1px solid var(--line);border-left:8px solid var(--line);border-radius:6px;padding:4px 8px}
+.mact>div.OK{border-left-color:var(--ok)}.mact>div.LAGGING{border-left-color:var(--wait)}.mact>div.STUCK,.mact>div.NO_FEEDBACK{border-left-color:var(--stop)}
+.mact .mverdict{font-weight:700;margin-left:8px}.mact .STUCK .mverdict,.mact .NO_FEEDBACK .mverdict{color:var(--stop)}.mact .LAGGING .mverdict{color:var(--wait)}.mact .OK .mverdict{color:var(--ok)}
+.mact small{display:block;color:var(--muted)}
+.mon canvas{width:100%;height:120px;display:block}
+.mplots{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mnums{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;font-variant-numeric:tabular-nums;margin:0 0 6px}.mnums b{font-size:17px}
+.mcams{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mcams figure{margin:0}.mcams img{width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--g1);border-radius:4px;display:block}
+.mcams figcaption{font-size:13px}#mon-cams-off{grid-column:1/-1;margin:0;font-size:16px}
+#car.compact .mgrid{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}#car.compact #mon-actuators,#car.compact #mon-motion{grid-column:span 5}
+#car.compact .mon canvas{height:56px}#car.compact .mact small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#car.compact .mnums{font-size:13px;gap:2px 10px}#car.compact .mnums b{font-size:14px}#car.compact .mon h3{font-size:15px;margin-bottom:2px}#car.compact .mchips button{font-size:12px;padding:1px 8px}#car.compact .mon-note,#car.compact .mcams img,#car.compact .mon .say{display:none}
+#car.compact .card{padding:6px 10px;margin-bottom:6px}#car.compact .mplots{grid-template-columns:repeat(4,1fr)}#car.compact .mact{grid-template-columns:repeat(4,minmax(0,1fr))}.mact>div{min-width:0}
+@media (max-width:900px){.mgrid{grid-template-columns:1fr}#mon-actuators,#mon-motion{grid-column:auto}.mplots{grid-template-columns:1fr}}
 /* The Places tab's Lab page */
 .places{display:flex;gap:6px;margin:0 0 10px}.places button.on{border-color:var(--red);color:var(--red)}
 .wgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.wgraphs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.wgraphs canvas{width:100%;height:130px}.wstrip{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.wstrip canvas{width:100%;height:90px}
@@ -144,21 +167,52 @@ details.why code{white-space:pre-wrap}
   <div class="sub" data-under="tests" hidden><button data-tgroup="bench" class="on">Bench</button><button data-tgroup="hall">Hall</button><button data-tgroup="lot">Lot</button></div>
   <button data-top="system">System</button>
   <div class="sub" data-under="system" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
-  <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: every sensor. Tests: the scores and every recording. System: Nodes, ROS, Hops, Parts and Views.</small>
+  <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: the Monitor, everything the car senses and does. Tests: the scores and every recording. System: Nodes, ROS, Hops, Parts and Views.</small>
 </nav>
 <main>
 <div class="places" id="system-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
 <section id="car">
+  <div class="card mon-head"><div class="row mon-bar">
+    <h2>Monitor <span class="st" id="mon-st">-</span></h2>
+    <span class="steps" id="mon-win"><button data-win="10">10 s</button><button data-win="30" class="on">30 s</button><button data-win="120">2 min</button></span>
+    <button id="mon-pause">PAUSE</button><button id="mon-compact">COMPACT</button>
+    <span class="note" id="mon-load"></span></div>
+    <div class="mchips" id="mon-chips"></div>
+    <p class="note mon-note">Everything the car senses and does, live, for the car picked at the top. Read only: the Monitor never sends anything to the car.
+    A chip is green (OK), amber (stale, lagging) or red (never heard, stuck), as the hardware panel judges; click one to go to its graphs.
+    Asked <b style="color:#2f6fb0">blue</b>, actual <b style="color:#E91C24">red</b>. It listens only while this tab is open.</p></div>
+  <div class="mgrid" id="mon-grid">
+    <div class="card mon" id="mon-actuators"><h3>Actuators <small class="mrate" data-rows="steering,throttle,brake,twist_mux,vehicle"></small></h3>
+      <div class="mact" id="mon-act"></div></div>
+    <div class="card mon" id="mon-motion"><h3>Motion <small class="mrate" data-rows="IMU,wheels"></small></h3>
+      <div class="mnums" id="mon-imu"></div>
+      <div class="mplots">
+        <div><b>accel</b> <small>x <i style="color:#E91C24">─</i> y <i style="color:#1fa37a">─</i> z <i style="color:#2f6fb0">─</i> m/s²</small><canvas id="mon-c-accel"></canvas></div>
+        <div><b>gyro</b> <small>roll <i style="color:#E91C24">─</i> pitch <i style="color:#1fa37a">─</i> yaw <i style="color:#2f6fb0">─</i> rad/s</small><canvas id="mon-c-gyro"></canvas></div>
+        <div><b>wheels</b> <small>FL <i style="color:#E91C24">─</i> FR <i style="color:#1fa37a">─</i> RL <i style="color:#2f6fb0">─</i> RR <i style="color:#9b4fc9">─</i> m/s</small><canvas id="mon-c-wheels"></canvas></div>
+        <div><b>pitch and roll</b> <small>pitch <i style="color:#E91C24">─</i> roll <i style="color:#2f6fb0">─</i> springs ··· rad</small><canvas id="mon-c-body"></canvas></div>
+      </div>
+      <p class="say" id="mon-body"></p></div>
+    <div class="card mon" id="mon-gps"><h3>GPS <small class="mrate" data-rows="GPS"></small></h3><div class="mnums" id="mon-gps-n"></div>
+      <div><b>accuracy</b> <small>1-sigma, m</small><canvas id="mon-c-gps"></canvas></div></div>
+    <div class="card mon" id="mon-lidar"><h3>Lidar <small class="mrate" data-rows="lidar"></small></h3><div class="mnums" id="mon-lidar-n"></div>
+      <div><b>points</b><canvas id="mon-c-lidar"></canvas></div></div>
+    <div class="card mon" id="mon-radar"><h3>Radar <small class="mrate" data-rows="radar"></small></h3><div class="mnums" id="mon-radar-n"></div>
+      <div><b>targets</b><canvas id="mon-c-radar"></canvas></div></div>
+    <div class="card mon" id="mon-cameras"><h3>Cameras <small class="mrate" data-rows="camera"></small></h3><div class="mcams" id="mon-cams"></div></div>
+    <div class="card mon" id="mon-battery"><h3>Battery <small class="mrate" data-rows="battery"></small></h3><div class="mnums" id="mon-bat-n"></div>
+      <div><b>volts</b><canvas id="mon-c-bat"></canvas></div></div>
+  </div>
+  <details class="card" id="car-table"><summary><b>Every sensor and actuator: the table, and the inputs graph</b></summary>
   <div class="cargrid">
-  <div class="card"><h2>Sensors and actuators</h2>
-  <table><thead><tr><th>Sensor or actuator</th><th>Health</th><th>Rate</th><th>Last heard</th><th>Numbers</th></tr></thead>
+  <div><table><thead><tr><th>Sensor or actuator</th><th>Health</th><th>Rate</th><th>Last heard</th><th>Numbers</th></tr></thead>
   <tbody id="carrows"></tbody></table>
   <p class="note">The same rules as hw_panel: a topic quieter than its limit is STALE.</p></div>
-  <div class="card"><h2>Inputs <span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent</span></h2>
+  <div><h3>Inputs <span class="key"><i style="background:var(--ego)"></i>ego asked<i style="background:var(--mux)"></i>the mux sent</span></h3>
   <div class="inputs" id="car-inputs"></div>
   <p class="note">Steering, throttle and brake over the last 60 s: what ego asked and what the command mux passed on
   (the Hops tab has the wire's side too).</p></div>
-  </div>
+  </div></details>
 </section>
 <section id="hops">
   <div class="hops" id="hoprow"></div>
@@ -1038,6 +1092,149 @@ function partsTab(s) {
   document.querySelectorAll("#partrows button").forEach(b => b.onclick = () => swap(b.dataset.slot, b.dataset.part));
 }
 
+// ---- The Car tab's Monitor (TODO 0.8 5j): /api/monitor, only while the tab is open ----
+// The server keeps 2 min of every line (one point a tenth); a first load gets the window
+// thinned, then only what is new (since=<id>:<s>). Drawn with Watch's wplot.
+const MON = {id: null, now: 0, lines: {}, view: null, win: 30, paused: false, pausedAt: 0,
+             compact: localStorage.getItem("aav-monitor-compact") === "1", bytes: [], car: undefined, busy: false};
+const XYZ = ["#E91C24", "#1fa37a", "#2f6fb0", "#9b4fc9"];
+// Which section each of the snapshot's rows goes to (its chip scrolls there).
+const MON_ROWS = {IMU: "mon-motion", wheels: "mon-motion", GPS: "mon-gps", lidar: "mon-lidar", radar: "mon-radar",
+                  camera: "mon-cameras", battery: "mon-battery", vehicle: "mon-actuators", steering: "mon-actuators",
+                  throttle: "mon-actuators", brake: "mon-actuators", twist_mux: "mon-actuators"};
+document.querySelectorAll("#mon-win button").forEach(b => b.onclick = () => {
+  MON.win = +b.dataset.win; MON.id = null;
+  document.querySelectorAll("#mon-win button").forEach(x => x.classList.toggle("on", x === b));
+  monDraw();
+});
+$("mon-pause").onclick = () => {
+  MON.paused = !MON.paused; MON.pausedAt = MON.now;
+  $("mon-pause").textContent = MON.paused ? "RESUME" : "PAUSE"; $("mon-pause").classList.toggle("on", MON.paused);
+  monDraw();
+};
+function monCompact() {
+  $("car").classList.toggle("compact", MON.compact); $("mon-compact").classList.toggle("on", MON.compact);
+  localStorage.setItem("aav-monitor-compact", MON.compact ? "1" : "0");
+}
+$("mon-compact").onclick = () => { MON.compact = !MON.compact; monCompact(); monDraw(); };
+monCompact();
+$("mon-chips").onclick = e => { const b = e.target.closest("button[data-to]"); if (b) $(b.dataset.to).scrollIntoView({behavior: "smooth", block: "start"}); };
+async function monPoll() {
+  if (tab === "car" && !document.hidden && !MON.busy) {
+    MON.busy = true;
+    const car = carId || "";
+    if (car !== MON.car) { MON.car = car; MON.id = null; }
+    const q = new URLSearchParams({window: MON.win, pictures: MON.compact ? "0" : "1"});
+    if (car) q.set("car", car);
+    if (MON.id != null) q.set("since", MON.id + ":" + MON.now);
+    try {
+      const r = await fetch("/api/monitor?" + q, {cache: "no-store"});
+      const text = await r.text();
+      MON.bytes.push([Date.now(), text.length]);
+      const v = JSON.parse(text);
+      if (r.ok && v.id != null && car === (carId || "")) monTake(v);
+      else if (v.error) aav.st("mon-st", v.error.toUpperCase(), "wait");
+    } catch (e) { aav.st("mon-st", "NO MONITOR", "wait"); }
+    MON.busy = false;
+  }
+  setTimeout(monPoll, 500);
+}
+function monTake(v) {
+  if (v.id !== MON.id) MON.lines = {};
+  for (const [name, pts] of Object.entries(v.lines)) (MON.lines[name] = MON.lines[name] || []).push(...pts);
+  const keep = v.now - 120;
+  for (const pts of Object.values(MON.lines)) { let k = 0; while (k < pts.length && pts[k][0] < keep) k++; if (k) pts.splice(0, k); }
+  MON.id = v.id; MON.now = v.now; MON.view = v;
+  aav.st("mon-st", "LIVE", "ok");
+  monDraw();
+}
+// One graph: each line's points as seconds before "now" (frozen while paused).
+function monPlot(id, specs) {
+  const t0 = MON.paused ? MON.pausedAt : MON.now;
+  wplot(id, specs.map(([name, colour, dash]) => [(MON.lines[name] || []).filter(p => p[0] <= t0).map(p => [p[0] - t0, p[1]]), colour, dash]), MON.win);
+}
+const monNum = (v, d, unit) => v == null ? "-" : Number(v).toFixed(d) + (unit || "");
+const monHz = v => v == null ? "quiet" : v.toFixed(1) + " Hz";
+function monRates(s) {
+  // Each section's rate and last heard, from the snapshot's sensors table.
+  document.querySelectorAll("#car .mrate").forEach(el => {
+    el.textContent = (s && s.rows ? s.rows : []).filter(r => el.dataset.rows.split(",").includes(r.name))
+      .map(r => `${r.name} ${r.health}${r.rate_hz == null ? "" : " " + r.rate_hz.toFixed(1) + " Hz"}${r.age_s == null ? "" : ", " + r.age_s.toFixed(1) + " s ago"}`).join(" · ");
+  });
+}
+function monChips(s) {
+  const v = MON.view, chips = [];
+  const camOff = r => r.name === "camera" && r.health === "NEVER" && s && s.nodes && s.nodes.off.length;
+  for (const r of (s && s.rows) || []) {
+    const word = camOff(r) ? "OFF" : r.health;
+    const c = {OK: "ok", STALE: "warn", NEVER: "bad", IDLE: "off", NONE: "off", OFF: "off"}[word] || "warn";
+    chips.push(`<button class="${c}" data-to="${MON_ROWS[r.name] || "mon-actuators"}" title="${esc(r.detail)}">${esc(r.name)} ${word}</button>`);
+  }
+  for (const a of (v && v.actuators) || []) {
+    if (!["STUCK", "LAGGING", "NO_FEEDBACK"].includes(a.verdict)) continue;
+    chips.push(`<button class="${a.verdict === "LAGGING" ? "warn" : "bad"}" data-to="mon-actuators" title="${esc(a.why)}">${a.name} ${a.verdict.replace("_", " ")}</button>`);
+  }
+  if (v) chips.push(`<button class="${v.body.on ? "ok" : "off"}" data-to="mon-motion" title="${esc(v.body.say)}">level body ${v.body.on ? "ON" : "OFF"}</button>`);
+  $("mon-chips").innerHTML = chips.join("");
+}
+function monDraw() {
+  if (tab !== "car") return;
+  const v = MON.view, s = last;
+  monRates(s); monChips(s);
+  const now = Date.now();
+  MON.bytes = MON.bytes.filter(b => now - b[0] < 10000);
+  const kb = MON.bytes.reduce((a, b) => a + b[1], 0) / 1024 / Math.max(1, Math.min(10, (now - (MON.bytes[0] || [now])[0]) / 1000 + 0.5));
+  $("mon-load").textContent = `${kb.toFixed(1)} kB/s · window ${MON.win < 120 ? MON.win + " s" : "2 min"}${MON.paused ? " · PAUSED" : ""}`;
+  if (!v) return;
+  const act = $("mon-act");
+  if (act.children.length !== v.actuators.length) act.innerHTML = v.actuators.map(a => `<div data-act="${a.name}"><b>${a.name}</b><span class="mverdict"></span><small></small><canvas id="mon-c-${a.name}"></canvas></div>`).join("");
+  v.actuators.forEach((a, k) => {
+    const d = act.children[k];
+    d.className = a.verdict;
+    d.querySelector(".mverdict").textContent = a.verdict.replace("_", " ");
+    d.querySelector("small").textContent = `asked ${monNum(a.asked, 3)} · actual ${monNum(a.actual, 3)} ${a.unit} · ${a.why}`;
+  });
+  const pairs = {steering: ["steer_asked", "steer"], throttle: ["throttle_asked", "throttle"], brake: ["brake_asked", "brake"], speed: ["speed_asked", "speed"]};
+  for (const [n, [asked, actual]] of Object.entries(pairs)) monPlot("mon-c-" + n, [[asked, ASKED], [actual, ACTUAL]]);
+  const i = v.imu, w = v.wheels;
+  $("mon-imu").innerHTML = (i ? `<span>accel <b>${i.accel.map(x => monNum(x, 2)).join(" ")}</b> m/s²</span><span>roll, pitch, yaw rate <b>${i.gyro.map(x => monNum(x, 3)).join(" ")}</b> rad/s</span><span>IMU ${monHz(i.hz)}</span>` : "<span>IMU: nothing heard</span>") +
+    (w ? `<span>wheels <b>${w.speeds.map(x => x == null ? "n/m" : x.toFixed(2)).join(" ")}</b> m/s</span><span>wheels ${monHz(w.hz)}</span>` : "<span>wheels: nothing heard</span>") +
+    `<span>turn rate (EKF) <b>${monNum(v.yaw_rate, 3)}</b> rad/s</span>`;
+  monPlot("mon-c-accel", [["accel_x", XYZ[0]], ["accel_y", XYZ[1]], ["accel_z", XYZ[2]]]);
+  monPlot("mon-c-gyro", [["gyro_x", XYZ[0]], ["gyro_y", XYZ[1]], ["gyro_z", XYZ[2]]]);
+  monPlot("mon-c-wheels", [["wheel_fl", XYZ[0]], ["wheel_fr", XYZ[1]], ["wheel_rl", XYZ[2]], ["wheel_rr", XYZ[3]]]);
+  monPlot("mon-c-body", [["pitch", XYZ[0]], ["roll", XYZ[2]], ["pred_pitch", XYZ[0], true], ["pred_roll", XYZ[2], true]]);
+  const b = v.body;
+  $("mon-body").textContent = b.on ? `Level body: ${b.say} · pitch ${monNum(b.pitch, 3)} rad · roll ${monNum(b.roll, 3)} rad` + (b.springs ? " · the springs' line dotted" : " · no springs' line (body_springs:=true)") : b.say;
+  const g = v.gps;
+  $("mon-gps-n").innerHTML = g ? `<span><b>${esc(g.fix)}</b></span><span>accuracy <b>${monNum(g.sigma_m, 2, " m")}</b></span><span>satellites <b>${g.satellites == null ? "not sent" : g.satellites}</b></span>
+    <span>${monNum(g.lat, 6)}, ${monNum(g.lon, 6)}, ${monNum(g.alt, 1, " m")}</span><span>${monHz(g.hz)}</span>` : "<span>No fix heard in 2 s.</span>";
+  monPlot("mon-c-gps", [["gps_sigma", ACTUAL]]);
+  const cloud = (c, what) => c.count == null ? `<span>${c.age_s == null ? "never heard" : "quiet for " + c.age_s.toFixed(1) + " s"}</span>` : `<span><b>${c.count}</b> ${what}</span><span>${monHz(c.hz)}</span>`;
+  $("mon-lidar-n").innerHTML = cloud(v.lidar, "points");
+  $("mon-radar-n").innerHTML = cloud(v.radar, "targets");
+  monPlot("mon-c-lidar", [["lidar_points", ACTUAL]]);
+  monPlot("mon-c-radar", [["radar_targets", ACTUAL]]);
+  const off = !v.cameras.some(c => c.hz != null) && s && s.nodes && s.nodes.off.length;
+  const q = (carId ? "car=" + encodeURIComponent(carId) + "&" : "");
+  const box = $("mon-cams");
+  if (off) { box.innerHTML = "<p id='mon-cams-off'>Off: this car was started without cameras.</p>"; }
+  else if (box.children.length !== v.cameras.length || $("mon-cams-off")) box.innerHTML = v.cameras.map(c => `<figure data-cam="${c.name}"><img alt="${c.name}"><figcaption></figcaption></figure>`).join("");
+  if (!off) v.cameras.forEach((c, k) => {
+    const fig = box.children[k], img = fig.querySelector("img");
+    fig.querySelector("figcaption").innerHTML = `<b>${c.name}</b> ` + (c.hz != null ? monHz(c.hz) : c.age_s != null ? `quiet ${c.age_s.toFixed(1)} s` : "never heard");
+    const want = c.picture && !MON.compact && !MON.paused;
+    img.style.visibility = c.picture && !MON.compact ? "visible" : "hidden";
+    if (want && (!img.dataset.at || now - +img.dataset.at > 1000)) { img.dataset.at = now; img.src = `/api/monitor/picture?${q}name=${c.name}&t=${now}`; }
+  });
+  const bat = v.battery, row = s && s.rows ? s.rows.find(r => r.name === "battery") : null;
+  $("mon-bat-n").innerHTML = bat ? `<span><b>${monNum(bat.volts, 2, " V")}</b></span><span>${monNum(bat.amps, 2, " A")}</span><span>${monNum(bat.percent, 0, " %")}</span>` :
+    `<span>${(s && s.source === "SIM") || (row && row.health === "NONE") ? "none in the simulator" : "nothing heard"}</span>`;
+  monPlot("mon-c-bat", [["battery_v", ACTUAL]]);
+  window.aavMonitor = {id: MON.id, now: MON.now, lines: Object.fromEntries(Object.entries(MON.lines).map(([k, p]) => [k, p.length])), kb};
+}
+monPoll();
+
 // ---- The inputs graph: steering, throttle, brake over the last 60 s ----
 // The snapshot's own lines (what ego asked, what the command mux passed on), drawn by
 // plot() in three rows; no chart library.
@@ -1164,7 +1361,7 @@ function draw(s) {
   consoleSnapshot(s);
   if (tab === "car") inputs("car-inputs", s);
   if (tab === "views") inputs("views-inputs", s);
-  if (tab === "car") car(s); else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
+  if (tab === "car") { car(s); if (!MON.view) monDraw(); } else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
   else if (tab === "ros") ros(s); else if (tab === "parts") partsTab(s);
   else if (tab === "drive") driveTab(s);
   else if (tab === "places" || tab === "tests") { labTab(s); placesTab(s); }
