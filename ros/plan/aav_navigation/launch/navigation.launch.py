@@ -524,10 +524,10 @@ def nodes(context):
     actions = [SetParameter(name=name, value=True)
                for name in watching.from_configurations(context.launch_configurations)]
     # The map, latched on /map (aav_costmap's map_server, in Nav2's map_server's place).
-    actions += [Node(package='aav_costmap', executable='map_server', name='map_server',
-                    output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-                    parameters=[{'yaml_filename': map_yaml, 'topic_name': '/map',
-                                 'frame_id': 'map', 'use_sim_time': use_sim_time}])]
+    actions.append(Node(package='aav_costmap', executable='map_server', name='map_server',
+                        output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+                        parameters=[{'yaml_filename': map_yaml, 'topic_name': '/map',
+                                     'frame_id': 'map', 'use_sim_time': use_sim_time}]))
     if behaviour:
         # Not a lifecycle node; respawns, so a dead one comes back in DRIVE (sending 0.0).
         # behaviour_impl:=rust: the Rust port, the same name, topics and parameters; it
