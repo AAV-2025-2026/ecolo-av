@@ -74,6 +74,10 @@ pub struct Settings {
     /// s: how late the odometry's speed is against its stamp (the EKF's own lag); each
     /// odometry step is matched with the IMU's force this much earlier (D5).
     pub odom_lag: f64,
+    /// s: how late the wheels' speed (`/vehicle/odom`) is against its stamp. 0 in
+    /// Ravensim (its wheels read the car's own speed); on the car the speed node's
+    /// counting window: UNMEASURED (the ladder's hard stops, rung 4).
+    pub wheels_lag: f64,
     /// s: stale, the frames ease to level over this.
     pub ease: f64,
     /// s: the still window's least and most (D17).
@@ -148,6 +152,7 @@ impl Settings {
             stale_imu: 0.2,
             stale_odom: 0.5,
             odom_lag: 0.08,
+            wheels_lag: 0.0,
             ease: 0.5,
             still_min: 30.0,
             still_max: 60.0,

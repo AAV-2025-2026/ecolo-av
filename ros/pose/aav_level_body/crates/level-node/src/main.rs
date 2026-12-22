@@ -4,8 +4,12 @@
 //!
 //! Subscribes  /sensors/imu/data             sensor_msgs/Imu, best effort: the IMU, in
 //!                                           imu_link (each new value; repeats skipped)
-//!             /localization/odom/local      nav_msgs/Odometry: the speed, the yaw rate and
-//!                                           the yaw (the EKF's, not the raw gyro)
+//!             /vehicle/odom                 nav_msgs/Odometry: the wheels' speed, the push
+//!                                           taken out of the accelerometer
+//!             /localization/odom/local      nav_msgs/Odometry: the yaw rate and the yaw (the
+//!                                           EKF's, not the raw gyro); its speed only while
+//!                                           the wheels are silent (it runs ahead of them
+//!                                           when the car is told to stop: its control term)
 //! Publishes   /tf                           tf2_msgs/TFMessage: base_link -> body (the
 //!                                           body's sway about its pivots) and body ->
 //!                                           body_lidar (the lidar's mast), each new IMU value
@@ -19,7 +23,8 @@
 //!             config/sensors/imu_yahboom.yaml, found on AMENT_PREFIX_PATH when empty;
 //!             model_checks (true): the self-check against the IMU's model file too (off
 //!             in the simulator, whose IMU is another); imu_lag (-1: vehicle.yaml's);
-//!             odom_lag (-1: level-core's 0.08 s, the EKF's speed behind its stamp)
+//!             odom_lag (-1: level-core's 0.08 s, the EKF's speed behind its stamp);
+//!             wheels_lag (-1: level-core's 0 s, the wheels' speed behind its stamp)
 //!
 //! Serves nothing; calls nothing. Stops cleanly on SIGINT, SIGTERM or SIGHUP.
 
@@ -28,7 +33,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{bail, Context as _, Result};
-use level_core::body::{ImuSample, LevelBody, OdomSample};
+use level_core::body::{ImuSample, LevelBody, OdomSample, WheelSample};
 use level_core::frame::{quaternion, Frame, Rigid};
 use level_core::settings::Settings;
 use rclrs::*;
@@ -175,6 +180,10 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
         .declare_parameter::<f64>("odom_lag")
         .default(-1.0)
         .read_only()?;
+    let wheels_lag = node
+        .declare_parameter::<f64>("wheels_lag")
+        .default(-1.0)
+        .read_only()?;
     let mut settings = Settings::from_files(&vehicle, &imu_model)?;
     if lag.get() >= 0.0 {
         settings.springs.imu_lag = lag.get();
@@ -182,12 +191,16 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
     if odom_lag.get() >= 0.0 {
         settings.odom_lag = odom_lag.get();
     }
+    if wheels_lag.get() >= 0.0 {
+        settings.wheels_lag = wheels_lag.get();
+    }
     log_info!(
         node.logger(),
-        "level_body: the IMU at {:?}, its lag {:.3} s, the odometry's {:.3} s; pivots {:?}; the lidar's mast on body_lidar; \
+        "level_body: the IMU at {:?}, its lag {:.3} s, the wheels' {:.3} s (the odometry's {:.3} s); pivots {:?}; the lidar's mast on body_lidar; \
          self-check against the model: {}",
         settings.imu.xyz,
         settings.springs.imu_lag,
+        settings.wheels_lag,
         settings.odom_lag,
         settings.springs.pivots(),
         checks.get()
@@ -200,9 +213,20 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
     keep.push(Box::new(checks));
     keep.push(Box::new(lag));
     keep.push(Box::new(odom_lag));
+    keep.push(Box::new(wheels_lag));
     let status: Publisher<DiagnosticStatus> =
         node.create_publisher("/localization/level_body/status".keep_last(10).reliable())?;
 
+    let m = Arc::clone(&me);
+    keep.push(Box::new(node.create_subscription(
+        "/vehicle/odom".keep_last(10),
+        move |msg: Odometry| {
+            lock(&m).body.on_wheels(WheelSample {
+                stamp: seconds(&msg.header.stamp),
+                speed: msg.twist.twist.linear.x,
+            });
+        },
+    )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/localization/odom/local".keep_last(10),

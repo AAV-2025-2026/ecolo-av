@@ -69,6 +69,24 @@ pub struct OdomSample {
     pub yaw: f64,
 }
 
+/// One wheel speed reading (`/vehicle/odom`): what the wheels measured, before any filter.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WheelSample {
+    /// s.
+    pub stamp: f64,
+    /// m/s, forward.
+    pub speed: f64,
+}
+
+/// Which stream the push's speed comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SpeedSource {
+    /// The EKF's odometry: only while the wheels are silent.
+    Odometry,
+    /// The wheels' own speed.
+    Wheels,
+}
+
 /// Whether the frames can be believed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -197,6 +215,12 @@ pub struct LevelBody {
     pitch: Option<Axis>,
     springs: BodySprings,
     push: Push,
+    /// Which stream the push's speed came from last.
+    push_from: Option<SpeedSource>,
+    /// The newest wheel speed's stamp (s).
+    wheels_at: Option<f64>,
+    /// rad/s: the EKF's newest turn, for the wheels' steps.
+    yaw_rate: f64,
     last_values: Option<[f64; 6]>,
     last_new: Option<f64>,
     last_rates: [f64; 3],
@@ -242,6 +266,9 @@ impl LevelBody {
             roll: None,
             pitch: None,
             push: Push::default(),
+            push_from: None,
+            wheels_at: None,
+            yaw_rate: 0.0,
             last_values: None,
             last_new: None,
             last_rates: [0.0; 3],
@@ -275,42 +302,80 @@ impl LevelBody {
         &self.settings
     }
 
-    /// The odometry: its speed, turn and yaw; the acceleration and jerk from them.
+    /// The odometry (the EKF's): its turn and yaw; its speed only while the wheels are
+    /// silent (`stale_odom`).
+    ///
+    /// The EKF's speed is a filter's, not a measurement: with its control term
+    /// (robot_localization's, TODO 207) it runs ahead of the wheels as soon as the car is
+    /// told to stop (22 Dec: 0.12 m/s below them through a hard stop, about 0.05 s early,
+    /// where `odom_lag` says 0.08 s late), and the push taken out of the accelerometer then
+    /// reads as tilt.
     pub fn on_odom(&mut self, o: OdomSample) {
-        let p = &mut self.push;
-        if p.seen && o.stamp > p.stamp {
-            let dt = o.stamp - p.stamp;
-            // The step on the IMU's clock: the speed is `odom_lag` late, the IMU's force
-            // `imu_lag`.
-            let shift = self.settings.springs.imu_lag - self.settings.odom_lag;
-            self.odom_step = Some(OdomStep {
-                from: p.stamp + shift,
-                to: o.stamp + shift,
-                accel: (o.speed - p.speed) / dt,
-                lateral: 0.5 * (p.speed * p.yaw_rate + o.speed * o.yaw_rate),
-                spin: 0.5 * (p.yaw_rate * p.yaw_rate + o.yaw_rate * o.yaw_rate),
-                yaw_accel: (o.yaw_rate - p.yaw_rate) / dt,
-            });
-            let k = (dt / SMOOTH).min(1.0);
-            let accel = p.accel + k * ((o.speed - p.speed) / dt - p.accel);
-            p.jerk += k * ((accel - p.accel) / dt - p.jerk);
-            p.accel = accel;
-            p.yaw_accel += k * ((o.yaw_rate - p.yaw_rate) / dt - p.yaw_accel);
-            p.lateral += k * (o.speed * o.yaw_rate - p.lateral);
-            p.spin += k * (o.yaw_rate * o.yaw_rate - p.spin);
-        } else if !p.seen {
-            p.lateral = o.speed * o.yaw_rate;
-            p.spin = o.yaw_rate * o.yaw_rate;
-        }
-        if !p.seen || o.stamp >= p.stamp {
-            p.stamp = o.stamp;
-            p.speed = o.speed;
-            p.yaw_rate = o.yaw_rate;
-            p.yaw = o.yaw;
-            p.seen = true;
-        }
         self.status.yaw = o.yaw;
         self.status.yaw_rate = o.yaw_rate;
+        if o.yaw_rate.is_finite() {
+            self.yaw_rate = o.yaw_rate;
+        }
+        let wheels_fresh = self
+            .wheels_at
+            .is_some_and(|t| o.stamp - t <= self.settings.stale_odom);
+        if !wheels_fresh {
+            let lag = self.settings.odom_lag;
+            self.push_step(SpeedSource::Odometry, o.stamp, o.speed, o.yaw_rate, lag);
+            self.push.yaw = o.yaw;
+        }
+    }
+
+    /// The wheels' speed (`/vehicle/odom`): the push's speed whenever it comes, with the
+    /// EKF's newest turn.
+    pub fn on_wheels(&mut self, w: WheelSample) {
+        if !w.stamp.is_finite() || !w.speed.is_finite() {
+            return;
+        }
+        self.wheels_at = Some(self.wheels_at.map_or(w.stamp, |t| t.max(w.stamp)));
+        let lag = self.settings.wheels_lag;
+        self.push_step(SpeedSource::Wheels, w.stamp, w.speed, self.yaw_rate, lag);
+    }
+
+    /// One speed and turn, `lag` s late against its stamp: the acceleration and jerk from
+    /// the last (from the same source: a change of source starts afresh).
+    fn push_step(&mut self, from: SpeedSource, stamp: f64, speed: f64, yaw_rate: f64, lag: f64) {
+        if self.push_from != Some(from) {
+            self.push.seen = false;
+            self.odom_step = None;
+            self.push_from = Some(from);
+        }
+        let p = &mut self.push;
+        if p.seen && stamp > p.stamp {
+            let dt = stamp - p.stamp;
+            // The step on the IMU's clock: the speed is `lag` late, the IMU's force
+            // `imu_lag`.
+            let shift = self.settings.springs.imu_lag - lag;
+            self.odom_step = Some(OdomStep {
+                from: p.stamp + shift,
+                to: stamp + shift,
+                accel: (speed - p.speed) / dt,
+                lateral: 0.5 * (p.speed * p.yaw_rate + speed * yaw_rate),
+                spin: 0.5 * (p.yaw_rate * p.yaw_rate + yaw_rate * yaw_rate),
+                yaw_accel: (yaw_rate - p.yaw_rate) / dt,
+            });
+            let k = (dt / SMOOTH).min(1.0);
+            let accel = p.accel + k * ((speed - p.speed) / dt - p.accel);
+            p.jerk += k * ((accel - p.accel) / dt - p.jerk);
+            p.accel = accel;
+            p.yaw_accel += k * ((yaw_rate - p.yaw_rate) / dt - p.yaw_accel);
+            p.lateral += k * (speed * yaw_rate - p.lateral);
+            p.spin += k * (yaw_rate * yaw_rate - p.spin);
+        } else if !p.seen {
+            p.lateral = speed * yaw_rate;
+            p.spin = yaw_rate * yaw_rate;
+        }
+        if !p.seen || stamp >= p.stamp {
+            p.stamp = stamp;
+            p.speed = speed;
+            p.yaw_rate = yaw_rate;
+            p.seen = true;
+        }
     }
 
     /// One IMU message. A new value (not a repeat) steps everything: the self-check's
