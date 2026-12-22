@@ -20,6 +20,9 @@
 //! Parameters  car_file (string, required: the car file's path)
 //!             parts (bool, true): publish /system/parts. sim.launch.py keeper:=true sets
 //!                            false: the parts keeper publishes it then (one publisher)
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/car_announcer/health (DiagnosticArray, 1 Hz).
 
 use std::{sync::Arc, time::Duration};
 
@@ -29,6 +32,7 @@ use parts_node::{parts_msg, wall_now, PARTS_TOPIC};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{CarInfo, Parts};
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -44,7 +48,7 @@ fn main() -> Result<()> {
 /// How often both messages are said again.
 const REPEAT: Duration = Duration::from_secs(2);
 
-type Keep = (Subscription<CarInfo>, Timer);
+type Keep = (Subscription<CarInfo>, Timer, Watch);
 
 fn start(node: &Node) -> Result<Keep> {
     let path = node
@@ -90,6 +94,7 @@ fn start(node: &Node) -> Result<Keep> {
         None
     };
     let logger = node.logger().clone();
+    let watch = Watch::new(node)?;
     log_info!(
         &logger,
         "car '{}' ({}, {}) on domain {domain}, from {path}",
@@ -97,17 +102,23 @@ fn start(node: &Node) -> Result<Keep> {
         car.kind,
         car.colour
     );
-    let heard = node.create_subscription(latched(), move |m: CarInfo| {
-        if let Some(why) = car.clash(domain, &m.name) {
-            log_error!(&logger, "{why}");
-        }
-    })?;
-    let repeat = node.create_timer_repeating(REPEAT, move || {
-        // A failed repeat is said again in 2 s.
-        let _ = out.publish(info.clone());
-        if let Some((parts_out, message)) = &parts {
-            let _ = parts_out.publish(message.clone());
-        }
-    })?;
-    Ok((heard, repeat))
+    let heard = node.create_subscription(
+        latched(),
+        watch.sub("/system/car", move |m: CarInfo| {
+            if let Some(why) = car.clash(domain, &m.name) {
+                log_error!(&logger, "{why}");
+            }
+        }),
+    )?;
+    let repeat = node.create_timer_repeating(
+        REPEAT,
+        watch.timer("repeat", REPEAT, move || {
+            // A failed repeat is said again in 2 s.
+            let _ = out.publish(info.clone());
+            if let Some((parts_out, message)) = &parts {
+                let _ = parts_out.publish(message.clone());
+            }
+        }),
+    )?;
+    Ok((heard, repeat, watch))
 }
