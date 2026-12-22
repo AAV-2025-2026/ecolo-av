@@ -194,6 +194,27 @@ for `moving`. It goes 1 s (`release_hold`) after the gap is clear.
 - **Code:** `lanes::pass_stretch` and `paths::oncoming_near` (no ROS, with tests);
   `Reason::Oncoming` in `machine.rs`.
 
+#### Unsure = wait (21 Dec)
+
+Ben's rule (19 Dec): if unsure, wait. Step 4 counted only things *sure* to be moving
+(1.5 s at 1 m/s). A box that set off as the car did was sure only once the car was
+already pulling out: 1.38 m out in 1 run of 10 (Ravensim, scene 6). Now step 4 also
+counts, as coming at 1 m/s:
+
+| Thing | Why it counts |
+|---|---|
+| coming towards the car faster than 0.3 m/s, not yet sure | it is starting |
+| seen in fewer than 20 clouds (2 s) | its speed is not known yet |
+| counted in the last 5 s | the tracker's speed dips: one dip let the hold go for 3 s |
+
+Parked things, and things going the car's way, still don't count.
+Code: `paths::as_oncoming` (`SETTLED_CLOUDS`, `ONCOMING_KEEP`).
+
+| Scene 6, Ravensim, cameras on | Before (21 Dec) | Now |
+|---|---|---|
+| out while the box was ahead, worst of 10 | 1.38 m | 0.70 m |
+| the stop zone stopped the car | 0 of 10 (the planner's stop box) | 0 of 10 |
+
 **In our simulator** (14 Dec, Ben's MacBook, ROS domain 177,
 `pixi run sim-check --pass-oncoming-only --no-cameras`): a 1 m box parked 15 m ahead, a box
 coming the other way 2.5 m left at 1.5 m/s.

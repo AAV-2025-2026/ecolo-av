@@ -119,9 +119,9 @@ use behaviour_core::machine::{
     diagnostic, Behaviour, Decision, Lock, Reason, Settings, State, Stop, StopReason, World,
 };
 use behaviour_core::paths::{
-    active_plan, along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, oncoming_near,
-    path_left, Car, Crossing, HoldPatience, Lane, MovingFor, Nearby, Oncoming, Point, Seen, Whose,
-    MOVING, REACH,
+    active_plan, along_until, as_oncoming, kerb_ahead, lane_ahead, moving_ahead, moving_near,
+    oncoming_near, path_left, Car, Crossing, HoldPatience, Lane, MovingFor, Nearby, Oncoming,
+    Point, Seen, Whose, MOVING, ONCOMING_KEEP, REACH,
 };
 use behaviour_core::people::{self, Braking, Person, Reach, SafeSpeed, Seconds, Speed, Who};
 use behaviour_core::py_min;
@@ -232,6 +232,8 @@ struct BehaviourNode {
     near_moving: f64,
     /// m to the nearest oncoming thing a pass ahead would meet (infinity: none).
     near_oncoming: f64,
+    /// When each thing last counted as oncoming by itself (`as_oncoming`'s `recent`).
+    oncoming_seen: std::collections::HashMap<u32, f64>,
     /// m `left` of the person stop (infinity: nobody could reach the path in time).
     person: f64,
     /// The things that have moved long enough to count.
@@ -614,6 +616,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         road_line: Vec::new(),
         near_moving: f64::INFINITY,
         near_oncoming: f64::INFINITY,
+        oncoming_seen: std::collections::HashMap::new(),
         person: f64::INFINITY,
         moving_for: MovingFor::new(moving_settle, nearby.moving),
         traffic: Answer::default(),
@@ -877,6 +880,33 @@ impl BehaviourNode {
             .map(|(t, s)| (t.id, t.coasting, *s))
             .collect();
         let sure = self.moving_for.update(now, &tracked);
+        // The oncoming check also counts what it is unsure of: a thing starting towards the
+        // car, or one seen too briefly for its speed (Ben: "unsure = wait"; 21 Dec).
+        let for_oncoming: Vec<Seen> = msg
+            .things
+            .iter()
+            .zip(&seen)
+            .filter_map(|(t, s)| {
+                let check = Oncoming::default();
+                let recent = self
+                    .oncoming_seen
+                    .get(&t.id)
+                    .is_some_and(|&at| now - at < ONCOMING_KEEP);
+                // Counted for itself (not only kept): its time starts again.
+                if as_oncoming(s, false, t.seen, false, car.2, &check).is_some() {
+                    self.oncoming_seen.insert(t.id, now);
+                }
+                as_oncoming(
+                    s,
+                    self.moving_for.is_sure(t.id),
+                    t.seen,
+                    recent,
+                    car.2,
+                    &check,
+                )
+            })
+            .collect();
+        self.oncoming_seen.retain(|_, at| now - *at < ONCOMING_KEEP);
         self.moving = moving_ahead(
             &sure,
             car,
@@ -999,9 +1029,14 @@ impl BehaviourNode {
                     .filter(|_| self.passing)
                     .or(self.plan_pass);
                 match stretch {
-                    Some(stretch) if out < PULLED_OUT => {
-                        oncoming_near(&sure, car, &road, stretch, speed, Oncoming::default())
-                    }
+                    Some(stretch) if out < PULLED_OUT => oncoming_near(
+                        &for_oncoming,
+                        car,
+                        &road,
+                        stretch,
+                        speed,
+                        Oncoming::default(),
+                    ),
                     _ => f64::INFINITY,
                 }
             }
