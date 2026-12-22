@@ -19,6 +19,9 @@
 //! (at most 0.5 s), so a busy computer or a slow simulator doesn't stretch it.
 //!
 //! The rules are scripted-core's (no ROS).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/scripted_driver/health (DiagnosticArray, 1 Hz).
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -34,6 +37,7 @@ use ros_env::geometry_msgs::msg::TwistStamped;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::std_msgs::msg::Bool;
 use scripted_core::{goal_problem, stop_reason, taken_over, Phase, SpeedProfile, StopReason};
+use watch_rclrs::Watch;
 
 /// s of twist_mux passing someone else's command: taken over (as aav_drive_to_point).
 const TAKEOVER_TIME: f64 = 0.3;
@@ -369,22 +373,31 @@ fn start(node: &Node) -> Result<Handles> {
     keep.push(Box::new(max_speed));
     keep.push(Box::new(rate_hz));
     keep.push(Box::new(odom_timeout));
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(core);
     keep.push(Box::new(worker.create_subscription(
         "localization/odom/local",
-        |c: &mut Core, m: Odometry| c.on_odom(&m),
+        watch.worker_sub("localization/odom/local", |c: &mut Core, m: Odometry| {
+            c.on_odom(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
-        |c: &mut Core, m: Bool| c.estop = m.data,
+        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop = m.data),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "control/cmd_vel",
-        |c: &mut Core, m: TwistStamped| c.on_mux(&m),
+        watch.worker_sub("control/cmd_vel", |c: &mut Core, m: TwistStamped| {
+            c.on_mux(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / rate).node_time(),
-        |c: &mut Core| c.tick(),
+        watch.worker_timer(
+            "tick",
+            Duration::from_secs_f64(1.0 / rate),
+            |c: &mut Core| c.tick(),
+        ),
     )?));
     let w = worker.clone();
     keep.push(Box::new(node.create_action_server::<ScriptedDrive, _>(
@@ -406,6 +419,7 @@ fn start(node: &Node) -> Result<Handles> {
         },
     )?));
     keep.push(Box::new(worker));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
 

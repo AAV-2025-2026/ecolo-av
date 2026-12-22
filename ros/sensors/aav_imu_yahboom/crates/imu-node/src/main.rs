@@ -17,6 +17,10 @@
 //!   0 leaves the speed alone, for a pseudo-terminal in a test: macOS refuses to set a
 //!   speed on one, and serialport skips that call for 0;
 //! - it stops cleanly on Ctrl-C.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/imu_node/health (DiagnosticArray, 1 Hz): what it
+//! sent, and the process.
 
 use std::{
     io::ErrorKind,
@@ -32,6 +36,7 @@ use anyhow::{bail, Context as _, Result};
 use rclrs::*;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::sensor_msgs::msg::{Imu, MagneticField};
+use watch_rclrs::Watch;
 use yahboom_protocol::{Decoder, Event, Sample};
 
 /// How long a read waits before checking whether the node is stopping.
@@ -44,6 +49,8 @@ struct Output {
     frame_id: String,
     gyro_var: f64,
     accel_var: f64,
+    /// aav_watch: counts each publish (watch:=true), the trace's start of each arrow.
+    watch: Watch,
 }
 
 impl Output {
@@ -64,13 +71,16 @@ impl Output {
             imu.linear_acceleration_covariance[i] = self.accel_var;
         }
         self.imu.publish(imu)?;
+        self.watch.published("/sensors/imu/data_raw");
 
         let mut mag = MagneticField::default();
         mag.header.stamp = stamp;
         mag.header.frame_id = self.frame_id.clone();
         let m = &mut mag.magnetic_field;
         [m.x, m.y, m.z] = s.mag;
-        self.mag.publish(mag)
+        self.mag.publish(mag)?;
+        self.watch.published("/sensors/imu/mag");
+        Ok(())
     }
 }
 
@@ -97,6 +107,7 @@ fn main() -> Result<()> {
         frame_id: params.frame_id.get().to_string(),
         gyro_var: gyro_stddev * gyro_stddev,
         accel_var: accel_stddev * accel_stddev,
+        watch: Watch::new(&node)?,
     };
 
     // Ctrl-C, or launch stopping us: halt the executor, and the reader stops with it.

@@ -23,6 +23,9 @@
 //!             vehicle.yaml's, from the launch file: max_steering_angle (rad), wheelbase (m)
 //!
 //! The rules are the joy-teleop-core crate (no ROS).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/teleop_twist_joy_node/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -35,6 +38,7 @@ use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
 use ros_env::geometry_msgs::msg::TwistStamped;
 use ros_env::sensor_msgs::msg::Joy;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// How often a failed publish may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -202,10 +206,13 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         twist: node.create_publisher("cmd_vel")?,
         car: node.create_publisher("car_cmd")?,
     }));
+    let watch = Watch::new(node)?;
     let t = Arc::clone(&teleop);
-    keep.push(Box::new(
-        node.create_subscription("joy", move |msg: Joy| lock(&t).on_joy(&msg))?,
-    ));
+    keep.push(Box::new(node.create_subscription(
+        "joy",
+        watch.sub("joy", move |msg: Joy| lock(&t).on_joy(&msg)),
+    )?));
     keep.push(Box::new(teleop));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
