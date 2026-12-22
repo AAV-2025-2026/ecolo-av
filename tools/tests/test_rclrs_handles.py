@@ -75,7 +75,7 @@ def test_no_new_parameter_is_read_and_dropped():
     more = {name: n for name, n in counts.items() if n > KNOWN.get(name, 0)}
     assert not more, (
         f'parameters dropped right after reading, so `ros2 param` no longer sees them: '
-        f'{more}. Keep each handle while the node spins (see this test\'s docstring)')
+        f"{more}. Keep each handle while the node spins (see this test's docstring)")
     fewer = {name: counts.get(name, 0) for name, n in KNOWN.items()
              if counts.get(name, 0) < n}
     assert not fewer, f'fixed, well done: lower these in KNOWN: {fewer}'
