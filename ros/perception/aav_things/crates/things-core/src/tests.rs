@@ -717,6 +717,112 @@ fn a_mover_growing_into_view_keeps_its_speed() {
     assert!(close(car.x[2], 4.0, 0.4), "speed {:?}", car.x);
 }
 
+// --- a still thing as the lidar's cubes see it (22 Dec) ---------------------------------
+
+/// The cubes `aav_voxels` would send of an upright box (odom: x from `x0` to `x1`, y from
+/// `y0` to `y1`) seen from `viewer`: one ring 0.9 m up (the one that reaches a car's body
+/// 30 m out), a beam every 0.2° round, each beam's first hit, then each 0.25 m cube of
+/// base_link keeping its point nearest base_link. The cube grid rides with the car.
+fn lidar_cubes(viewer: Pose2, [x0, x1, y0, y1]: [f64; 4]) -> Vec<[f64; 3]> {
+    let (size, step) = (0.25, 0.2_f64.to_radians());
+    let mut nearest: HashMap<(i64, i64), [f64; 3]> = HashMap::new();
+    for k in -1800..1800 {
+        let a = viewer.yaw + f64::from(k) * step;
+        let (dy, dx) = a.sin_cos();
+        // The slab test: where the ray is inside both x's and y's span.
+        let span = |o: f64, d: f64, lo: f64, hi: f64| {
+            if d.abs() < 1e-12 {
+                if (lo..=hi).contains(&o) {
+                    (f64::NEG_INFINITY, f64::INFINITY)
+                } else {
+                    (f64::INFINITY, f64::NEG_INFINITY)
+                }
+            } else {
+                let (p, q) = ((lo - o) / d, (hi - o) / d);
+                (p.min(q), p.max(q))
+            }
+        };
+        let (ax, bx) = span(viewer.x, dx, x0, x1);
+        let (ay, by) = span(viewer.y, dy, y0, y1);
+        let (enter, leave) = (ax.max(ay), bx.min(by));
+        if enter > leave || enter <= 0.0 {
+            continue;
+        }
+        let (wx, wy) = (viewer.x + enter * dx, viewer.y + enter * dy);
+        let (s, c) = viewer.yaw.sin_cos();
+        let (rx, ry) = (wx - viewer.x, wy - viewer.y);
+        let p = [c * rx + s * ry, -s * rx + c * ry, 0.9];
+        let cell = ((p[0] / size).floor() as i64, (p[1] / size).floor() as i64);
+        let entry = nearest.entry(cell).or_insert(p);
+        if p[0].hypot(p[1]) < entry[0].hypot(entry[1]) {
+            *entry = p;
+        }
+    }
+    let mut out: Vec<[f64; 3]> = nearest.into_values().collect();
+    out.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
+    out
+}
+
+/// `pixi run perception`'s car 3 (2.1 x 1.0 m, parked on the right facing back), its
+/// front end first seen 30 m out, the car driving at 1.4 m/s while it turns back onto the
+/// course (12° right, 0.06 rad/s left): the course's frame as odom. Each look's groups
+/// (odom) and the car's place, 10 looks a second for `seconds`, starting `ahead` m on.
+fn car_3_coming_into_view(ahead: f64, seconds: f64) -> Vec<(f64, Vec<Group>, [f64; 2])> {
+    let car_3 = [36.95, 39.05, 2.0, 3.0];
+    (0..)
+        .map(|k| 0.1 * f64::from(k))
+        .take_while(|t| *t <= seconds)
+        .map(|t| {
+            let yaw = -0.217 + 0.06 * t;
+            let heading = -0.217 + 0.03 * t;
+            let along = ahead + 1.4 * t;
+            let viewer = Pose2 {
+                x: 6.9 + along * heading.cos(),
+                y: 5.72 + along * heading.sin(),
+                yaw,
+            };
+            let groups = to_frame(
+                &group(&lidar_cubes(viewer, car_3), &GroupShape::default()),
+                viewer,
+            );
+            (t, groups, [viewer.x, viewer.y])
+        })
+        .collect()
+}
+
+/// For each thing, the looks (s) it was listed moving `speed` m/s or more.
+fn moving_looks(frames: &[(f64, Vec<Group>, [f64; 2])], speed: f64) -> HashMap<u32, Vec<f64>> {
+    let mut tracker = Tracker::default();
+    let mut out: HashMap<u32, Vec<f64>> = HashMap::new();
+    for (now, groups, car) in frames {
+        tracker.step(*now, groups, *car);
+        for t in tracker.at(*now) {
+            if t.x[2].hypot(t.x[3]) >= speed {
+                out.entry(t.id).or_default().push(*now);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn a_parked_cars_end_far_off_is_never_listed_moving() {
+    // 21-22 Dec, `pixi run perception`: car 3 first listed 30 m out moving 0.7-1.15 m/s,
+    // falling under 0.5 in 3-4 looks (1 moving static in 2 runs of 3). Here, from 40
+    // starts a hair apart, its outline jumps as the cube grid rides with the car and the
+    // side's hits come and go: a new thing reads up to 1.1 m/s on its first 1-2 looks,
+    // never on 3 (the score's rule). A guard; the live 3-4 looks need its recorded cubes.
+    for k in 0..40 {
+        let ahead = 0.05 * f64::from(k);
+        let frames = car_3_coming_into_view(ahead, 3.0);
+        let moving = moving_looks(&frames, 0.5);
+        assert!(
+            moving.values().all(|looks| looks.len() < 3),
+            "from {ahead} m on: {moving:?}"
+        );
+    }
+}
+
 // --- the background ---------------------------------------------------------------------
 
 /// A 20 × 20 m map at 0.25 m from (-10, -10): free, with a wall along x = 5.
