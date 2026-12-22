@@ -105,6 +105,10 @@ bench's argument names:
                       the car drives; it publishes /system/parts (car_announcer then
                       doesn't). false (the default): as before. gps_announce_delay:=
                       (s, 0) holds sim_gps's announcement back, for a test
+  watch:=true         every watched Rust node (aav_watch) publishes /system/<node>/health
+                      once a second (its topics, callbacks, process); trace:=true also
+                      writes each one's trace (~/aav-tests/trace). The safety locks aren't
+                      wired. false (both defaults): as before, nothing set
   web_port:=8780      with web: the web page's port; web_parts:= its Parts tab's swap
                       buttons (true; empty, the default: with keeper:=true)
   gps_part:=real      the GPS part (aav_sim_models part_gps.launch.py): real (sim_gps as
@@ -460,7 +464,7 @@ camera's parts need world:=road. Every node runs on simulated time.
 import os
 import sys
 
-from aav_description import car_file as car_files, cars, setups, stacks, vehicle
+from aav_description import car_file as car_files, cars, setups, stacks, vehicle, watching
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
                                       DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE,
                                       lanemap_folder)
@@ -679,6 +683,12 @@ LEVEL_OPTIONS = {level: tuple(stacks.load()['levels'][level]['options'])
 def launch_setup(context):
     def raw(name):
         return LaunchConfiguration(name).perform(context)
+
+    # watch:=, trace:= (aav_watch): checked first; off sets nothing.
+    watched = watching.from_configurations(context.launch_configurations)
+    if watched:
+        print(f'[sim.launch.py] watching ROS itself: {":=true ".join(watched)}:=true',
+              flush=True)
 
     # Who's who (the digital twin, step 1): a virtual car only on 61-80, and only where no
     # other car is; checked before anything starts.
@@ -924,6 +934,9 @@ def launch_setup(context):
     actions = [
         # Every node on simulated time, those in the included files too.
         SetParameter(name='use_sim_time', value=True),
+        # watch:=true, trace:=true: every watched Rust node, the included files' too
+        # (aav_watch; the safety locks aren't wired, so they ignore it).
+        *[SetParameter(name=name, value=True) for name in watched],
         include(context, 'aav_sim_models', 'ravensim.launch.py', world=world,
                 obstacle=arg('obstacle'), gps_part=arg('gps_part'),
                 gps_announce_delay=arg('gps_announce_delay'),
@@ -1328,16 +1341,18 @@ def launch_setup(context):
     if keeper:
         # Last: the included launches have left their keeper slots' arguments by now.
         actions.append(OpaqueFunction(function=keeper_node,
-                                      args=[keeper_file, keeper_slots]))
+                                      args=[keeper_file, keeper_slots, watched]))
     return actions
 
 
-def keeper_node(context, keeper_file, slots):
+def keeper_node(context, keeper_file, slots, watched=()):
     """
     Return the parts keeper, given each slot the included launches left to it.
 
     Each launch that leaves a slot (ravensim.launch.py the gps, navigation.launch.py the
-    follower) sets keeper_part_<slot> to its part launch's arguments (car_file.py).
+    follower) sets keeper_part_<slot> to its part launch's arguments (car_file.py). Its
+    parts run as their own launches, out of SetParameter's reach: watch:= and trace:= go
+    with their arguments.
     """
     entries = []
     for slot in slots:
@@ -1345,6 +1360,7 @@ def keeper_node(context, keeper_file, slots):
         if text is not None:
             entries += car_files.keeper_entries(slot, text)
     held = sorted({e.split(' ', 1)[0] for e in entries})
+    entries += watching.keeper_entries(held, list(watched))
     if not entries:
         print('[sim.launch.py] keeper:=true, but no slot here for it to hold (nav:=false?)',
               flush=True)
@@ -1984,5 +2000,8 @@ def generate_launch_description():
         DeclareLaunchArgument('sun_time', default_value='',
                               description="the pretty pictures' sun: an Ottawa local time "
                                           "(2026-06-21T17:30); empty: the world's own"),
+        # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+          for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=launch_setup),
     ])

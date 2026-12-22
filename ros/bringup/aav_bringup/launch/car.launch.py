@@ -35,6 +35,11 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [reference:=trajectory] (the default since 3 Dec, untested on the car: the
                            follower's speed from /world/trajectory, where the behaviour
                            planner writes one; else, and with path, the path's)
+      [watch:=false] [trace:=false]
+                          (true: every watched Rust node (aav_watch) publishes
+                           /system/<node>/health once a second; trace also writes each
+                           one's trace. Not measured on the car yet; the safety locks
+                           aren't wired; trace is for the bench, not a drive)
       [car_file:=]        (empty: no announcement, as before. A car file
                            (docs/designs/2026-12-03_digital-twin.md): where ego runs, the
                            domain is checked (a real car only on ROS_DOMAIN_ID 42, and no
@@ -311,7 +316,7 @@ import re
 import shutil
 import sys
 
-from aav_description import car_file as car_files, cars, stacks, vehicle
+from aav_description import car_file as car_files, cars, stacks, vehicle, watching
 from aav_description.lane_map import DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE, lane_layer
 from aav_spine_py import bridges
 from ament_index_python.packages import (get_package_prefix, get_package_share_directory,
@@ -324,7 +329,7 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.logging import get_logger
 from launch.substitutions import LaunchConfiguration
 from launch.utilities import perform_substitutions
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 import yaml
 
 PARTS = ('description', 'mux', 'ego', 'teleop', 'scripted', 'drive_to_point', 'imu', 'gps',
@@ -829,6 +834,8 @@ def launch_setup(context):
         return LaunchConfiguration(name).perform(context)
 
     SKIPPED.clear()
+    # watch:=, trace:= (aav_watch): checked first; off sets nothing.
+    watched = watching.from_configurations(context.launch_configurations)
 
     car_file = arg('car_file').strip()
     the_car, _ = apply_car_file(context, car_file)
@@ -989,7 +996,13 @@ def launch_setup(context):
             publish_detections=not (intended and len(reads_streams) == len(intended)),
             impl=impls['camera_stream_impl'])
 
-    actions = []
+    # watch:=true, trace:=true: every watched Rust node, the included files' too (aav_watch;
+    # the safety locks aren't wired, so they ignore it). The detector and the camera
+    # streams, processes, read the same switches in their own launch files.
+    actions = [SetParameter(name=name, value=True) for name in watched]
+    if watched:
+        get_logger('car.launch.py').info(
+            f'watching ROS itself: {":=true ".join(watched)}:=true')
     stop_zone = False   # where navigation runs its stop zone: the self-test watches it
     if on('description'):
         actions.append(include('aav_description', 'description.launch.py'))
@@ -1708,5 +1721,8 @@ def generate_launch_description():
                               description='uart: legacy_uart_bridge drives (the Motor Pi), '
                                           'the CAN bus is read for sensors only; can: the '
                                           'CAN spine drives. The same on every machine'),
+        # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+          for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=launch_setup),
     ])

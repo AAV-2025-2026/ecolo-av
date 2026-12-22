@@ -23,7 +23,7 @@ its steering angle on /drivers/nav/follower/car_cmd; with reference:=trajectory 
 /world/trajectory. Nav2's own numbers (nav2.yaml's speed and checks).
 """
 
-from aav_description import lane_map, vehicle
+from aav_description import lane_map, vehicle, watching
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -51,9 +51,12 @@ def flag(context, name):
 def follower(context):
     """Return the follower node tracker:= names, with navigation's settings."""
     name, package, parameters = follower_spec(context)
+    # watch:=, trace:= (aav_watch): not declared, so navigation.launch.py's reach this; the
+    # parts keeper's own launch of this file passes them as arguments.
+    watched = watching.from_configurations(context.launch_configurations)
     return [Node(package=package, executable=name, name=name, namespace='/',
                  output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-                 parameters=parameters)]
+                 parameters=[*parameters, watching.node_parameters(watched)])]
 
 
 def follower_spec(context):

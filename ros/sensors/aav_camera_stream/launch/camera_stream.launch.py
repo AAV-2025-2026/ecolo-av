@@ -39,7 +39,7 @@ import atexit
 import os
 import tempfile
 
-from aav_description import vehicle
+from aav_description import vehicle, watching
 from ament_index_python.packages import get_package_prefix
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, OpaqueFunction
@@ -114,13 +114,17 @@ def launch_setup(context):
     with open(os.path.join(share, 'config', 'cameras.yaml')) as f:
         known = yaml.safe_load(f)['cameras']
     root = os.environ.get('PIXI_PROJECT_ROOT', os.getcwd())
+    # watch:=, trace:= (aav_watch): a process, out of launch_ros's SetParameter's reach, so
+    # in its parameters file; not declared, so car.launch.py's reach it.
+    watched = watching.node_parameters(
+        watching.from_configurations(context.launch_configurations))
     actions = []
     for camera in [c.strip() for c in values['cameras'].split(',') if c.strip()]:
         if camera not in known:
             raise ValueError(f'cameras:={values["cameras"]}: {camera} is not in '
                              f'config/cameras.yaml ({", ".join(known)})')
         name = f'camera_stream_{camera}'
-        params = node_parameters(camera, known[camera], values, root)
+        params = {**node_parameters(camera, known[camera], values, root), **watched}
         # A parameters file keeps each value's type (a pipeline with spaces and quotes).
         out = tempfile.NamedTemporaryFile('w', prefix=f'{name}_', suffix='.yaml', delete=False)
         with out:

@@ -39,7 +39,7 @@ model, the detector is not started, and the log says why (docs/onnx.md).
 import os
 import sys
 
-from aav_description import vehicle
+from aav_description import vehicle, watching
 from ament_index_python.packages import get_package_prefix, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess, LogInfo, OpaqueFunction
@@ -106,7 +106,10 @@ def detector(context):
             '-p', ['use_sim_time:=', arg('use_sim_time')],
             '-r', ['image:=', arg('image')],
             '-r', 'detections:=/perception/detections',
-            '-r', 'detections/image:=/perception/detections/image']
+            '-r', 'detections/image:=/perception/detections/image',
+            # watch:=, trace:= (aav_watch): a process, out of launch_ros's SetParameter's
+            # reach, so given here; not declared, so sim's or car's reach it.
+            *watching.ros_args(watching.from_configurations(context.launch_configurations))]
     note = f' ({vehicle.ORT_DYLIB_ENV}={env[vehicle.ORT_DYLIB_ENV]})' if env else ''
     return [LogInfo(msg=f'[detector.launch.py] the detector: rust{note}'),
             ExecuteProcess(name=now('node_name'), output='screen', emulate_tty=True,
