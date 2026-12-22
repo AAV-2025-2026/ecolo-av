@@ -46,6 +46,21 @@ impl Curve {
         self.radius * self.pieces.iter().map(|(_, l)| l.abs()).sum::<f64>()
     }
 
+    /// Is the piece a fraction `t` (0 to 1) of the way along driven backwards? At a change
+    /// of gear, the piece that ends there.
+    #[must_use]
+    pub fn backwards_at(&self, t: f64) -> bool {
+        let total: f64 = self.pieces.iter().map(|(_, l)| l.abs()).sum();
+        let mut left = t.clamp(0.0, 1.0) * total;
+        for &(_, length) in &self.pieces {
+            if left <= length.abs() {
+                return length < 0.0;
+            }
+            left -= length.abs();
+        }
+        self.pieces.last().is_some_and(|&(_, l)| l < 0.0)
+    }
+
     /// The pose a fraction `t` (0 to 1) of the way along, starting at `from`.
     #[must_use]
     pub fn sample(&self, from: &Pose, t: f64) -> Pose {

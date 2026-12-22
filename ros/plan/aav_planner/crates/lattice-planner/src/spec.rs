@@ -8,7 +8,7 @@ use serde_json::Value;
 
 use costmap::{footprint, Inflation};
 
-use crate::{Hybrid, Lattice, LatticeError, Planner, Settings, SmootherSettings};
+use crate::{Hybrid, Lattice, LatticeError, Planner, Settings, SmootherSettings, StopBox};
 
 fn wrong(text: String) -> LatticeError {
     LatticeError(text)
@@ -56,6 +56,30 @@ fn smoother(block: &Value, d: SmootherSettings) -> Result<SmootherSettings, Latt
         do_refinement: flag("do_refinement", d.do_refinement)?,
         refinement_num: number("refinement_num", d.refinement_num as f64)?.max(0.0) as usize,
     })
+}
+
+/// `block[key]` as a list of [x, y] corners (m).
+fn corners(block: &Value, key: &str) -> Result<Vec<(f64, f64)>, LatticeError> {
+    block[key]
+        .as_array()
+        .ok_or_else(|| wrong(format!("{key}: a list of [x, y] is needed")))?
+        .iter()
+        .map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
+        .collect::<Option<_>>()
+        .ok_or_else(|| wrong(format!("{key}: [x, y] numbers")))
+}
+
+/// The stop zone's boxes (`stop_box`: {forward, backward}, vehicle.stop_zone_points and
+/// rear_stop_zone_points); null or left out: none (stop_box_check:=false).
+fn stop_box(block: &Value) -> Result<Option<StopBox>, LatticeError> {
+    if block.is_null() {
+        return Ok(None);
+    }
+    let at = |key: &str| corners(block, key).map_err(|e| wrong(format!("stop_box.{}", e.0)));
+    Ok(Some(StopBox {
+        forward: at("forward")?,
+        backward: at("backward")?,
+    }))
 }
 
 /// The planner from vehicle.planner_params' JSON: the State Lattice (its primitives file
@@ -141,14 +165,9 @@ pub fn planner_from_json(spec: &Value) -> Result<Planner, LatticeError> {
             Value::String(s) => s.parse().map_err(wrong)?,
             _ => return Err(wrong("far_step: straight or grid".into())),
         },
+        stop_box: stop_box(&spec["stop_box"])?,
     };
-    let corners: Vec<(f64, f64)> = spec["footprint"]
-        .as_array()
-        .ok_or_else(|| wrong("footprint: a list of [x, y] is needed".into()))?
-        .iter()
-        .map(|p| Some((p[0].as_f64()?, p[1].as_f64()?)))
-        .collect::<Option<_>>()
-        .ok_or_else(|| wrong("footprint: [x, y] numbers".into()))?;
+    let corners = corners(spec, "footprint")?;
     let outline = footprint::padded(&corners, number("footprint_padding", 0.01)?);
     let inflation = match &spec["inflation"] {
         Value::Null => None,
@@ -229,6 +248,23 @@ mod tests {
     }
 
     #[test]
+    fn the_stop_box_is_read_and_null_turns_it_off() {
+        assert_eq!(
+            planner_from_json(&hybrid_block())
+                .map(|p| p.settings().stop_box.clone())
+                .ok(),
+            Some(None)
+        );
+        let mut b = hybrid_block();
+        b["stop_box"] = json!({"forward": [[2.8, 0.7], [2.8, -0.7], [1.8, -0.7], [1.8, 0.7]],
+                               "backward": [[-0.2, 0.7], [-0.2, -0.7], [-1.2, -0.7], [-1.2, 0.7]]});
+        let p = planner_from_json(&b).expect("a planner");
+        let got = p.settings().stop_box.clone().expect("the boxes");
+        assert_eq!(got.forward[0], (2.8, 0.7));
+        assert_eq!(got.backward[3], (-1.2, 0.7));
+    }
+
+    #[test]
     fn wrong_values_are_refused_by_name() {
         let mut b = hybrid_block();
         b["motion_model_for_search"] = json!("SPIN");
@@ -258,6 +294,10 @@ mod tests {
         b["far_step"] = json!("sideways");
         let e = planner_from_json(&b).err().map(|e| e.to_string());
         assert!(e.is_some_and(|e| e.contains("far_step")));
+        let mut b = hybrid_block();
+        b["stop_box"] = json!({"forward": [[1.8, 0.7]], "backward": "behind"});
+        let e = planner_from_json(&b).err().map(|e| e.to_string());
+        assert!(e.is_some_and(|e| e.contains("stop_box.backward")));
         let lattice = json!({"footprint": [[1.0, 0.5]], "lattice_filepath": "/no/such.json"});
         assert!(planner_from_json(&lattice).is_err());
     }
