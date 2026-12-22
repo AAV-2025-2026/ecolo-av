@@ -166,7 +166,7 @@ def test_a_switch_given_by_hand_wins_over_the_stack():
                                                             road_ahead='true')
 
 
-def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
+def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map(tmp_path):
     # TODO 148 (16 Nov): path:=lane is ours' pick. With a lane map (the road world's) our
     # planner gets it; without one (the empty world, the lot) the lattice alone.
     def lane_route(**args):
@@ -189,12 +189,25 @@ def test_ours_plans_the_lanes_centre_where_the_world_has_a_lane_map():
     assert 'lanes_from' not in included(started(SIM, world='road'))['navigation.launch.py']
 
     # The lane layer plan, step 6: lanemap:=world is the world's own lane layer (the road
-    # world's, in git); lane_graph:=lanemap with none given takes it too; none: empty.
-    def lanemap(**args):
-        return included(started(SIM, **args))['navigation.launch.py']['lanemap']
-    assert lanemap(world='road', lanemap='world').endswith('road.lanemap')
-    assert lanemap(world='road', lane_graph='lanemap').endswith('road.lanemap')
-    assert lanemap(world='road') == ''
+    # world's, in git); lane_graph:=lanemap with none given takes it too. Step 9 (22 Dec):
+    # that is the default; lane_graph:=lanes_yaml: none.
+    def nav(**args):
+        return included(started(SIM, **args))['navigation.launch.py']
+    assert nav(world='road', lanemap='world')['lanemap'].endswith('road.lanemap')
+    assert nav(world='road', lane_graph='lanemap')['lanemap'].endswith('road.lanemap')
+    assert nav(world='road')['lanemap'].endswith('road.lanemap')
+    assert nav(world='road')['lane_graph'] == 'lanemap'
+    assert nav(world='road', lane_graph='lanes_yaml')['lanemap'] == ''
+
+    # A world with a lane map but no lane layer of its own: lanes.yaml, never refused; one
+    # with neither (the proving ground): the lattice alone. Typed by hand: refused.
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads:\n- {name: r, width: 7.0, points: [[0, 0], [10, 0]]}\n')
+    for world, lane_map in (('test_lot', str(lanes)), ('proving_ground', '')):
+        sent = nav(world=world, lane_map=lane_map)
+        assert (sent['lanemap'], sent['lane_graph']) == ('', 'lanes_yaml'), world
+    with pytest.raises(ValueError, match='no lane layer'):
+        started(SIM, world='test_lot', lanemap='world')
 
     # 3 Dec: the one MPC is calm and fenced from its own yaml; no switch passes on.
     plain = included(started(SIM, world='road', tracker='mpc'))['navigation.launch.py']

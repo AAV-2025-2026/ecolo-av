@@ -184,16 +184,17 @@ bench's argument names:
                       centre, the lattice joining the car and the goal to it; off the map,
                       or a world with none (the test lot), the lattice alone.
                       Empty: the stack's choice (on in stack:=ours, else off)
-  lane_graph:=lanemap  with lane_route: route on the lane layer (a challenger, the lane
-                      layer plan; lanelet-map in Rust): its lanes, their neighbours, the
-                      stop lines on the way; a tiles folder's lanemap/, lanemap:=<folder>
-                      (empty: the world's own, as lanemap:=world); a folder without one is
-                      refused at the start. lanes_yaml: the lane map's roads. Empty: the
-                      stack's choice. (lanelet2, Lanelet2's .osm, and lanes_from:= went on
-                      18 Dec: the lane layer plan's step 10.)
+  lane_graph:=lanemap  with lane_route: route on the lane layer (the default since 22
+                      Dec, the lane layer plan's step 9; lanelet-map in Rust): its lanes,
+                      their neighbours, the stop lines on the way; a tiles folder's
+                      lanemap/, lanemap:=<folder> (empty: the world's own, as
+                      lanemap:=world; none: lanes.yaml, said). lanes_yaml: the lane map's
+                      roads. Empty: the stack's choice. (lanelet2, Lanelet2's .osm, and
+                      lanes_from:= went on 18 Dec: the lane layer plan's step 10.)
   lanemap:=world      every lane part (planner, behaviour, costmap, corridor, lane pose)
                       on this world's lane layer: worlds/road.lanemap (in git), the
-                      campus's maps/campus/chunks-1 (pixi run campus); or a tiles folder
+                      campus's maps/campus/chunks (pixi run campus); or a tiles folder
+                      (refused without a lane layer)
   local_chunks:=true  with costmap_chunks: the local costmap's static layer from the 3 x 3
                       chunks round the car too, so no costmap reads /map (TODO 175).
                       Empty: the stack's choice (true in ours since 16 Nov)
@@ -462,7 +463,8 @@ import sys
 
 from aav_description import car_file as car_files, cars, setups, stacks, vehicle
 from aav_description.lane_map import (check_lane_graph, check_lane_source,
-                                      DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE)
+                                      DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE,
+                                      lanemap_folder)
 from aav_sim_models import sources, worlds
 from aav_spine_py import bridges
 from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
@@ -809,23 +811,28 @@ def launch_setup(context):
     world_path = worlds.world_file(models_share, world)
     lane_map = worlds.lane_map_file(models_share, world, arg('lane_map').strip())
     # The lane layer (the lane layer plan): lanemap:= a tiles folder, or world (this
-    # world's own: the road world's in git, the campus's chunks-1); with
-    # lane_graph:=lanemap and none given, the world's. Every lane part reads it.
-    # A world without lanes at all (the test lot) under lane_graph:=lanemap: the lattice
-    # alone, as lane_route:=true without a lane map. A world with a lane map but no lane
-    # layer, or lanemap:= typed by hand without one, is refused.
+    # world's own: the road world's in git, the campus's tiles); with lane_graph:=lanemap
+    # (the default since 22 Dec, step 9) and none given, the world's. Every lane part
+    # reads it. None for the world (the test lot, the proving ground, the campus's tiles
+    # made before the layer): lanes.yaml where there is one, else the lattice alone, said
+    # in one line. Only lanemap:= typed by hand without a layer is refused.
     lanemap_arg = arg('lanemap').strip()
-    lanemap_implied = not lanemap_arg and check_lane_graph(arg('lane_graph')) == 'lanemap'
+    lane_graph = check_lane_graph(arg('lane_graph'))
+    lanemap_implied = not lanemap_arg and lane_graph == 'lanemap'
     if lanemap_implied:
         lanemap_arg = 'world'
     try:
         lanemap = worlds.lanemap_folder(models_share, world, lanemap_arg)
+        if lanemap:
+            lanemap = lanemap_folder(lanemap)
     except ValueError as e:
-        if not lanemap_implied or lane_map or worlds.has_lane_map(models_share, world):
+        if not lanemap_implied:
             raise
         print(f'[sim.launch.py] lane_graph:=lanemap, but no lane layer here ({e}): '
-              'the lattice alone', flush=True)
+              + ('lanes.yaml' if lane_map or worlds.has_lane_map(models_share, world)
+                 else 'the lattice alone'), flush=True)
         lanemap = ''
+        lane_graph = 'lanes_yaml'
     # The map's stop lines (lanes.yaml's stops; the campus's from OpenStreetMap): the
     # behaviour planner stands 2 s at each on its way. world: this world's lane map, if
     # it has one; false (or empty): none.
@@ -1121,7 +1128,7 @@ def launch_setup(context):
                                lane_route=lane_route, lane_pass=arg('lane_pass'),
                                lane_corners=arg('lane_corners'),
                                lane_pass_shape=arg('lane_pass_shape'),
-                               lane_graph=check_lane_graph(arg('lane_graph')),
+                               lane_graph=lane_graph,
                                lanemap=lanemap,
                                local_chunks=arg('local_chunks')))
     if ndt:
@@ -1825,17 +1832,17 @@ def generate_launch_description():
                                           'planner:=own (TODO 148); false: none. Empty: '
                                           "the stack's choice (on in ours)"),
         DeclareLaunchArgument('lane_graph', default_value=stacks.CHOSEN,
-                              description="with lane_route: lanes_yaml (the lane map's "
-                                          'roads) or lanemap (the lane layer, lanemap:=). '
-                                          "Empty: the stack's choice"),
+                              description='with lane_route: lanemap (the lane layer, '
+                                          "lanemap:=) or lanes_yaml (the lane map's roads). "
+                                          "Empty: the stack's choice (lanemap)"),
         DeclareLaunchArgument('lanemap', default_value='',
                               description='a tiles folder whose lane layer (lanemap/) every '
                                           'lane part reads (the planner with '
                                           'lane_graph:=lanemap, behaviour, the costmap, the '
                                           "corridor, lane pose); world: this world's own "
-                                          '(worlds/road.lanemap, maps/campus/chunks-1); '
-                                          'empty: none, or with lane_graph:=lanemap the '
-                                          "world's (a challenger: the lane layer plan)"),
+                                          '(worlds/road.lanemap, maps/campus/chunks); '
+                                          'empty: none, or with lane_graph:=lanemap (the '
+                                          "default) the world's"),
         DeclareLaunchArgument('local_chunks', default_value=stacks.CHOSEN,
                               description="true, with costmap_chunks: the local costmap's "
                                           'static layer from the chunks round the car too, '

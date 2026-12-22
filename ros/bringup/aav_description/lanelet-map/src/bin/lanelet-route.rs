@@ -1,7 +1,7 @@
 //! lanelet-route: read a tiles folder's lane layer and route by lanes between two map points.
 //!
 //! ```text
-//! cargo run --release --bin lanelet-route -- maps/campus/chunks-1 49 -71 400 30
+//! cargo run --release --bin lanelet-route -- maps/campus/chunks 49 -71 400 30
 //! ```
 //!
 //! Points in the map frame. (It read Lanelet2's `.osm` until 18 Dec, the lane layer plan's

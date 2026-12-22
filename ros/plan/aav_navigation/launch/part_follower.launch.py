@@ -5,7 +5,7 @@ Navigation's path follower alone: the follower slot of a car file.
       [reversing:=false] [max_speed:=] [speed_loop:=default] [map_correction:=slow]
       [mpc_corridor:=false] [car_command:=false] [reference:=trajectory]
       [trajectory:=true] [behaviour:=false] [lane_map:=] [lane_route:=] [lane_costs:=]
-      [lanemap:=] [lane_graph:=lanes_yaml]
+      [lanemap:=] [lane_graph:=lanemap]
       [ghost:=false] [virtual_things:=false] [use_sim_time:=false]
 
 The digital twin, step 2 (docs/designs/2026-12-03_digital-twin.md, section 4).
@@ -116,7 +116,8 @@ def follower_spec(context):
         # the lane's two lines, from the lane map the planner or the costmap reads.
         if vehicle.check_mpc_corridor(text(context, 'mpc_corridor')):
             lanes_file = lane_route or lane_costs or text(context, 'lane_map').strip()
-            # lanemap:= (or lane_graph:=lanemap): the lane layer's lines instead (step 5).
+            # lanemap:= (or lane_graph:=lanemap, the default): the lane layer's lines
+            # instead (step 5); no layer beside the lane map: lanes.yaml.
             lanemap = lane_map.lanemap_for(text(context, 'lanemap'),
                                            text(context, 'lane_graph'), lanes_file)
             if lanes_file or lanemap:

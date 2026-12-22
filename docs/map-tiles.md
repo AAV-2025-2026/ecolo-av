@@ -345,7 +345,7 @@ with no `approval.yaml` is refused at launch, saying what to do.
 | NDT on chunks (`ndt_chunks:=`) | `ndt.launch.py`; the node again (`canonicalize`) | yes |
 | our costmap (`costmap_chunks:=`) | `vehicle.costmap_chunks_block` | yes |
 | the things' background (`things_background_chunks:=`) | `navigation.launch.py`; `things-core` `ChunkBackground::open` | yes |
-| the lane layer (`lanemap:=`) | `lane_map.lanemap_folder` | the link only (a `chunks-<n>` named by hand passes: the lane layer's own `chunks-1`, until its gate 2) |
+| the lane layer (`lanemap:=`) | `lane_map.lanemap_folder` | the link only (a `chunks-<n>` named by hand passes; the default is the campus's `chunks`, since 22 Dec) |
 | the car's NDT | `car.launch.py ndt:=true` with no `ndt_map:=`: `ndt_chunks` defaults to `~/aav/maps/campus/chunks/ndt` | yes |
 | the Orin's copy | `pixi run campus --to-orin`: the linked folder, `rsync --delete` into a real `chunks/` (the Orin needs no link) | yes |
 | `pixi run campus` | never writes through the link: once it is one, it writes `chunks-<n+1>/` with `edits.yaml` saying `from:` the linked folder, for Approve | - |
@@ -361,7 +361,7 @@ whole files, so they never see a join:
 |---|---|
 | `maps/campus/campus.yaml`, `campus.pgm` | `sim.launch.py world:=campus`'s `/map` (map_server): AMCL, our costmap with `costmap_chunks:=off`, the things' background without `things_background_chunks`, the map window and the developer window |
 | `maps/ndt/campus.pcd` | NDT with `ndt_chunks:=off` (`sim.launch.py`), `measure controllers --ndt`, the developer window's NDT map (`--live`) |
-| `maps/campus/lanes.yaml` | the lane parts with `lane_graph:=lanes_yaml` (the default), the car's lane map (`--to-orin`) |
+| `maps/campus/lanes.yaml` | the lane parts with `lane_graph:=lanes_yaml` (the default until 22 Dec; now where the tiles have no lane layer), the car's lane map (`--to-orin`; the lane layer is found in the tiles beside it), the cameras' paint, the street maps, the tiles' stops |
 
 ## What reads it today
 

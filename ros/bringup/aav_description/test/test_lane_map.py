@@ -194,7 +194,8 @@ def test_the_route_level_reads_lanes_yaml_or_the_lane_layer_never_an_osm(tmp_pat
     lanes = tmp_path / 'lanes.yaml'
     lanes.write_text('roads:\n- {name: r, width: 7.0, points: [[0, 0], [10, 0]]}\n')
     (tmp_path / 'campus.osm').write_text('<osm/>')
-    assert check_lane_graph('') == 'lanes_yaml'
+    assert check_lane_graph('') == 'lanemap'      # the default since 22 Dec (step 9)
+    assert check_lane_graph('lanes_yaml') == 'lanes_yaml'
     for gone in ('lanelet2', 'osm'):
         with pytest.raises(ValueError):
             check_lane_graph(gone)
@@ -226,3 +227,26 @@ def test_the_lane_layer_is_a_lane_graph_found_in_the_tiles_beside_the_lane_map(t
     assert lanemap_for('', 'lanemap', '') == ''
     assert lanemap_for('', 'lanemap', str(lanes)) == str(tmp_path / 'chunks')
     assert lanemap_for('', 'lanes_yaml', str(lanes)) == ''
+
+
+def test_the_default_lane_layer_falls_back_to_lanes_yaml_never_refused(tmp_path):
+    # The lane layer plan's step 9: lane_graph:=lanemap is the default. Tiles beside the
+    # lane map without a layer (made before it, or none): lanes.yaml, with the reason; a
+    # folder typed by hand without one is still refused.
+    from aav_description.lane_map import lane_layer
+    lanes = tmp_path / 'lanes.yaml'
+    lanes.write_text('roads: []\n')
+    graph, folder, why = lane_layer('', '', str(lanes))
+    assert (graph, folder) == ('lanes_yaml', '')
+    assert 'lanes.yaml' in why and 'no tiles' not in why
+    (tmp_path / 'chunks').mkdir()
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
+    assert lane_layer('', 'lanemap', str(lanes))[:2] == ('lanes_yaml', '')
+    with pytest.raises(ValueError, match='no lane layer'):
+        lane_layer(str(tmp_path / 'chunks'), '', str(lanes))
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 1}\n')
+    assert lane_layer('', '', str(lanes)) == ('lanemap', str(tmp_path / 'chunks'), '')
+    # No lane map at all (the test lot): none, nothing said; lanes_yaml: none.
+    assert lane_layer('', '', '') == ('lanes_yaml', '', '')
+    assert lane_layer('', 'lanes_yaml', str(lanes)) == ('lanes_yaml', '', '')

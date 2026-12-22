@@ -3,7 +3,8 @@
 * **Author:** Ben Woodhead
 * **Status:** Building: steps 1-8b and 10 built (18 Dec); gate 1 passed (step 7); gate 2
   not passed 19 Dec (twice), **passed 20 Dec** once the campus's joins bent least
-  ([gate 2](#gate-2-19-dec)); steps 9 and 11 are a TODO row (not small). A build plan for the accepted design, not a
+  ([gate 2](#gate-2-19-dec)); step 9 built 22 Dec: the lane layer is the default
+  ([step 9](#step-9-22-dec-the-default)); step 11 waits ([what blocks it](#step-11-what-blocks-it-22-dec)). A build plan for the accepted design, not a
   new design. Reviewed 17 Dec ([review](2026-12-15_lane-layer-plan_review.md)); its fixes
   are in. What each built step decided: [Built](#built).
 * **Date:** 2026-12-15
@@ -124,9 +125,9 @@ The design's steps, with this page's changes. Each merges alone. Run `tools/test
 | 7 | League, gate 1 | none | 3, 4 |
 | 8 | The editor edits lanes; the web views draw `lanemap/` | + draw measured kerbs and snap, once the joiner's step 9 is built; saves follow "one history" | 2, the joiner's step 5 |
 | 8b | Kerb check | **new** (C3), in `map-tiles` | 1, the joiner's step 9 |
-| 9 | The default | none | gate 2 |
+| 9 | The default | none; built 22 Dec | gate 2 |
 | 10 | Clean-up 1 | keep `from_osm` in `lanemap-import` only (C2); remove `lanes/`, `lanes_from:=`, `Graph::Tiled` (`lattice-planner/src/tiled.rs`, `examples/lanelets.rs --tiles=`), the run-time `.osm` reads | gate 1 |
-| 11 | Clean-up 2 | none | gate 2 |
+| 11 | Clean-up 2 | waits: [what blocks it](#step-11-what-blocks-it-22-dec) | gate 2 |
 
 Steps 1 and 6 can start now; 5 after 2. Nothing waits on the car.
 
@@ -289,6 +290,36 @@ editor closes or one-ways a lane, the road route can ask for a way no lane gives
 | Left | | lot P4's aisles are lanes in the layer (none in `lanes.yaml`), with joins at 1.3-1.8 m radius, tighter than the car: the two legs from P4 sway 0.147 / 0.110 and 0.152 / 0.133. Next: those joins no tighter than the car, or lots left to the lattice; gate 2 again |
 | Again (afternoon) | | the importer's joins in P4 were never tighter than the car (the planner's rounding was, 1.7 m of 95); the aisles' way turned 150° more. So the lots go to the lattice: a lane's `kind` is `parking_aisle` (OpenStreetMap's `service=parking_aisle`), kept in the map, left out of the planner's routing. Out of the lot now ties (0.111 / 0.111), onto University Drive 0.133 / 0.097. **Still not passed**: University +29 % (0.045 / 0.035), campus +18 % (0.124 / 0.105), outside the spread ([Trials](../trials.md#the-lane-layer-gate-2-again-19-dec-afternoon)). Steps 9 and 11 wait; next, the turns |
 | Third time (20 Dec) | | the turns: `campus_lanelet.py`'s joins kept the widest radius, so a right turn swung past its lane and back at full lock (onto University Drive: -91° against -67°). Now the join that bends least (90 %: 1.13 to 0.75 1/m). **Passed**: lot 0.022 / 0.021, University 0.038 / 0.037 (+3 %), campus 0.108 / 0.100 (+8 %); in the lane on the campus 97 % against 91 % ([Trials](../trials.md#the-lane-layer-gate-2-the-third-time-20-dec)). Steps 9 and 11 are bigger than one change (the launch defaults, `chunks-1` made again or `lanemap:=world` moved, worlds with no lane layer): a TODO row |
+
+### Step 9 (22 Dec): the default
+
+| Point | The plan said | Built |
+|---|---|---|
+| The switch | `stacks.yaml`'s `lane` pick and `DEFAULT_LANE_GRAPH` | both `lanemap`, and `lane_jerk`'s. `lane_lanemap` went (it is `lane` now); `lane_yaml` keeps `lanes.yaml`'s roads to compare until step 11 |
+| One resolver | | `lane_map.lane_layer(given, graph, lanes_yaml)`: the map, the folder, and why none. `lanemap:=` typed by hand without a layer: refused. The default with no layer in the tiles beside the lane map: `lanes.yaml`, the reason said in one line, **never refused**. No lane map at all (the lot): the lattice alone |
+| The sim | `lanemap:=world` | the default; the campus's is now **`maps/campus/chunks`** (the tiles every reader opens; `pixi run campus` writes the layer there since 20 Dec). `chunks-1` (18 Dec's copy) is read by nothing. A world with a lane map but no lane layer (`lane_map:=` on the lot), or neither (the proving ground): `lanes.yaml`, or the lattice alone, said |
+| The car | | `car.launch.py` resolves the layer once, in the tiles beside the car's lane map (`~/aav/maps/campus/chunks`, `pixi run campus --to-orin`), and gives it to navigation and lane pose. Tiles copied before the layer: `lanes.yaml`, said |
+| Navigation | | `navigation.launch.py` alone: the tiles beside its lane map, the same fallback; the MPC's corridor the same (`part_follower.launch.py`) |
+| Tests | | launch tests (sim, car, navigation): the default reads the layer; no layer, no refusal; typed by hand, refused. The campus tests (behaviour, the costmap, the corridor) now read `maps/campus/chunks`: they pass on it (419 of 419 lanes found, 2,939 lanes drawn, University Drive's rooms 0.00 m apart, median) |
+| Not run | | the tours with the new default (the sim lane is another session's): the lot, University, the campus |
+
+### Step 11: what blocks it (22 Dec)
+
+`lanes.yaml` is more than the lane parts' map. These still read it, and the lane layer
+can't stand in for them yet, so step 11 waits (no `save/lanes-yaml` tag yet):
+
+| Reader | What it takes from `lanes.yaml` | What the lane layer lacks |
+|---|---|---|
+| Ravensim's cameras (`camera-core` `paint.rs`) | the road paint: centre, lane, edge lines, `sides:` (the paint's gaps) | a Rust paint from the lane layer (`lane_data.py`'s `painted_layer` is Python only) |
+| the public roads round the campus | Bronson Avenue, Riverside Drive, Prince of Wales Drive and their ramps | not in the campus's Lanelet2 map, so not in the layer: no paint, no lane there |
+| the HUD's street map (`map-core` `campus.rs`), the world view (`campus_map.rs`), the web views (`scene.rs`, `cubes.rs`) | each road's centre line, width and way; the paint | a road-level view of the layer, or each drawn from lanes |
+| `tile-layers --stops` (`campus_world.py`) | the tiles' `stops/` layer | stops from the layer's stop lines |
+| `campus_world.py`, `road_world.py` | they write `lanes.yaml` (and `--to-orin` copies it to the car) | |
+| `sim_check.py`, `stand_stills.py`, `lane_score.py`, `showcase_scenes.py` | the road world's stop line, scoring lanes | `--lanemap` exists for `lane_score.py` only |
+| behaviour's `lane_map`/`map_stops`, lane pose's `lane_map`, the corridor's `lane_map` | the fallback where the tiles have no layer | every world and the car with a layer first |
+
+Next: a Rust paint from the layer (the cameras, then the views), the public roads drawn
+into the layer (or left to the lattice), stops from the layer; then step 11.
 
 ## Self-review (15 Dec)
 

@@ -264,8 +264,8 @@ def resolve_tiles_path(path, strict=True):
     The tiles folder, or a layer folder in it (`maps/campus/chunks/ndt`), as its real path.
 
     strict: refuse an unapproved `chunks-<n>` named by hand too (resolve_for_readers);
-    not strict: refuse only the link pointing at an unapproved folder (the lane layer's
-    own `chunks-1`, named by hand until its gate 2, passes).
+    not strict: refuse only the link pointing at an unapproved folder (a `chunks-<n>`
+    named by hand passes, as lanemap:= may name one).
     """
     path = Path(os.path.expanduser(str(path)))
     if (path / MANIFEST).is_file() or not (path.parent / MANIFEST).is_file():

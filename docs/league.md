@@ -58,7 +58,7 @@ minuses of each):
 |---|---|---|---|---|
 | Pose | `ekf_lane` with its lane map, else `ekf`: GPS, IMU, wheels | `ekf_lane` (+ the lane finder) | `ndt_ekf` (the closest: heading 17° → 1-2°) | needs only the GPS; NDT needs a lidar map of each place |
 | Maps | empty; the campus's lane map (`pixi run campus --to-orin`) | the world's map and lane map | KISS-SLAM maps from drives (`map-drive`) | no map of anywhere real yet |
-| Route | `lanes.yaml`, with the lane map | `lanes.yaml` | Lanelet2 by hand (`lane_graph:=lanelet2`; its league option went 13 Dec) | `lanes.yaml` was as good and faster (16 Nov); our own lane map is next (TODO 2.2) |
+| Route | the lane layer in the tiles beside the lane map (none there: `lanes.yaml`) | the lane layer (`lane_graph:=lanemap`, since 22 Dec) | `lanes.yaml` (`path:=lane_yaml`) | gate 2 passed 20 Dec: sway within 10 % of `lanes.yaml`'s on the lot, University and the campus, and in its lane more ([Trials](trials.md#the-lane-layer-gate-2-the-third-time-20-dec)) |
 | Path | `lane` with the lane map, else the lattice (`plan_smoothing:=strong`) | `lane` (the right lane's centre; the smooth join) | `hybrid` (calmest), `lane_jerk`; `goal_snap:=line` | keeps the turning radius with no map; `lane` needs a lane map |
 | Speed ahead | the trajectory (behaviour on since 13 Dec, untested) | the trajectory (default since 3 Dec) | `trajectory:=false reference:=path` (the fallback) | one plan in time, with a jerk limit |
 | Follower | **the one MPC** (`mpc`, since 13 Dec, untested on the car) | `mpc` | `mppi` | the car's stack, 3 runs: sway 0.021 lot / 0.038 University / 0.093 campus against MPPI's 0.038 / 0.069 / 0.090, 30 of 30 legs; half the CPU; it keeps out of circles round things ([13 Dec](league-results-2026-12-13.md)) |
@@ -161,7 +161,7 @@ Pick a level's option by its name in `stacks.yaml`, not by the switches under it
 | Switch | Options | Sets |
 |---|---|---|
 | `pose:=` | `ekf`, `ndt_ekf`, `ekf_lane`, `gps_ekf` (`ekf` and `ekf_lane` take NDT where the world has its map, `ndt_ekf:=auto`, since 3 Dec; `gps_ekf`: never) | `ndt_ekf`, `lane_pose` |
-| `path:=` | `lattice`, `hybrid`, `lane`, `lane_jerk` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
+| `path:=` | `lattice`, `hybrid`, `lane`, `lane_jerk`, `lane_yaml` | `planner`, `planner_search`, `plan_smoothing`, `lane_route`, `lane_graph`, `lane_pass_shape` |
 | `steer:=` | `mpc` (the one MPC, the champion), `mppi` | `controller`, `tracker` |
 | `lanes:=` | `off`, `ramp`, `camera`, `both` | `lane_costs`, `lane_source` |
 

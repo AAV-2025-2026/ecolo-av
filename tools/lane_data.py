@@ -62,7 +62,7 @@ ROAD_WORLD = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.sdf'
 ROAD_LANES = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.lanes.yaml'
 # The same road as a lane layer (the lane layer plan, step 6), and the campus's.
 ROAD_LANEMAP = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.lanemap'
-CAMPUS_LANEMAP = 'chunks-1'
+CAMPUS_LANEMAP = 'chunks'
 CAMPUS = ROOT / 'maps' / 'campus'
 SIM_CAMERAS = ROOT / 'ros' / 'sim' / 'aav_sim_cameras' / 'target' / 'release' / 'sim_cameras'
 
@@ -496,7 +496,7 @@ def main(argv=None) -> int:
                    help='the campus world (pixi run campus), from the main checkout in a worktree')
     p.add_argument('--lanemap', action='store_true',
                    help="the paint from the worlds' lane layers (lanemap-json: road.lanemap, "
-                        "the campus's chunks-1) instead of their lanes.yaml")
+                        "the campus's chunks) instead of their lanes.yaml")
     p.add_argument('--sim-cameras', type=Path, default=SIM_CAMERAS,
                    help='the sim_cameras program (cargo build --release in aav_sim_cameras)')
     args = p.parse_args(argv)

@@ -133,11 +133,12 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 | `LaneMap.lane_at(x, y, heading)` | the car's lane there: the rightmost for the way it drives, its centre and edges; None off every road |
 | `LaneMap.roads_at(x, y)` | every road whose tarmac holds the point, either way: two or more is a junction (the lane pose trial's gate) |
 | `lane_line(lanes, route, car)` | the route ahead moved onto its lane's centre; off every road it stays; eased over 3 m where roads change |
-| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanes_yaml` (the default) or `lanemap` (the lane layer, a challenger; `lanelet2`, Lanelet2's `.osm`, went on 18 Dec) |
+| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanemap` (the lane layer, the default since 22 Dec) or `lanes_yaml` (the default before; `lanelet2`, Lanelet2's `.osm`, went on 18 Dec) |
 | `lanemap_files(folder)`, `lanemap_folder(given, lanes_yaml)` | a tiles folder's lane layer: how many files `chunks.yaml` lists; the folder `lanemap:=` names (empty: `<the lane map's folder>/chunks`), refused without a lane layer |
 | `planner_block(lanes_yaml, graph, lanemap)` | our planner's `lanes` block: the roads, or `{"lanemap": folder}` |
 | `with_edges(strip, lanes)` | a `Strip` with its four edges from the map (NaN off every road) |
-| `lanemap_for(given, graph, lanes_yaml)` | the tiles folder every lane part reads (`lanemap:=`, or `lane_graph:=lanemap`), or '' for `lanes.yaml` |
+| `lane_layer(given, graph, lanes_yaml)` | (the map, the tiles folder every lane part reads, why none): `lanemap:=` (refused without a lane layer), or with `lane_graph:=lanemap` the tiles beside the lane map; none there: `lanes.yaml` and the reason, never refused |
+| `lanemap_for(given, graph, lanes_yaml)` | `lane_layer`'s folder, or '' for `lanes.yaml` |
 | `LaneLayerLanes(folder)`, `read_lanemap(folder)`, `lanemap_json_command(folder, ...)` | the lane layer for Python, through lanelet-map's `lanemap-json` (cargo): `lane_at(x, y, heading)` as a `LaneMap`'s, each `Lane` with `two_way`; the whole layer as JSON |
 
 | Lane map | Where | Covers |

@@ -315,7 +315,7 @@ import shutil
 import sys
 
 from aav_description import car_file as car_files, cars, stacks, vehicle
-from aav_description.lane_map import DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE
+from aav_description.lane_map import DEFAULT_LANE_GRAPH, DEFAULT_LANE_SOURCE, lane_layer
 from aav_spine_py import bridges
 from ament_index_python.packages import (get_package_prefix, get_package_share_directory,
                                          PackageNotFoundError)
@@ -945,6 +945,14 @@ def launch_setup(context):
                                  'lane_source')}
     lanes, lanes_line = vehicle.car_lane_parts(picks, lane_file, no_lane_why)
     get_logger('car.launch.py').info(lanes_line)
+    # The lane layer (lane_graph:=lanemap, the default since 22 Dec: the lane layer plan's
+    # step 9): the tiles beside the lane map (~/aav/maps/campus/chunks, pixi run campus
+    # --to-orin), read by every lane part. Tiles without one: lanes.yaml, said; never refused.
+    lane_graph, lanemap, no_layer_why = lane_layer('', arg('lane_graph'), lane_file)
+    if lanemap:
+        get_logger('car.launch.py').info(f'the lane layer: {lanemap}')
+    elif no_layer_why:
+        get_logger('car.launch.py').info(f'no lane layer: {no_layer_why}')
     # The things need the lidar where navigation runs (the cubes come from it): without,
     # the behaviour planner keeps the scan's rule, as before. The kerbs the same
     # (navigation.launch.py leaves them out by itself).
@@ -1181,6 +1189,7 @@ def launch_setup(context):
                                ndt_ekf=str(ndt_ekf).lower(),
                                gps_cov_scale=arg('gps_cov_scale'),
                                lane_pose=str(lane_pose).lower(), lane_map=lane_file,
+                               lanemap=lanemap if lane_pose else '',
                                lane_pose_impl=impls['lane_pose_impl'],
                                start_x=arg('start_x'),
                                start_y=arg('start_y'), start_yaw=arg('start_yaw'),
@@ -1250,7 +1259,7 @@ def launch_setup(context):
                                kerbs=str(flag('kerbs')).lower(),
                                lane_map=lanes['lane_map'], map_stops=lanes['map_stops'],
                                lane_route=lanes['lane_route'],
-                               lane_graph=arg('lane_graph'),
+                               lane_graph=lane_graph, lanemap=lanemap,
                                lane_costs=lanes['lane_costs'],
                                lane_source=arg('lane_source'),
                                plan_smoothing=vehicle.check_plan_smoothing(
@@ -1635,7 +1644,9 @@ def generate_launch_description():
                             "finder's offset into ekf_global; false: the EKF without it"),
               ('lane_route', "the stack's choice (car: true, with the lane map): the path "
                              "on the right lane's centre; false: the lattice alone"),
-              ('lane_graph', "the stack's choice (car: lanes_yaml): lane_route's map"),
+              ('lane_graph', "the stack's choice (car: lanemap, the lane layer in the "
+                             'tiles beside the lane map; none there: lanes.yaml, said): '
+                             "the lane parts' map"),
               ('behaviour', "the stack's choice (car: true): the behaviour planner and the "
                             'road ahead (stop signs, obstacles, the fence, the goal); false: '
                             'none'),
