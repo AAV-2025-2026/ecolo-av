@@ -3,9 +3,9 @@
 import math
 import random
 
-from hard_stop_score import (ahead, gyro_noise, pool, replay_samples, ring_scores, seeds_summary,
-                             seeds_verdict, sway_scores, true_pitch_rates, verdict,
-                             with_gyro_noise)
+from hard_stop_score import (ahead, bias_verdict, gyro_noise, pool, replay_samples, ring_scores,
+                             RUN_SPREAD, runs_bias, seeds_summary, seeds_verdict, stutter,
+                             sway_scores, true_pitch_rates, verdict, with_gyro_noise)
 import pytest
 
 DEG = math.radians(1.0)
@@ -48,7 +48,8 @@ def test_silence_and_the_window():
 
 
 def test_the_ring_counts_only_the_road_ahead():
-    assert ahead([(1.0, 0.0, 0.1), (5.0, 3.9, 0.1), (5.0, 4.1, 0.1), (31.0, 0.0, 0.1)]) == 1
+    # The car's own lane: the stop sign's post at y -2 is beside it.
+    assert ahead([(1.0, 0.0, 0.1), (5.0, 1.4, 0.1), (5.0, -2.0, 0.1), (31.0, 0.0, 0.1)]) == 1
     clouds = ([{'phase': 'steady', 'ahead': 0}] * 3 + [{'phase': 'stop', 'ahead': 17}]
               + [{'phase': 'after', 'ahead': 0}])
     ring = ring_scores(clouds)
@@ -130,3 +131,50 @@ def test_runs_pool_their_replays():
     s = pool([one([20.0, 14.0], 8.0, 1.0, 'a ground ring: 3'), one([], None, None)])
     assert '+17 %' in s['verdict'] and 'a ground ring: 3' in s['verdict']
     assert 'nothing replayed' in pool([one([], None, None)])['verdict']
+
+
+def test_the_verdict_knows_its_runs_share_their_noise():
+    # 22 Dec: one run's 64 replays moved ±8 % run to run, not the ±2.5 % they'd say alone.
+    b = runs_bias([6.0, 2.0, 10.0])
+    assert b['runs'] == 3 and b['mean_pct'] == pytest.approx(6.0)
+    assert b['run_spread_pct'] == pytest.approx(4.0)
+    assert b['uncertainty_pct'] == pytest.approx(4.0 / math.sqrt(3))
+    assert not b['sure'] and bias_verdict(b) is None
+    # Too few runs to know their spread: never under RUN_SPREAD a run.
+    one = runs_bias([1.0])
+    assert one['uncertainty_pct'] == pytest.approx(RUN_SPREAD) and one['sure']
+    assert runs_bias([5.0, 5.0])['uncertainty_pct'] == pytest.approx(RUN_SPREAD / math.sqrt(2))
+    high = runs_bias([14.0, 12.0, None])
+    assert high['runs'] == 2 and '+13 %' in bias_verdict(high)
+    assert runs_bias([]) == {} and 'nothing replayed' in bias_verdict({})
+
+
+def test_the_pooled_verdict_is_the_mean_of_the_runs_means():
+    def one(fresh, model=0.0, live=0.0):
+        return {'seed': 1, 'sway': {'peak_error_pct': live}, 'ring_verdict': None,
+                'replays': {'fresh_noise': seeds_summary(fresh), 'model_pct': model}}
+
+    # Three replays in one run, one in the other: each run counts once.
+    s = pool([one([11.0, 12.0, 13.0]), one([2.0])])
+    assert s['bias_pct']['mean_pct'] == pytest.approx(7.0)
+    assert s['fresh_noise_pct']['mean_pct'] == pytest.approx(9.5)
+    assert s['verdict'] == 'good'
+
+
+def test_a_stop_in_fits_is_left_out():
+    # Braking at 1.6 m/s² every 20 ms: smooth. One step held (the brake late): a fit.
+    smooth = [(30.0 + 0.02 * i, 3.0 - 0.032 * i) for i in range(100)]
+    assert stutter(smooth, 30.0) == pytest.approx(0.0, abs=1e-9)
+    fits = [(t, v + (0.03 if i == 40 else 0.0)) for i, (t, v) in enumerate(smooth)]
+    assert stutter(fits, 30.0) == pytest.approx(3.0)
+    assert stutter([], 30.0) is None
+
+    def one(mean, jerk):
+        return {'seed': mean, 'sway': {'peak_error_pct': mean}, 'ring_verdict': None,
+                'stutter_mps2': jerk,
+                'replays': {'fresh_noise': seeds_summary([mean]), 'model_pct': mean}}
+
+    s = pool([one(4.0, 0.04), one(30.0, 3.0), one(6.0, None)])
+    assert s['stuttered'] == [30.0] and s['bias_pct']['mean_pct'] == pytest.approx(5.0)
+    assert s['verdict'] == 'good'
+    assert 'every stop stuttered' in pool([one(4.0, 3.0)])['verdict']
