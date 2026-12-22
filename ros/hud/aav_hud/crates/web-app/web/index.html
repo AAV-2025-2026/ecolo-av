@@ -166,11 +166,11 @@ details.why code{white-space:pre-wrap}
   <button data-top="tests">Tests</button>
   <div class="sub" data-under="tests" hidden><button data-tgroup="bench" class="on">Bench</button><button data-tgroup="hall">Hall</button><button data-tgroup="lot">Lot</button></div>
   <button data-top="system">System</button>
-  <div class="sub" data-under="system" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
+  <div class="sub" data-under="system" hidden><button data-tab="nodes">Nodes</button><button data-tab="health">Health</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
   <small>The car at the top: every tab follows it. Places (home): pick a place, then ① Map ② Watch ③ Test ⑤ Process, with ④ Record on every step. Drive: the buttons slot (this page's own car only). Car: the Monitor, everything the car senses and does. Tests: the scores and every recording. System: Nodes, ROS, Hops, Parts and Views.</small>
 </nav>
 <main>
-<div class="places" id="system-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
+<div class="places" id="system-bar" hidden><button data-tab="nodes">Nodes</button><button data-tab="health">Health</button><button data-tab="ros">ROS</button><button data-tab="hops">Hops</button><button data-tab="parts">Parts</button><button data-tab="views">Views</button></div>
 <section id="car">
   <div class="card mon-head"><div class="row mon-bar">
     <h2>Monitor <span class="st" id="mon-st">-</span></h2>
@@ -222,6 +222,7 @@ details.why code{white-space:pre-wrap}
   the frame's -1 to 1 (what CORTEX wrote blue, what the ESP32 got red). The last 60 s.
   A value that never changed proves nothing: NOT TESTED.</p>
 </section>
+<!--HEALTH_SECTION-->
 <section id="nodes">
   <div class="card"><h2>Every node on this car</h2>
   <p id="nodeline" class="note"></p>
@@ -646,7 +647,7 @@ let about = null;
 const viewsOff = () => !!about && !about.views;
 // The tabs under SYSTEM (was Inside; Ben, 20 Dec): one side button, its sub-items under it
 // and a bar of its own; the last one picked is remembered.
-const SYSTEM = ["nodes", "ros", "hops", "parts", "views"];
+const SYSTEM = ["nodes", "health", "ros", "hops", "parts", "views"];
 let systemLast = "nodes";
 // The place picked (Places) and the test group (Tests): the side's sub-items show them too.
 let place = "lab", tgroup = "bench";
@@ -2172,5 +2173,6 @@ async function poll() {
 }
 poll();
 </script>
+<script>/*HEALTH_JS*/</script>
 </body>
 </html>
