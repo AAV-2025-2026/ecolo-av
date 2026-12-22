@@ -11,7 +11,8 @@
 //!  ├── stops/i_j.yaml     the stop lines whose middle is in it
 //!  ├── objects/i_j.yaml   the static objects touching it: class, outline, height
 //!  ├── scene/i_j.bin      the world's meshes, cut: each triangle in its centroid's chunk
-//!  └── lanemap/i_j.yaml   the lane layer: lines, lanes, stop lines (lanelet-map's)
+//!  ├── lanemap/i_j.yaml   the lane layer: lines, lanes, stop lines (lanelet-map's)
+//!  └── kerbs/i_j.yaml     the kerbs measured from drives, each whole in its middle's chunk
 //! ```
 //!
 //! - [`Manifest`]: `chunks.yaml`. A version 1 file (map-chunks' own) still reads: its
@@ -27,6 +28,8 @@
 //! - [`join`]: the map joiner (`tile-join`): one area's map from drives into a new copy
 //!   of the tiles, inside the area's footprint only.
 //! - [`link`]: `maps/campus/chunks`, the link to the approved folder; Approve, the first move.
+//! - [`kerbs`]: the kerbs the drives saw, as lines, into the joined folder's `kerbs/`
+//!   (`kerb-bake`, the joiner's step 9); `bag` (feature `bag`): a drive's clouds from MCAP.
 //!
 //! Units: metres and radians, in the map frame (REP-103).
 // The Rust API Guidelines, kept (TODO 176): every public item documented, its errors
@@ -44,10 +47,13 @@ use map_chunks::files::{read_chunk, FileError};
 use map_chunks::{ChunkKey, Detail, OccupancyChunk};
 use serde::{Deserialize, Serialize};
 
+#[cfg(feature = "bag")]
+pub mod bag;
 pub mod geom;
 pub mod items;
 pub mod join;
 pub mod kerb_check;
+pub mod kerbs;
 pub mod link;
 pub mod manifest;
 pub mod scene;

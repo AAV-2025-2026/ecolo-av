@@ -31,9 +31,21 @@ voxel-place = { path = "../../../perception/aav_voxel_map/crates/voxel-place" }
 # scene layer cuts the same shapes Ravensim and the browser draw. No Bevy, no ROS.
 camera-core = { path = "../../../sim/aav_sim_cameras/crates/camera-core", optional = true }
 
+# Ours, feature `bag` (kerb-bake): the step finder (`voxels::steps`) and the lidar's mount.
+voxels = { path = "../../../perception/aav_voxels/crates/voxels", optional = true }
+# Ours, feature `bag`: a PointCloud2's bytes read by field name.
+cloud-view = { path = "../cloud-view", optional = true }
+# MIT, feature `bag` (kerb-bake): a recorded drive's MCAP files streamed without ROS (its
+# records; no C library: the chunks are unpacked by ruzstd below).
+mcap = { version = "0.24", default-features = false, optional = true }
+# MIT, feature `bag`: record-drive's zstd chunks unpacked in pure Rust (as car-fit's bag.rs).
+ruzstd = { version = "0.9", default-features = false, features = ["std"], optional = true }
+
 [features]
 # tile-layers needs it (--scene); the planner and the editor, which only read, don't.
 sdf = ["dep:camera-core"]
+# kerb-bake needs it (a drive's bag and the step finder); the readers of kerbs/ don't.
+bag = ["dep:voxels", "dep:mcap", "dep:ruzstd", "dep:cloud-view"]
 
 [[bin]]
 name = "tile-layers"
@@ -42,6 +54,11 @@ required-features = ["sdf"]
 # The map joiner: one area's map from drives into a new copy of the tiles (docs/map-tiles.md).
 [[bin]]
 name = "tile-join"
+
+# The map joiner's step 9: the kerbs the drives saw, as lines, into the joined tiles' kerbs/.
+[[bin]]
+name = "kerb-bake"
+required-features = ["bag"]
 
 # Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
 # each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
