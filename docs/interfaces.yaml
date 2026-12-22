@@ -415,6 +415,312 @@ topics:
     sub: [web_health]
     live: []  # only with watch:=true
     note: "run_info watching itself - as /system/localization_health/health: its timer's run time against its period, what it sent on /system/algorithms, the process."
+  /system/gps_guard/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [gps_guard]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "gps_guard watching itself - as /system/localization_health/health: navsat's positions in, what it sent on to the global EKF, the process."
+  /system/gps_heading/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [gps_heading]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "gps_heading watching itself - as /system/localization_health/health: the odometry and the GPS velocity it takes, the process."
+  /system/lane_pose/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [lane_pose]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "lane_pose watching itself - as /system/localization_health/health: the lane geometry and TF it takes, its report timer, the process."
+  /system/level_body/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [level_body]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "level_body watching itself - as /system/localization_health/health: the IMU and odometry it takes, its frames and status timers, the process."
+  /system/ndt/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [ndt]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "ndt watching itself - as /system/localization_health/health: the lidar cloud and odometry it takes, the process."
+  /system/pose_check/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [pose_check]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "pose_check watching itself - as /system/localization_health/health: the poses it compares, its tick, the process."
+  /system/amcl/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [amcl]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "amcl watching itself - as /system/localization_health/health: the scan, map, odometry and initial pose it takes, the process."
+  /system/camera_obstacles/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [camera_obstacles]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "camera_obstacles watching itself - as /system/localization_health/health: the lenses, detections and TF it takes, the process."
+  /system/object_detector/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [object_detector]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "object_detector watching itself - as /system/localization_health/health: each picture it takes (the run time is the model); on the car object_detector_<machine>, the process."
+  /system/object_detector_orin/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [object_detector_orin]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "object_detector_orin watching itself - as /system/localization_health/health: the car's detector on the Orin, as object_detector, the process."
+  /system/lane_finder/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [lane_finder]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "lane_finder watching itself - as /system/localization_health/health: the camera picture and lens it takes (either lane finder: the same name), the process."
+  /system/lidar_scan/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [lidar_scan]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "lidar_scan watching itself - as /system/localization_health/health: the lidar cloud it takes (its own program, or the lidar group's), the process."
+  /system/voxels/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [voxels]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "voxels watching itself - as /system/localization_health/health: the lidar cloud and odometry it takes (its own program, or the lidar group's), the process."
+  /system/voxel_map/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [voxel_map]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "voxel_map watching itself - as /system/localization_health/health: the lidar cloud, odometry and TF it takes, the process."
+  /system/radar_clusters/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [radar_clusters]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "radar_clusters watching itself - as /system/localization_health/health: the radar points it takes (its own program, or the lidar group's), the process."
+  /system/stop_sign_watcher/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [stop_sign_watcher]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "stop_sign_watcher watching itself - as /system/localization_health/health: the lenses, detections, things and TF it takes, its tick, the process."
+  /system/costmap/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [costmap]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "costmap watching itself - as /system/localization_health/health: odometry, TF, the map, the painted cells, the routes, the sensors it takes, each costmap's timer, the process."
+  /system/planner/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [planner]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "planner watching itself - as /system/localization_health/health: the costmap, TF, the behaviour's word, the updates it takes, the process."
+  /system/navigator/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [navigator]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "navigator watching itself - as /system/localization_health/health: TF, the goal pose, the stop zone's state it takes, its tick, the process."
+  /system/velocity_smoother/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [velocity_smoother]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "velocity_smoother watching itself - as /system/localization_health/health: the command and odometry it takes, its smoothing timer, the process."
+  /system/mpc/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [mpc]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "mpc watching itself - as /system/localization_health/health: odometry, TF, the barriers' things, the trajectory, the road ahead it takes, its control timer, the process."
+  /system/street_router/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [street_router]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "street_router watching itself - as /system/localization_health/health: the fix and the destinations it takes, the process."
+  /system/point_driver/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [point_driver]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "point_driver watching itself - as /system/localization_health/health: the poses, fix, locks, fence and the mux's command it takes, its tick, the process."
+  /system/scripted_driver/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [scripted_driver]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "scripted_driver watching itself - as /system/localization_health/health: odometry, the e-stop and the mux's command it takes, its tick, the process."
+  /system/rc_driver/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [rc_driver]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "rc_driver watching itself - as /system/localization_health/health: the RC sticks it takes, its tick, the process."
+  /system/teleop_twist_joy_node/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [teleop_twist_joy_node]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "teleop_twist_joy_node watching itself - as /system/localization_health/health: with joy_teleop:=ackermann (aav_joy_teleop): the joystick it takes, the process."
+  /system/command_mux_state/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [command_mux_state]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "command_mux_state watching itself - as /system/localization_health/health: every driver's command and lock it takes, its report timer (it only reports: not a lock), the process."
+  /system/car_announcer/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [car_announcer]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "car_announcer watching itself - as /system/localization_health/health: other cars on /system/car, its repeat timer, the process."
+  /system/parts_keeper/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [parts_keeper]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "parts_keeper watching itself - as /system/localization_health/health: the announcements it takes, its tick, the process."
+  /system/imu_node/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [imu_node]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "imu_node watching itself - as /system/localization_health/health: what it sent (a serial reader: no callbacks), the process, the process."
+  /system/battery_state_publisher/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [battery_state_publisher]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "battery_state_publisher watching itself - as /system/localization_health/health: what it sent (a serial reader), the process, the process."
+  /system/iwr6843aop/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [iwr6843aop]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "iwr6843aop watching itself - as /system/localization_health/health: what it sent (the radar, a serial reader), the process, the process."
+  /system/ntrip_client/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [ntrip_client]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "ntrip_client watching itself - as /system/localization_health/health: the fix it takes, the process."
+  /system/camera_stream_front_left/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [camera_stream_front_left]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "camera_stream_front_left watching itself - as /system/localization_health/health: its status timer, the process (the stream runs on its own threads), the process."
+  /system/camera_stream_front_right/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [camera_stream_front_right]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "camera_stream_front_right watching itself - as /system/localization_health/health: as camera_stream_front_left, the process."
+  /system/simulator/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [simulator]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "simulator watching itself - as /system/localization_health/health: Ravensim: the commands it takes (its physics runs on its own thread), the process."
+  /system/sim_adapter/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_adapter]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_adapter watching itself - as /system/localization_health/health: Ravensim's car: the actuator commands, joint states, odometry and jacks it takes, its timers, the process."
+  /system/sim_imu/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_imu]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_imu watching itself - as /system/localization_health/health: Ravensim's IMU: what it takes, the process."
+  /system/sim_gps/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_gps]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_gps watching itself - as /system/localization_health/health: Ravensim's GPS: what it takes, the process."
+  /system/sim_lidar_relay/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_lidar_relay]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_lidar_relay watching itself - as /system/localization_health/health: Ravensim's lidar relay (faults:=true): what it takes, the process."
+  /system/sim_camera_relay/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_camera_relay]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_camera_relay watching itself - as /system/localization_health/health: Ravensim's camera relay (faults:=true): what it takes, the process."
+  /system/sim_radar/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_radar]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_radar watching itself - as /system/localization_health/health: Ravensim's radar: what it takes, the process."
+  /system/mock_battery/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [mock_battery]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "mock_battery watching itself - as /system/localization_health/health: its timer, the process."
+  /system/mock_radar_publisher/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [mock_radar_publisher]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "mock_radar_publisher watching itself - as /system/localization_health/health: its timer, the process."
+  /system/ghost_obstacle/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [ghost_obstacle]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "ghost_obstacle watching itself - as /system/localization_health/health: TF it takes, its tick, the process."
+  /system/stands_twin/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [stands_twin]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "stands_twin watching itself - as /system/localization_health/health: odometry and the actuator commands it takes, the process."
+  /system/lidar_merge/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [lidar_merge]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "lidar_merge watching itself - as /system/localization_health/health: the truth and the raw lidar it takes, the process."
+  /system/world_link/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [world_link]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "world_link watching itself - as /system/localization_health/health: the pose, clock and the world domain's bodies and peers it takes (on the car's domain), the process."
+  /system/crowd/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [crowd]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "crowd watching itself - as /system/localization_health/health: the world domain's peers it takes, the process."
+  /system/sim_bodies/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [sim_bodies]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "sim_bodies watching itself - as /system/localization_health/health: the bodies it takes, the process."
+  /system/virtual_things/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [virtual_things]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "virtual_things watching itself - as /system/localization_health/health: the bodies and odometry it takes, its tick, the process."
   /system/car:
     type: aav_interfaces/msg/CarInfo
     pub: [car_announcer]
