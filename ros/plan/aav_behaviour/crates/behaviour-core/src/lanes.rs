@@ -434,6 +434,7 @@ pub fn from_yaml(text: &str) -> Result<LaneMap, LanesError> {
 
 /// The lane layer in a tiles folder (`lanemap:=`): its lanes as a [`LaneMap`], and its
 /// stop lines as map stops (each line's middle, the way its first lane runs at its end).
+/// A lot's aisles (`kind: parking_aisle`) are left out of the lanes; their stop lines stay.
 /// Loaded whole and validated: a folder without the layer, a tile missing or bad, or a
 /// validator error is an error (the node refuses to start); the warnings come back.
 ///
@@ -443,14 +444,15 @@ pub fn from_yaml(text: &str) -> Result<LaneMap, LanesError> {
 pub fn load_lanemap(
     dir: impl AsRef<Path>,
 ) -> Result<(LaneMap, Vec<MapStop>, lanelet_map::Report), LayerError> {
-    let (layer, report) = LaneLayer::load_checked(dir.as_ref(), &lanelet_map::Checks::default())?;
-    let map = layer.map();
+    let (mut layer, report) =
+        LaneLayer::load_checked(dir.as_ref(), &lanelet_map::Checks::default())?;
+    let whole = layer.map();
     let stops = layer
         .stops
         .iter()
         .filter_map(|s| {
             let (a, b) = (s.points.first()?, s.points.last()?);
-            let lane = map.lanelet(*s.lanes.first()?)?;
+            let lane = whole.lanelet(*s.lanes.first()?)?;
             let heading = match lane.centre.as_slice() {
                 [.., p, q] => (q.y - p.y).atan2(q.x - p.x),
                 _ => return None,
@@ -461,7 +463,11 @@ pub fn load_lanemap(
             })
         })
         .collect();
-    Ok((LaneMap::from_lanemap(map), stops, report))
+    // A lot's aisles are the lattice's to drive, as in the planner (`LaneRouter::from_layer`):
+    // the car isn't in a lane there, and an aisle's end must not end the road ahead. Its
+    // stop lines (a lot's way out) stay.
+    layer.lanes.retain(|lane| !lane.is_parking_aisle());
+    Ok((LaneMap::from_lanemap(layer.map()), stops, report))
 }
 
 /// The stop lines in a lanes.yaml (`stops`: x, y in m, heading in rad, the way the
@@ -756,6 +762,11 @@ mod tests {
     /// middle, no kerbs drawn (so the hard edges sit EDGE_INSET past the edge lines, as
     /// lanes.yaml's kerbs do); east's lane stops at a line at x = 90.
     fn two_way_lanemap(name: &str) -> std::path::PathBuf {
+        two_way_lanemap_kind(name, None)
+    }
+
+    /// TWO_WAY's lane layer, east's lane (the one with the stop) of `kind`.
+    fn two_way_lanemap_kind(name: &str, kind: Option<&str>) -> std::path::PathBuf {
         use lanelet_map::yaml::{Grid, LaneItem, LineItem, StopItem};
         use lanelet_map::Paint;
         let dir = std::env::temp_dir().join(format!("behaviour-{name}-{}", std::process::id()));
@@ -781,6 +792,7 @@ mod tests {
                     dead_end: true,
                     stop: Some(90),
                     road: Some("road".into()),
+                    kind: kind.map(Into::into),
                     ..LaneItem::default()
                 },
                 LaneItem {
@@ -855,6 +867,18 @@ mod tests {
             load_lanemap(&empty).is_err(),
             "a folder without the layer is refused"
         );
+    }
+
+    #[test]
+    fn a_lots_aisles_are_left_out_but_not_their_stops() {
+        let dir = two_way_lanemap_kind("aisle", Some(lanelet_map::PARKING_AISLE));
+        let (layer, stops, _) = load_lanemap(&dir).expect("the lane layer loads");
+        // East's lane is an aisle: no lane there (the planner's lattice drives it), but its
+        // stop line (a lot's way out) stays.
+        assert!(layer.lane_at(10.0, -1.0, 0.0).is_none());
+        assert_eq!(stops.len(), 1, "{stops:?}");
+        // West's lane is a road's: still there.
+        assert!(layer.lane_at(10.0, 1.0, PI).is_some());
     }
 
     #[test]
