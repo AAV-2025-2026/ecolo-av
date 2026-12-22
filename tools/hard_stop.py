@@ -301,7 +301,8 @@ def main(argv=None):
     if bias:
         print(f"hard stop: the level body's peak {bias['mean_pct']:+.1f} % "
               f"(±{bias['uncertainty_pct']:.1f}) off the true sway, mean of {bias['runs']} "
-              f"live runs{'' if bias['sure'] else ' (within 2 σ of the limit: more --runs)'}")
+              f"live run{'' if bias['runs'] == 1 else 's'}"
+              f"{'' if bias['sure'] else ' (within 2 σ of the limit: more --runs)'}")
     print(f"hard stop: {summary['verdict']} ({out})")
     return 0 if summary['verdict'] == 'good' else 1
 

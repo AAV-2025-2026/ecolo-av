@@ -237,7 +237,8 @@ def bias_verdict(bias: dict, limit_pct: float = 10.0) -> Optional[str]:
     if abs(bias['mean_pct']) > limit_pct:
         return (f"the level body's peak is {bias['mean_pct']:+.0f} % "
                 f"(±{bias['uncertainty_pct']:.0f}) off the true sway on the mean of "
-                f"{bias['runs']} live runs (limit {limit_pct:.0f} %)")
+                f"{bias['runs']} live run{'' if bias['runs'] == 1 else 's'} "
+                f'(limit {limit_pct:.0f} %)')
     return None
 
 
