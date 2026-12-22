@@ -20,8 +20,8 @@ map, the car standing at the origin (map = odom), an empty lidar scan, and one g
 The commands are matched by their stamp less the goal's: the clock moves 0.05 s a step
 and waits for the follower's answer, but a tick may go unheard, so only the ticks both
 runs heard are compared (most of them, checked).
-(*) Once lined up by one offset for the whole run: a late first plan starts one run's
-stream a tick or two later.
+(*) Each stream lined up by one offset of its own for the whole run: a late first plan
+starts one run's stream a tick or two later, and the smoother keeps its own timer.
 
 Needs the workspace built and sourced: `colcon test` runs it.
 """
@@ -314,16 +314,12 @@ def test_the_group_answers_as_the_five_programs():
         assert grids_a[which] == grids_g[which], f'the {which} costmaps differ'
     assert plans_a and plans_g, 'no plan'
     assert plans_a[0] == plans_g[0], 'the first plans differ'
-    shift = 0
     for which in ('follower', 'smoother'):
         a, g = cmds_a[which], cmds_g[which]
-        if which == 'follower':
-            g, shift = aligned(a, g)
-            print(f'follower: the group run lined up {shift} ticks over')
-        else:
-            keys = sorted(g)
-            g = {keys[i + shift]: g[s] for i, s in enumerate(keys)
-                 if 0 <= i + shift < len(keys)}
+        # Each by its own offset for the whole run: the smoother runs on its own timer, so
+        # it can sit a tick off where the follower doesn't (CI x86, 21 Dec: 49 of 84).
+        g, shift = aligned(a, g)
+        print(f'{which}: the group run lined up {shift} ticks over')
         both = sorted(set(a) & set(g))
         print(f'{which}: {len(a)} alone, {len(g)} in the group, {len(both)} both')
         assert len(both) >= 0.8 * min(len(a), len(g)) > 0, f'{which}: few common ticks'
