@@ -791,6 +791,27 @@ The campus made again (19 Dec), then `pixi run perception` once, with a probe on
 
 The lot's 2 cm step down from a road (`LOT_Z` against `ROAD_Z`) is not on this course.
 
+### The step (21 Dec)
+
+Every lot's mouth had the same fault: a lot lay 2 cm under the road, so each wheel
+dropped or climbed 2 cm there (h = 2 cm: 0.8° roll, 0.4° pitch).
+
+| Surface (`campus_world.py`) | Before | Now |
+|---|---|---|
+| road, `ROAD_Z` | -0.010 m | -0.010 m |
+| road paint, `PAINT_Z` | -0.005 m | -0.005 m |
+| lot, `LOT_Z` | -0.030 m | **-0.012 m** (`ROAD_Z - 0.002`) |
+| lot paint, `LOT_PAINT_Z` | -0.025 m | -0.007 m |
+| a road's paint where it reaches a lot | -0.005 m (2.5 cm proud) | `LOT_PAINT_Z` |
+
+- **The 2 mm** keeps the road drawn over the lot where the two overlap, so the cameras
+  see no flicker (as `lot_world.py` lays its lot 2 mm under its road).
+- **The test:** `tools/tests/test_campus_steps.py` builds a small lot with a driveway,
+  an aisle and a road across it, and checks no two touching 5 cm squares of drivable
+  surface differ by over 5 mm. At the old heights it finds a 25 mm step.
+- **Still to do:** make the campus world again (`pixi run campus`, on Ben's checkout).
+  The campus twin's far grass (`twin_world.py`) moved up with the lot, so it stays flush.
+
 ## Pass or wait behind it (19 Dec, 0.8 row 5e)
 
 The rule and the cases: [stopping.md](stopping.md#pass-or-wait-behind-it-19-dec).

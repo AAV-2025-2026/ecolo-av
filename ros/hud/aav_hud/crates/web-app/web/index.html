@@ -1359,6 +1359,9 @@ function consoleSnapshot(s) {
 function draw(s) {
   header(s);
   consoleSnapshot(s);
+  // A snapshot made for another tab (asked before a switch) lacks this tab's heavy parts:
+  // the next poll, a quarter second on, brings them.
+  if (s.trimmed_for && s.trimmed_for !== tab) return;
   if (tab === "car") inputs("car-inputs", s);
   if (tab === "views") inputs("views-inputs", s);
   if (tab === "car") { car(s); if (!MON.view) monDraw(); } else if (tab === "hops") hops(s); else if (tab === "nodes") nodes(s);
@@ -2122,12 +2125,34 @@ $("t-stop").onclick = () => ladderPost("stop");
 // Hidden (another tab, or a window Safari or WebKit counts as hidden: covered, or drawn
 // off screen), it still polls and draws, once a second: a page that stopped reading looked
 // dead in Safari (15 Dec). Held buttons let go on hidden all the same (visibilitychange).
+// The tab shown: aav_web sends only the heavy parts it draws (the graphs, the ROS and Nodes
+// tables, the Places monitor's cubes and voxel map), and those fresh once a second (5 s
+// hidden); between, heavy=0 and the last ones stand in. 780 kB/s on every tab before (21 Dec).
+const HEAVY = [["graphs"], ["ros", "rows"], ["nodes", "rows"], ["nodes", "others"], ["monitor", "cubes"], ["monitor", "voxel_map"]];
+const heavy = {parts: null, at: 0, tab: null, car: null};
+function keepHeavy(s, asked) {
+  if (!s.trimmed_for) return;
+  if (!s.held) {
+    heavy.parts = HEAVY.map(([a, b]) => b ? s[a] && s[a][b] : s[a]);
+    Object.assign(heavy, {at: Date.now(), tab: s.trimmed_for, car: asked});
+  } else if (heavy.parts && heavy.tab === s.trimmed_for && heavy.car === asked) {
+    HEAVY.forEach(([a, b], i) => {
+      if (heavy.parts[i] === undefined) return;
+      if (!b) s[a] = heavy.parts[i]; else if (s[a]) s[a][b] = heavy.parts[i];
+    });
+  }
+}
 async function poll() {
   const hidden = document.hidden;
   try {
     const asked = carId;
-    const r = await fetch("/api/snapshot" + (asked ? "?car=" + encodeURIComponent(asked) : ""), {cache: "no-store"});
+    const q = new URLSearchParams({tab});
+    if (asked) q.set("car", asked);
+    const fresh = Date.now() - heavy.at > (hidden ? 5000 : 1000) || heavy.tab !== tab || heavy.car !== asked;
+    if (!fresh) q.set("heavy", "0");
+    const r = await fetch("/api/snapshot?" + q, {cache: "no-store"});
     const s = await r.json();
+    keepHeavy(s, asked);
     if (asked !== carId) { /* picked another meanwhile */ }
     else if (s.rows && (!s.car || !asked || s.car.id === asked)) { last = s; lastOk = Date.now(); draw(s); }
     else if (s.waiting || s.error) { lastOk = Date.now(); aav.st("h-ros", s.waiting ? "STARTING" : "NO SUCH CAR", "wait"); }

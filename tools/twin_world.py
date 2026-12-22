@@ -146,7 +146,7 @@ def ground(meshes, bounds):
                  [(-far, y1), (far, y1), (far, far), (-far, far)],
                  [(-far, y0), (x0, y0), (x0, y1), (-far, y1)],
                  [(x1, y0), (far, y0), (far, y1), (x1, y1)]):
-        meshes['grass'].flat(ring, -0.03, tile=6.0)
+        meshes['grass'].flat(ring, cw.LOT_Z, tile=6.0)
 
 
 def start_pose(map_dir):

@@ -114,7 +114,11 @@ BUILDINGS = ROOT / 'tools' / 'campus_buildings.yaml'
 # The heights of the layers, m. The car drives on z = 0; the rest of the campus is a kerb up.
 BASE_Z = -0.08                       # the foot of every building
 UNDER_Z = -0.05                      # the pavement under everything
-LOT_Z, ROAD_Z, PAINT_Z = -0.03, -0.01, -0.005
+ROAD_Z, PAINT_Z = -0.01, -0.005
+# A lot lies 2 mm under the road, not 2 cm: at 2 cm each wheel dropped or climbed a step at
+# every lot's mouth, the fault the stall lines were (21 Dec). The 2 mm keeps the road drawn
+# over the lot where the two overlap (no flicker on the cameras), as lot_world.py does.
+LOT_Z = ROAD_Z - 0.002
 # A lot's own paint (its stall lines) lies as thin on the lot as a road's on the road. At
 # PAINT_Z it stood 2.5 cm proud of the lot: a wheel crossing a stall line tipped the car
 # 1 degree for a cloud, and the lidar's cubes 30 m off rose 0.5-0.9 m (19 Dec).
@@ -1508,10 +1512,13 @@ def build(campus, box, looks=None):
             if line.tags.get('service') == 'parking_aisle':
                 aisles.append((line.points, width))
             if highway in PAINTED:
-                for shape in dashes(line.points, LINE_WIDTH):
-                    meshes['paint'].flat(shape, PAINT_Z)
-                for shape in edge_lines(line.points, width):
-                    meshes['edge'].flat(shape, PAINT_Z)
+                # Over a lot the road's tarmac is left out: paint that reaches the lot lies
+                # on the lot, or its end would stand 7 mm proud of it.
+                for name, shapes in (('paint', dashes(line.points, LINE_WIDTH)),
+                                     ('edge', edge_lines(line.points, width))):
+                    for shape in shapes:
+                        on_lot = any(on_mask(lot_mask, grid, *p) for p in shape)
+                        meshes[name].flat(shape, LOT_PAINT_Z if on_lot else PAINT_Z)
                 lanes.append({'name': line.tags.get('name', ''), 'kind': highway,
                               'width': round(width, 2),
                               'oneway': line.tags.get('oneway') in ('yes', '1', 'true'),
