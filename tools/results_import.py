@@ -362,8 +362,8 @@ def ladder_record(entry):
 
 # ---- the backfill ----
 
-def backfill(tests=TESTS, criterion=CRITERION):
-    """Return every Record the old files under `tests` (and criterion's) hold."""
+def backfill(tests=TESTS, criterion=CRITERION, bags=None):
+    """Return every Record the old files under `tests` (and criterion's, and `bags`') hold."""
     tests, found = Path(tests), []
     found += nightly_file(tests / 'nightly' / 'scores.csv')
     found += [profile_folder(f) for f in sorted((tests / 'profile').glob('*'))]
@@ -377,7 +377,7 @@ def backfill(tests=TESTS, criterion=CRITERION):
         except ValueError:
             pass
     found += [run_all_record(f, at=UNKNOWN)
-              for f in sorted((results.ROOT / 'bags').glob('*_run-all'))]
+              for f in sorted(Path(bags or results.ROOT / 'bags').glob('*_run-all'))]
     ladder = tests / 'ladder.yaml'
     if ladder.exists():
         import yaml
@@ -432,6 +432,8 @@ def main(argv=None):
     parser.add_argument('--package', help='criterion: the package just run')
     parser.add_argument('--since', type=float, help='criterion: the run began (epoch s)')
     parser.add_argument('--tests', type=Path, default=TESTS, help=f'backfill: ({TESTS})')
+    parser.add_argument('--bags', type=Path,
+                        help="backfill: RUN ALL's bag folders (this checkout's bags/)")
     parser.add_argument('--dry-run', action='store_true', help='print, add nothing')
     args = parser.parse_args(argv)
     if args.what == 'criterion':
@@ -439,7 +441,7 @@ def main(argv=None):
             parser.error('criterion: needs its folder and --package')
         found = [criterion_record(args.folder, args.package, args.since)]
     else:
-        found = backfill(args.tests)
+        found = backfill(args.tests, bags=args.bags)
     found = [r for r in found if r is not None]
     if args.dry_run:
         for r in found:
