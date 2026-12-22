@@ -1,6 +1,6 @@
 import math
 
-from aav_ghost.ghost import ahead_of, command, Ghost, Pose, ranges, ScanShape, to_base
+from aav_ghost_py.ghost import ahead_of, command, Ghost, Pose, ranges, ScanShape, to_base
 import numpy
 import pytest
 

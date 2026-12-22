@@ -27,6 +27,13 @@ real car, with nothing real to hit. plan.md item S4, built 16 Oct.
 The scan is what a perfect 2D lidar at `base_link` would see of the ghost: its near side,
 and `inf` everywhere else. With no ghost, the scan is all `inf`.
 
+| Node | Package | When |
+|---|---|---|
+| `ghost_obstacle` in Rust | `aav_ghost` | the default (22 Dec) |
+| `ghost_obstacle` in Python | `aav_ghost_py` | `ghost_impl:=python`, the fall-back until a sim comparison |
+
+The `ghost` command (`aav_ghost_py`) places either one.
+
 ## Why it can't hide a real obstacle
 
 | Part | The ghost's own | So |

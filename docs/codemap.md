@@ -111,7 +111,8 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_bench](../ros/sim/aav_bench/README.md) | Python | Bench mode's pretend sensors | `aav_bench/(4 modules)` | - | `test/` | `config/` |
-| [aav_ghost](../ros/sim/aav_ghost/README.md) | Python | Ghost obstacles | `aav_ghost/ghost.py` | `aav_ghost/ghost_cli.py`, `aav_ghost/ghost_obstacle.py` | `test/` | `config/` |
+| [aav_ghost](../ros/sim/aav_ghost/README.md) | Rust | Ghost obstacles | `crates/ghost-core` | `crates/ghost-node` | `test/` | `config/` |
+| [aav_ghost_py](../ros/sim/aav_ghost_py/README.md) | Python | ghost_obstacle in Python, kept as the fall-back (ghost_impl:=python) beside the Rust one (aav_ghost, the de... | `aav_ghost_py/ghost.py` | `aav_ghost_py/ghost_cli.py`, `aav_ghost_py/ghost_obstacle.py` | `test/` | - |
 | [aav_peer](../ros/sim/aav_peer/README.md) | Rust | The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md | `crates/peer-core` | `crates/peer-node` | `test/` | `launch/` |
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
 | [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(5 modules)` | `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |
@@ -143,7 +144,7 @@ current): after adding, moving or removing a package, run
 | [aav_description](../ros/bringup/aav_description/README.md) | launch, config | The car's measurements (config/vehicle.yaml), its URDF, launch files to publish and view its frames, and a... | `aav_description/(14 modules)` | - | `test/` | `config/`, `launch/` |
 | [aav_parts](../ros/bringup/aav_parts/README.md) | Rust | car_announcer, who this car is (Rust, rclrs) | `crates/parts-core` | `crates/parts-node` | - | - |
 | [aav_run_info](../ros/bringup/aav_run_info/README.md) | Rust | run_info in Rust (rclrs | `crates/run-info-core` | `crates/run-info-node` | - | - |
-| [aav_watch](../ros/bringup/aav_watch/README.md) | Rust | a Rust node watching itself: rates, ages, lost, callback times, `/system/<node>/health`, a Perfetto trace (0.9) | `crates/watch-core` | `crates/watch-rclrs` (a library), `crates/watch-trace` | - | - |
+| [aav_watch](../ros/bringup/aav_watch/README.md) | Rust | Rust ROS nodes watching themselves (0.9) | `crates/watch-core`, `crates/watch-rclrs`, `crates/watch-trace` | - | - | - |
 
 ## ros/interfaces
 

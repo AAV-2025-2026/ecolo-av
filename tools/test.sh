@@ -52,7 +52,7 @@ for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py \
            ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
            ros/bringup/aav_description \
            ros/perception/aav_lane_finder ros/perception/aav_lidar \
-           ros/safety/aav_safety ros/sim/aav_ghost \
+           ros/safety/aav_safety ros/sim/aav_ghost_py \
            ros/sim/aav_bench; do
   [[ $pytest_loop == 1 ]] || break
   section "$pkg"
@@ -151,6 +151,8 @@ if command -v cargo >/dev/null; then
   (cd ros/sim/aav_stands && cargo test -q --locked -p stands-core)
   section "ros/sim/aav_sim_nodes: Ravensim's car and sensor nodes' rules in Rust, the Python's cases"
   (cd ros/sim/aav_sim_nodes && cargo test -q --locked -p sim-parts)
+  section "ros/sim/aav_ghost: ghost_obstacle's maths in Rust, ghost.py's cases"
+  (cd ros/sim/aav_ghost && cargo test -q --locked -p ghost-core)
   section "ros/sim/aav_peer: the peer-to-peer world: bodies, the table, the clock, walkers"
   (cd ros/sim/aav_peer && cargo test -q --locked -p peer-core)
   section "ros/perception/aav_stop_sign: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
@@ -275,6 +277,7 @@ if command -v cargo >/dev/null; then
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core
   rust_style ros/sim/aav_sim_nodes -p sim-parts
+  rust_style ros/sim/aav_ghost -p ghost-core
   rust_style ros/sim/aav_peer -p peer-core
   rust_style ros/perception/aav_stop_sign -p stop-sign-core
   rust_style ros/perception/aav_camera_obstacles -p ground-core
