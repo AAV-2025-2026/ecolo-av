@@ -1,7 +1,7 @@
 # The map joiner: drives baked into the campus tiles
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-7 18 Dec (`voxels/`, the link and `map-current`, Approve, the readers, the Campus page). Steps 8 (real drives) and 9 (kerbs) are left.
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_map-joiner_review.md)); its fixes are in. Steps 1-2 built 17 Dec (`tile-join`, lining up); steps 3-7 18 Dec (`voxels/`, the link and `map-current`, Approve, the readers, the Campus page); step 9 (kerbs, `kerb-bake`) 22 Dec. Step 8 (real drives) is left.
 * **Date:** 2026-12-15
 * **Request:** TODO row 13: "Map joiner: bake drives (NDT, cells, kerbs) into the campus
   tiles, design first". Ben, 9 Dec: OpenStreetMap is the input; drives add detail, drive by drive.
@@ -23,7 +23,7 @@ after a person approves it.
  OpenStreetMap ──▶ pixi run campus ──▶ maps/campus/chunks/      (the guess: every layer)
                                               │
  drives of one area ──▶ map-area ──▶ the area's map               (NDT, 2D map, labels)
-   (Campus page:          (the Hall bake,     (kerb-bake: later)
+   (Campus page:          (the Hall bake,     (then kerb-bake)
     RECORD THE DRIVE)      bigger)                 │
                                                    ▼
                               tile-join ──▶ maps/campus/chunks-<n>/   (a NEW folder)
@@ -43,8 +43,9 @@ after a person approves it.
 | "with editor approval" | the editor shows what changes; nothing reaches a car until **Approve** |
 | "the Campus page's areas ✓ come from it" | ✓ means **joined and approved**, not just driven past |
 
-**Kerbs come later** (review, 17 Dec): nothing reads a kerb line yet, so `kerb-bake` and the
-`kerbs/` layer are a follow-up ([step 9](#detailed-implementation-plan)). The name `kerbs/` is reserved.
+**Kerbs came later** (review, 17 Dec): `kerb-bake` and the `kerbs/` layer waited for a
+reader. The lane layer's kerb check is that reader; step 9 was built on 22 Dec
+([what it decided](#built-22-dec-step-9-kerbs)).
 
 ---
 
@@ -198,12 +199,12 @@ mean distance from each moved point to its nearest ring point, worked out after 
 
 The move is **applied** to the points and written in the join's record (`moved:`), never silent.
 
-### 4. Kerbs (later: step 9)
+### 4. Kerbs (step 9, built 22 Dec)
 
-Nothing reads a kerb line yet (the costmap's switch is later; the validator is the lane
-layer's), so this part waits. Before it is built it needs its inputs named: which bag topics,
-which poses (`map-area` keeps only the first drive's `poses.tum`, and each drive's fit in
-`passes.yaml`), the lidar mount from `vehicle.yaml`, and how MCAP is read without ROS.
+Its inputs, named before it was built: `/sensors/lidar/points` from each drive's MCAP (read
+without ROS); each drive's poses (`map-area`'s `drives/<name>/poses.tum`, and its move onto
+the first drive in `passes.yaml`); the lidar mount from `vehicle.yaml`. The choices made:
+[Built 22 Dec: step 9](#built-22-dec-step-9-kerbs).
 
 ```text
  the area's clouds, on map-area's poses ──▶ the step finder (voxels::steps) ──▶ steps per drive
@@ -281,7 +282,7 @@ A lot's **Real** test on the Tests tab waits for ✓ (today it waits for "driven
 |---|---|---|
 | Lab (on stands) | `scene-core`'s still passes | the same |
 | Hall | `map-area`, then `scene-core` bakes the 2D walls | the same |
-| Campus area | none | `map-area`, then `tile-join` (then `kerb-bake`, step 9) |
+| Campus area | none | `map-area`, then `tile-join`, then `kerb-bake` (step 9) |
 
 So the Hall and the campus share the bake (`map-area`); the Lab keeps `scene-core` because
 the car doesn't move. When the one voxel map wins as NDT's map, `voxel-bake` takes all
@@ -361,10 +362,27 @@ Run `tools/test.sh`; steps 6-7 touch launch files and the web page: `pixi run te
 | 6 | Readers resolve the link once; `ndt_chunks` defaults to it on the car; launches refuse an unapproved folder; the whole-campus files' readers listed | `car.launch.py`, `campus_world.py` (`--to-orin` copies the linked folder), `things-core/src/background.rs` | launch tests (the defaults) |
 | 7 | Campus page: ◐ ⏳ ✓, **BAKE** per area on a laptop's page only | `tools/campus_areas.py`, `web-app/src/places.rs` | the page's tests; P4 ✓ on the virtual car |
 | 8 | The first real area | car day | a lot ✓; NDT's score on it beside the guess's, in `docs/trials.md` |
-| 9 | Later: `kerb-bake` and the `kerbs/` layer, once a reader is built | `aav_voxels/crates/voxels/src/bin/kerb-bake.rs` | on the Ravensim drives, the lot's kerbs within 0.2 m of `campus_world.py`'s kerbs |
+| 9 | `kerb-bake` and the `kerbs/` layer (built 22 Dec: the reader is the lane layer's kerb check) | `map-tiles/src/kerbs/`, `src/bag.rs`, `bin/kerb-bake.rs` (not `aav_voxels`: see below) | on the Ravensim drives, the lot's kerbs within 0.2 m of `campus_world.py`'s kerbs |
 
 `docs/features.md` gets a row (World: the map joiner) in step 1's commit; `docs/map-tiles.md`
 gains the `joined:` key in step 1 (and the `kerbs/` layer in step 9).
+
+### Built 22 Dec: step 9, kerbs
+
+| Point | The design said | Built |
+|---|---|---|
+| Where the code lives | `aav_voxels/crates/voxels/src/bin/kerb-bake.rs` | `map-tiles` (`src/kerbs/`, `src/bag.rs`, `bin/kerb-bake.rs`, feature `bag`), beside `tile-join`, the `joined:` record and the kerb check's reader. It uses `voxels` as a library (the same step finder), so the ROS node's crate takes no MCAP code |
+| Reading MCAP without ROS | not said | the `mcap` crate (MIT) streams the records, its default features off; zstd chunks unpacked by `ruzstd` (pure Rust, as `car-fit` does); lz4 refused, named. `car-fit`'s own reader loads a whole file and every message at once: too much for gigabytes of clouds. CDR's `PointCloud2` decoded here, its points read by `cloud-view` |
+| Poses | `map-area`'s | each drive's `drives/<name>/poses.tum`, then its `onto_first` from `passes.yaml`, then the join's `moved`; a cloud with no pose within 5 ms is skipped (`map_area.py`'s rule) |
+| The step finder | `voxels::steps` | the live chain: the road fit, `steps`, `kerbs_only` (no feet of tall things), with their defaults; each step's height over the fitted road |
+| "Within 0.2 m" | 2 drives or more | a step is kept if a step of another drive lies within 0.2 m (each drive's first averaged in 0.1 m squares) |
+| "Joined into lines" | not said | the simplest that works: the kept steps averaged in 0.5 m knots (the band's middle), knots within 1 m grouped, each group chained from one end to its nearest knot, smoothed (3 points), simplified (Douglas-Peucker, 0.1 m), a chain whose ends meet closed; under 1 m dropped |
+| Which chunk | `kerbs/i_j.yaml` | each kerb whole in the chunk of its middle (the lane layer's rule; the reader loads the layer whole) |
+| A second bake | not said | each kerb carries `area:`; baking the area again replaces only its own; ids continue after the folder's highest |
+| Which folder | not said | only one not yet approved (the one `tile-join` just wrote); refused otherwise. A changed file is renamed over, never written through a hard link; its `.gz`/`.br` go |
+| Only the footprint | not said | steps outside the joined record's footprint are dropped |
+| Run by | not said | `campus_areas.py --bake` (the Campus page's BAKE) after `tile-join` and `map_cells.py`; it then prints the lane layer's kerb warnings |
+| Tests | the lot's kerbs within 0.2 m | `finder.rs`: two drives cast past a 0.3 m kerb (the campus's) through zstd bags: one line within 0.2 m of its face (0.01-0.12 m), its height 0.30 m; steps outside the footprint dropped. `kerbs_tests.rs`, `tests/kerbs_layer.rs`, `bag.rs`. Read a real Ravensim bag (zstd, 1,013 clouds). **Not yet run on Ravensim drives of a lot**: the check in the "done when" column is left |
 
 ### Built 17 Dec: step 1, what the code decided
 
