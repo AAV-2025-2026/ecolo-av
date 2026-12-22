@@ -208,7 +208,7 @@ incompatible QoS, message lost), which rclrs has the handle for but never calls.
 | 3 | `watch-rclrs`: `Watch`, the wrappers, the health topic; `/system/<node>/health` in `interfaces.yaml` | `cargo build`; `cargo clippy -D warnings` |
 | 4 | wired into `localization_health` and `run_info`, `watch:=false` | their tests unchanged; one node by hand on domain 210 with `watch:=true`, the topic seen. **Done 21 Dec** (see below) |
 | 5 | measured on Ravensim's s-course, on and off (`profile_run.py`) | under the budget; then on by default for `watch`, `trace` stays off |
-| 6 | every other Rust node, except the safety locks until 5's numbers are in | each package's tests |
+| 6 | every other Rust node, except the safety locks until 5's numbers are in | each package's tests. **Done 22 Dec** (see below) |
 | 7 | the Health page; into row 1's store | `web-app` tests |
 | 8 | TF age, QoS mismatches, chrony, GPU, IO, tegrastats | the bench, then the Orin |
 
@@ -225,8 +225,50 @@ incompatible QoS, message lost), which rclrs has the handle for but never calls.
 | 6 (part) | also wired: `behaviour` (20 callbacks; domain 217: its three timers 0.03 ms at most) and `things` (its program and the lidar group's) |
 | 7 | the web page's **System > Health** tab: `web_health` finds every `/system/<node>/health`, `GET /api/health`; tried with `run_info` and `localization_health` on domain 216 |
 
-Not yet run: `pixi run build` and `colcon test` for the three packages (built with cargo
-only, against the main checkout's install); steps 5-8.
+## Built (22 Dec): step 6
+
+**Every Rust ROS node but the locks**, behind `watch:=false`: each subscription and timer
+wrapped, the `Watch` kept as long as the node. Serial readers with no callbacks (the IMU,
+the radar, the battery) count what they publish instead.
+
+| Area | Wired |
+|---|---|
+| pose | `gps_guard`, `gps_heading`, `lane_pose`, `level_body`, `ndt`, `pose_check`, `amcl` |
+| perception | `camera_obstacles`, the detector, both lane finders, `lidar_scan`, `voxels`, `voxel_map`, `radar_clusters`, `stop_sign_watcher`; the lidar group gives each of its nodes its own |
+| plan, control | `costmap`, `planner`, `navigator`, `velocity_smoother`, `mpc` (in their libraries: the navigation group too), `street_router` |
+| drivers, sensors | `point_driver`, `scripted_driver`, `rc_driver`, the Rust joystick teleop; `camera_stream`, `ntrip_client`, `imu_node`, `iwr6843aop`, the battery |
+| the run | `command_mux_state` (it only reports), `car_announcer`, `parts_keeper` |
+| Ravensim | `simulator`, `sim_adapter`, `sim_imu`, `sim_gps`, the relays, `sim_radar`, `mock_battery`, `ghost_obstacle`, `stands_twin`, `lidar_merge`; the peer world's `world_link`, `crowd`, `sim_bodies`, `virtual_things` |
+
+| Not wired | Why |
+|---|---|
+| stop zone, sensor watchdog, sensor and output mux, geofence / stop hold / goal leash, joystick deadman, boot self-test | safety locks (W10) |
+| ego (and `look_ahead`, in its program) | ego's limits |
+| `spine_bridge`, `legacy_uart_bridge`, `spine_sim` | the e-stop's way to the car, and its stand-in |
+| the screens (HUD, map, debug, panel, web page, developer window, world view) | not in the run step 5 measures; their own frame loops |
+
+`tools/tests/test_watch_wiring.py` fails if a lock starts watching itself, or a new node is
+in neither list.
+
+**One switch for a run**: `watch:=true` (and `trace:=true`) on `sim.launch.py`,
+`car.launch.py` and `navigation.launch.py` becomes launch_ros's `SetParameter`, which every
+node of the run gets, the included files' too. The detector and the camera streams (run as
+processes) and the parts keeper's parts (their own launches) get it by hand. Off sets
+nothing. Nodes that don't know the parameter (the locks, the stock nodes) ignore it.
+`aav_description/watching.py`; tests: `test_watching.py`, `aav_bringup`'s
+`test_watch_launch.py`. Also: `watch-rclrs` now keeps its parameter handles (rclrs #720).
+
+**Step 5, how to run it** (a quiet computer, one at a time; nothing else in the sim lane):
+
+```sh
+pixi run profile                          # off: the s-course, every program's CPU and memory
+pixi run profile --launch watch:=true     # on: the same course, every node watching itself
+```
+
+Each writes `~/aav-tests/profile/<time>-s-course[-watch-true]/profile.md`; compare the two
+tables (and `/system/<node>/health`'s `run_mean_ms` on the Health tab while it runs).
+
+Not yet run: steps 5, 7's page with every node, 8.
 
 ## Decided for now (21 Dec, Ben to check)
 

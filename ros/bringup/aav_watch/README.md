@@ -75,9 +75,26 @@ Empty `~/aav-tests/trace` between runs: the merge reads every file in it.
 | `behaviour` | its subscriptions (locks, fence, plan, odometry, things, TF...) and its three timers |
 | `things` | its subscriptions and its publish timer; the same inside the lidar group's program |
 
+22 Dec (step 6): every other Rust node of the stack and of Ravensim, listed in
+[the design](../../../docs/designs/2026-12-21_watching-ros.md#built-22-dec-step-6).
+
 The web page shows them all: **System > Health** (`GET /api/health`).
 
-The safety locks stay unwired until step 5's numbers (the design's W10).
+The safety locks stay unwired until step 5's numbers (the design's W10):
+`tools/tests/test_watch_wiring.py` names them, and fails if one starts watching itself.
+
+## One switch for a whole run
+
+```sh
+pixi run virtualcar watch:=true               # every watched node: /system/<node>/health
+ros2 launch aav_bringup car.launch.py machine:=orin watch:=true
+pixi run profile --launch watch:=true         # step 5: the s-course, measured, on
+```
+
+`sim.launch.py`, `car.launch.py` and `navigation.launch.py` take `watch:=` and `trace:=`
+(false). On, each becomes launch_ros's `SetParameter`: every node of the run gets it, the
+included files' too; the detector and the camera streams (processes) and the parts
+keeper's parts get it by hand (`aav_description/watching.py`). Off sets nothing.
 
 ## Is the arrow right?
 
