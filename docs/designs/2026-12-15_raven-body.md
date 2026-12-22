@@ -1,7 +1,7 @@
 # RavenBody: a virtual vehicle's body kit
 
 * **Author:** Ben Woodhead
-* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in. **Steps 0-9 built 17 Dec** ([what was built](#built-17-dec)); Rapier removed 18 Dec (tag `save/rapier-2026-12-18`): the ride is our own [body on springs](../vehicle-model.md#the-body-on-springs) (18 Dec). **Steps 10-13 built 19 Dec** (0.8: [walls, people, pushed cones, a robot's sensors and TF](#built-in-08-19-dec)), our own simple physics; 22 Dec, a pushed cone stops at walls and knocks other cones.
+* **Status:** Proposed (15 Dec). Reviewed 17 Dec ([review](2026-12-15_raven-body_review.md)); its fixes are in. **Steps 0-9 built 17 Dec** ([what was built](#built-17-dec)); Rapier removed 18 Dec (tag `save/rapier-2026-12-18`): the ride is our own [body on springs](../vehicle-model.md#the-body-on-springs) (18 Dec). **Steps 10-13 built 19 Dec** (0.8: [walls, people, pushed cones, a robot's sensors and TF](#built-in-08-19-dec)), our own simple physics; 22 Dec, a pushed cone stops at walls and knocks other cones; step 14 (a robot's GPS, odom and own command; PQ6) planned.
   **Being built in 0.7 (17 Dec):** what each step built is in [Built](#built-17-dec) at the end.
 * **Date:** 2026-12-15
 * **Name:** RavenVirtual, then RavenBody (Ben, 14 Dec; how-it-fits since then). Built in 0.7.
@@ -421,7 +421,22 @@ physics in `sim-core` `contact.rs`, no engine. Each contact goes out on
 **Not done:** a cone squeezed between the car and a wall (the car stops at the wall, the
 cone is put outside the car, which can be inside the wall); cones tipping over; a person
 walking round a stopped car.
+
 **Checked live (19 Dec):** Ravensim alone, a cone and a walker ahead, the car at 2 m/s:
 `/vehicle/sim/contacts` said PUSHED `cone_1` (impulse 2.4 N·s), then PERSON `walker_1`; a
 move for the walker after was refused ("touched by the vehicle"). `pixi run course
 s-course-walker`: PASS, no contact, every cone where it was put.
+
+### Step 14 (plan): the rest of a robot's parts, for PQ6
+
+Step 13 gave a robot its lidar, IMU and TF tree. A partner's robot still lacks three things
+our car has. Each is small, but each is only proven by `pixi run robot`, a sim run.
+
+| # | What | Where | Proven by |
+|---|---|---|---|
+| 14a | **GPS:** `sim_gps` in the robot's namespace when its URDF has a `<sensor type="gps">` (as `sim_imu` today), reading the namespaced `vehicle/sim/truth` | `vehicle.launch.py` (beside `sim_imu`), `urdf.rs` (`Robot::settings`: the GPS mount, as the IMU's) | `test_bodies.py` (the node is started only with a GPS sensor); `pixi run robot`: `sensors/gps/fix` in `/rover_1` |
+| 14b | **`vehicle/odom`:** our car's comes from `sim_adapter` (`aav_sim_nodes`, from the wheels); a robot has only Ravensim's `vehicle/sim/odom`. Give a robot `vehicle/odom` (Twist in `base_link`, as `docs/interfaces.yaml` says) from its `DiffDrive`'s wheels, in its namespace | `vehicle.launch.py`; a small `sim-parts` step or `sim_adapter` with `physics: diff_drive` | `test_bodies.py`; `tools/body_run.py` `judge_parts` counts odom messages at 45 Hz or more |
+| 14c | **The command under the namespace:** `/<ns>/control/sim/cmd_vel` as well as the global one, so two robots can be driven apart | `sim-node` `node.rs` (`twist_now`: a second subscription), `docs/join-the-world.md` level B | a test of `twist_now` with two sources; two rovers in one `pixi run robot`, each driven alone |
+| 14d | **A partner's own URDF:** the contract (`docs/join-the-world.md` level B) checked against their robot: which `<sensor>`s, which links, which drive. Meshes as colliders if they need them | PQ6: **waits on a named team** (Ben) | CUJ 4 with their robot |
+
+14a to 14c can be done before PQ6 is answered; 14d cannot.
