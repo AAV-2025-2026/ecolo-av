@@ -137,6 +137,16 @@ def test_runaway_speed_rising_while_the_command_falls():
     assert safety.runaway(speeding_up) is None
 
 
+def test_runaway_counts_only_the_rise_after_the_command_fell():
+    # Ladder rung 2 (22 Dec): a speed loop swinging 2.70 -> 3.08 at a held 3, then the stop.
+    held = [(t / 50, 3.0, 2.70 + 0.38 * t / 50) for t in range(0, 51)]
+    stop = [(1.02, 0.0, 3.08), (1.04, 0.0, 3.09)]
+    assert safety.runaway(held + stop) is None
+    # Still rising 0.1 m/s past where it stood when the command fell: a stuck throttle.
+    still_rising = [(1.0 + t / 50, 0.0, 3.08 + 0.15 * t / 10) for t in range(1, 11)]
+    assert 'stuck throttle' in safety.runaway(held + still_rising)
+
+
 def test_the_preflight_refuses_the_real_car_without_a_driven_wheel_speed():
     why = safety.preflight_refusal(Kind.REAL, True, 'front', False, 'open')
     assert why and '49b' in why and '--no-drive' in why

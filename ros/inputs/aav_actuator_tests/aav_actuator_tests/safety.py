@@ -283,7 +283,13 @@ def runaway(history: Sequence[Tuple[float, float, float]]) -> Optional[str]:
     if not old:
         return None
     _, cmd0, speed0 = old[-1]
-    falling = abs(cmd) < abs(cmd0) - 0.01 or (abs(cmd) < UNSEEN_SPEED and abs(cmd0) < UNSEEN_SPEED)
+    stopped = abs(cmd) < UNSEEN_SPEED and abs(cmd0) < UNSEEN_SPEED
+    falling = abs(cmd) < abs(cmd0) - 0.01 or stopped
+    if falling and not stopped:
+        # Only a rise since the command fell: a rise while it was still held is a speed
+        # loop's overshoot (ladder rung 2, 22 Dec: 2.70 -> 3.08 at a held 3, then a stop).
+        held = [h for h in history if h[0] >= old[-1][0] and abs(h[1]) >= abs(cmd0) - 0.01]
+        speed0 = abs(held[-1][2]) if held else speed0
     if (falling and abs(speed) > abs(speed0) + RUNAWAY_RISE
             and abs(speed) > abs(cmd) + RUNAWAY_RISE):
         return (f'the speed rose {abs(speed0):.2f} -> {abs(speed):.2f} m/s while the command '
