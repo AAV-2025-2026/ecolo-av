@@ -19,6 +19,8 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            fallback: from the car, Nav2's way)
       [goal_snap:=off]    (line: a challenger, 29 Nov, untested on the car: the planner plans
                            a goal less than one cell beside the car's line to the line)
+      [stop_box_check:=true] (21 Dec, untested on the car: the planner keeps the stop
+                           zone's box clear on every pose; false: the outline only)
       [car_command:=false] (true: a challenger, 1 Dec, untested on the car: navigation's
                            steering angle beside each twist, ego steers by it; the RC's
                            too, rc_driver's car_command, Rust only)
@@ -1254,6 +1256,8 @@ def launch_setup(context):
                                map_correction=arg('map_correction'),
                                replan_from=vehicle.check_replan_from(arg('replan_from')),
                                goal_snap=vehicle.check_goal_snap(arg('goal_snap')),
+                               stop_box_check=str(
+                                   arg('stop_box_check').lower() != 'false').lower(),
                                car_command=str(vehicle.check_car_command(
                                    arg('car_command'))).lower(),
                                trajectory=str(arg('trajectory').lower() == 'true').lower(),
@@ -1655,6 +1659,10 @@ def generate_launch_description():
                                           'the default) or ackermann (aav_joy_teleop: the '
                                           "stick the wheels' angle, and /drivers/joy/car_cmd; "
                                           'a challenger, untested on the car)'),
+        DeclareLaunchArgument('stop_box_check', default_value='true',
+                              description=("the planner keeps the stop zone's box clear on "
+                                           'every pose it plans (21 Dec); false: the '
+                                           "car's outline only, to measure")),
         DeclareLaunchArgument('goal_snap', default_value=vehicle.DEFAULT_GOAL_SNAP,
                               description="the planner's goal: off (the default) or line (a "
                                           "goal less than one cell beside the car's line "

@@ -39,7 +39,7 @@ use std::time::Instant;
 
 use costmap::{footprint, Grid, Inflation};
 
-pub use collision::Checker;
+pub use collision::{Checker, Gear, StopBox};
 pub use curves::CurveKind;
 pub use lattice::{Lattice, LatticeError};
 pub use search::Expansion;
@@ -124,6 +124,11 @@ pub struct Settings {
     /// Ours (2 Dec): off the lane map, where the step toward a goal off the costmap goes
     /// ([`FarStep`]): on the straight line (the lattice's) or down the road (Hybrid-A*'s).
     pub far_step: FarStep,
+    /// Ours (21 Dec, `stop_box_check:=`): the stop zone's boxes. Each pose the car drives
+    /// through keeps the box it drives into free of obstacles, so no plan leaves the car
+    /// where the stop zone would stop it ([`Checker::box_clear`]); near the goal the box
+    /// is let off (`search.rs`, `box_ok`). None: the car's outline only (Nav2's way).
+    pub stop_box: Option<StopBox>,
 }
 
 impl Default for Settings {
@@ -152,6 +157,7 @@ impl Default for Settings {
             smoother: SmootherSettings::default(),
             goal_snap: GoalSnap::Off,
             far_step: FarStep::Straight,
+            stop_box: None,
         }
     }
 }
@@ -275,7 +281,11 @@ impl Tables {
             (i.inflation_radius >= circumscribed)
                 .then(|| i.cost(circumscribed / lattice.resolution, lattice.resolution))
         });
-        let checker = Checker::new(outline, possible, settings.allow_unknown);
+        let checker = Checker::new(outline, possible, settings.allow_unknown).with_stop_box(
+            settings.stop_box.as_ref(),
+            inflation,
+            lattice.resolution,
+        );
         let radius = lattice.turning_radius / lattice.resolution;
         let cells = (settings.lookup_table_size / lattice.resolution) as usize;
         let distances = DistanceTable::new(kind, radius, &lattice.headings, cells);
@@ -413,6 +423,29 @@ impl Planner {
         ))
     }
 
+    /// Can the car drive forwards on from `pose` toward `goal` (world, on `grid`'s
+    /// frame)? It fits there ([`Planner::fits`]), and the stop zone's box ahead is clear
+    /// unless the pose is within the box's reach of `goal` (the search's own rule).
+    /// For the lane planner's own lines, which only drive forwards.
+    ///
+    /// # Errors
+    ///
+    /// [`PlanError::WrongResolution`] if the lattice's cells aren't the grid's.
+    pub fn fits_driving(&self, grid: &Grid, pose: &Pose, goal: &Pose) -> Result<bool, PlanError> {
+        if !self.fits(grid, pose)? {
+            return Ok(false);
+        }
+        let tables = self.tables(grid)?;
+        let r = grid.resolution;
+        let at = (
+            (pose.x - grid.origin_x) / r,
+            (pose.y - grid.origin_y) / r,
+            pose.yaw,
+        );
+        let to = ((goal.x - grid.origin_x) / r, (goal.y - grid.origin_y) / r);
+        Ok(search::box_ok(&tables.checker, grid, at, to, Gear::Forward))
+    }
+
     /// One line for the log: which search, its headings, cells and radius.
     pub fn describe(&self) -> String {
         let reversing = self.settings.allow_reverse;
@@ -525,6 +558,13 @@ impl Planner {
                 collision::Fit::Free(c)
                     if f64::from(c) <= self.settings.analytic_expansion_max_cost => {}
                 _ => return Ok(None),
+            }
+            let goal = (
+                (s.goal.x - grid.origin_x) / grid.resolution,
+                (s.goal.y - grid.origin_y) / grid.resolution,
+            );
+            if !search::box_ok(&tables.checker, grid, (cx, cy, yaw), goal, Gear::Forward) {
+                return Ok(None);
             }
             poses.push(p);
         }
