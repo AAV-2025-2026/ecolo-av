@@ -98,3 +98,13 @@ def test_standing_at_the_roads_own_stop_line_is_no_false_stop():
     assert pm.stops(c) == [] and pm.judge(c).passed
     c['states'][1][2] = 'person'
     assert len(pm.stops(c)) == 1
+
+
+def test_the_graph_reads_the_behaviour_rows_sim_check_keeps():
+    # 22 Dec: sim-check's behaviour rows grew a sixth field (wait_behind); the graph took
+    # five and the ladder's rung 7 page fell over.
+    rows = [[0.0, 'DRIVE', '-', 3.0, math.inf, ''],
+            [2.0, 'APPROACH', 'standing', 1.5, 2.0, 'box']]
+    c = case('box', [3.0] * 60, states=rows)
+    g = rung_ground.case_graph(c, pm.judge(c), 40)
+    assert g['rows']
