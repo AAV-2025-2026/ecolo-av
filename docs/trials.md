@@ -742,6 +742,47 @@ Also after the fix, all PASS:
 | `course s-course-walker` | 1 | passed, 151 s, closest cone 1.26 m |
 | `perception` | 1 + 3 | passed; 0 made up, 0 moving statics |
 
+## The things tracker after the fixes (22 Dec)
+
+TODO "Perception" row: ghost pieces off parked cars, a car's box turned 90°, naming. All
+three were fixed 17-19 Dec (above). Read back from the runs since; no new sim run.
+
+### Where each stands
+
+| Issue | Fixed | Pinned by | Since (`~/aav-tests/perception`, 21-22 Dec, 3 runs) |
+|---|---|---|---|
+| ghost pieces off a parked car | 17 Dec (`moving_chi2`), 19 Dec (grouping along the line of sight) | `a_parked_cars_side_is_never_a_thing_moving`, `a_side_seen_at_a_glance_stays_one_group` | made up 0, 0, 0; moving statics 1, 1, 0 |
+| a car's box turned | 17 Dec (`Wholes`), 19 Dec (`REVISE_LONGER`) | `whole.rs`: `a_wrong_first_look_is_put_right_by_a_longer_side` and 5 more | turned boxes 0, 0, 0 |
+| naming | 17 Dec (`name_still_hold`, `name_place_slack`), 19 Dec (`name_vehicle_side`) | `a_new_thing_where_a_named_parked_car_was_takes_its_name` and 4 more | cars named 95-100 % |
+| cross traffic (`sim-check --movers`) | 19 Dec (`person_hold_across`) | `paths.rs`: `a_walker_alongside_far_up_a_skewed_road_does_not_hold_but_one_entering_near_does` | showcase, 4 of 4 (20-22 Dec): held, 19.1-21.3 m clear |
+
+### What is left: car 3's first looks
+
+The one moving static a run is always car 3 (parked on the right, facing back), when it is
+first listed 30-31 m out:
+
+| Run | Listed moving | For |
+|---|---|---|
+| 21 Dec | 1.15 → 0.52 m/s, across the road | 3 looks |
+| 22 Dec, run 1 | 0.69-0.96 m/s, across the road | 4 looks (named car) |
+
+* **Cause, as far as it goes:** at its third look (when it is listed) the filter's speed is
+  only the slope of three middles. The outline jumps 0.3-0.6 m a look: the cube grid rides
+  with the car, and the side's hits come and go. `grow_slack`'s edge rule then holds one
+  edge of an outline that shrank on both sides, and the measured middle lands outside
+  every look's.
+* **Reproduced** in `things-core` (`a_parked_cars_end_far_off_is_never_listed_moving`): a
+  ray-cast car 3 from 40 starts. Up to 1.1 m/s on the first 1-2 looks; never 3, so the
+  test guards the score's rule but does not show the live 3-4 looks.
+* **Tried, not kept:** (1) the edge rule standing still when the edges move opposite
+  ways; (2) a box that already holds the look not moved. Both took car 3 to 0-1 look at
+  0.54 m/s, but they keep a wrong speed the prediction already carries: the side at a
+  glance (19 Dec) and the wall going out of view then learnt 0.44-0.67 m/s. (3) Listing a
+  speed only once it is sure (`speed_sure`): a crossing walker is found moving 0.3 s later
+  (0.2 → 0.5 s). Not done without a decision.
+* **Next:** record car 3's cubes in a perception run (`/perception/voxels/cubes` and the
+  pose, as on 19 Dec) and play them through `--example replay`.
+
 ## Clouds tipped by a lot's paint (19 Dec)
 
 Seen in the perception course: in a few clouds, the cubes far off came out 0.5-0.9 m
