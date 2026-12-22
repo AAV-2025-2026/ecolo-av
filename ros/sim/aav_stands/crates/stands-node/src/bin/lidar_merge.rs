@@ -27,6 +27,9 @@
 //!             by default), seed (13), threads (4: the cast's workers)
 //!
 //! No services, no calls. stands.launch.py (aav_stands) sets the parameters.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lidar_merge/health (DiagnosticArray, 1 Hz).
 
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
@@ -44,6 +47,7 @@ use sim_core::world::{Surfaces, World};
 use stands_core::merge::{cast_far, merge, CutBox, Far, Merged, Point, Rules};
 use stands_core::twin::PoseHistory;
 use stands_node::{announce_stands, nanoseconds, three};
+use watch_rclrs::Watch;
 
 /// How often a repeated warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -52,6 +56,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("lidar_merge")?;
+    let watch = Watch::new(&node)?;
     let p = Params::declare(&node)?;
     let world_file = PathBuf::from(p.world.get().as_ref());
     let models: Vec<PathBuf> = p
@@ -102,13 +107,18 @@ fn main() -> Result<()> {
         &[("lidar", "/sensors/lidar/points")],
     )?;
     let worker = node.create_worker(state);
-    let _truth = worker
-        .create_subscription("/vehicle/sim/truth", |s: &mut State, msg: Odometry| {
+    let _truth = worker.create_subscription(
+        "/vehicle/sim/truth",
+        watch.worker_sub("/vehicle/sim/truth", |s: &mut State, msg: Odometry| {
             s.on_truth(&msg)
-        })?;
+        }),
+    )?;
     let _cloud = worker.create_subscription(
         "/sensors/lidar/points_raw".keep_last(1).reliable(),
-        |s: &mut State, msg: PointCloud2| s.on_scan(&msg),
+        watch.worker_sub(
+            "/sensors/lidar/points_raw",
+            |s: &mut State, msg: PointCloud2| s.on_scan(&msg),
+        ),
     )?;
 
     let commands = Arc::clone(executor.commands());

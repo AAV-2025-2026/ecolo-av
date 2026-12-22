@@ -34,6 +34,9 @@
 //! Setting enabled, ahead, x, y or frame places the ghost again; a new size keeps it
 //! where it stands. The bumper's distance is vehicle.yaml's (body.length -
 //! body.rear_overhang), aav_description's installed one. The maths is ghost-core's.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/ghost_obstacle/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::path::PathBuf;
@@ -50,6 +53,7 @@ use ros_env::builtin_interfaces::msg::Time;
 use ros_env::sensor_msgs::msg::LaserScan;
 use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::visualization_msgs::msg::Marker;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -322,23 +326,29 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         scan: node.create_publisher("safety/ghost/scan")?,
         marker: node.create_publisher("safety/ghost/marker")?,
     }));
+    let watch = Watch::new(node)?;
     let mut keep: Vec<Box<dyn Any>> = vec![Box::new(rate_p)];
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     let g = Arc::clone(&ghosting);
     keep.push(Box::new(node.create_subscription(
         "/tf".keep_last(100).reliable(),
-        move |msg: TFMessage| lock(&g).on_tf(&msg, false),
+        watch.sub("/tf", move |msg: TFMessage| lock(&g).on_tf(&msg, false)),
     )?));
     let g = Arc::clone(&ghosting);
     keep.push(Box::new(node.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        move |msg: TFMessage| lock(&g).on_tf(&msg, true),
+        watch.sub("/tf_static", move |msg: TFMessage| {
+            lock(&g).on_tf(&msg, true)
+        }),
     )?));
     let g = Arc::clone(&ghosting);
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_secs_f64(1.0 / rate_hz).node_time(),
-        move || lock(&g).tick(),
+        watch.timer("tick", Duration::from_secs_f64(1.0 / rate_hz), move || {
+            lock(&g).tick()
+        }),
     )?));
     keep.push(Box::new(ghosting));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
