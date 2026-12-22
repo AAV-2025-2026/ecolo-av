@@ -163,3 +163,25 @@ def test_what_ends_run_all():
     assert w.event() == 'a person drove (the RC)'
     w.estop = True
     assert w.event() == 'the E-STOP'
+
+
+def test_a_car_stopped_a_little_off_its_start_still_fits():
+    # 22 Dec: placed for 20 degrees of slack, the car stood 0.7 m and 9 degrees off its
+    # start; checked with the 20 degrees again around that heading, it "did not fit" three
+    # times and RUN ALL ended. Standing, its heading is known: HERE_SLACK only.
+    area = p.Area.parse('60x36')
+    test = p.TESTS['springs']
+    placing, _ = p.envelope(test, 1.0, CAR, approach=True)
+    worst = []
+    for here in ((5.0, 18.0, 0.0), (40.0, 16.0, math.radians(150)), (30.0, 30.0, 1.0)):
+        plan = p.plan(['springs'], CAR, area, here, runs=1)
+        x, y, yaw = plan.runs[0].start
+        here_pts, _ = p.envelope(test, 1.0, CAR, slack=p.HERE_SLACK)
+        for dyaw in (-9.0, 9.0):
+            for dx, dy in ((0.5, 0.5), (-0.5, 0.5), (0.5, -0.5), (-0.5, -0.5)):
+                stood = (x + dx, y + dy, yaw + math.radians(dyaw))
+                assert p.fits_at(here_pts, area, stood), (here, stood)
+        twice, _ = p.envelope(test, 1.0, CAR)
+        worst.append(p.fits_at(twice, area, (x + 0.5, y + 0.5, yaw + math.radians(9.0))))
+    # The old check failed at least one of these.
+    assert not all(worst)

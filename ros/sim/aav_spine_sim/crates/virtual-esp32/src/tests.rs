@@ -183,6 +183,28 @@ fn a_simulators_top_speed_moves_the_cap_and_the_rule_still_trips_past_it() {
 }
 
 #[test]
+fn a_steady_speed_just_under_the_trip_never_reads_past_it() {
+    // sim_speed:=3, the wheels at 2.95-3.1 m/s: the count's period is 38-40 ms, which the
+    // 10 ms tick once stamped as 30 ms (3.9 m/s, past the 3.25 trip; ladder rung 2, 22 Dec).
+    for speed in [2.95_f32, 3.0, 3.05, 3.1] {
+        let mut car = Car::new(FrameVersion::V1);
+        car.esp = VirtualEsp32::new(
+            Settings {
+                sim_max_speed: Some(3.0),
+                ..Settings::default()
+            },
+            0x1234_5678,
+        );
+        car.v1s(5, 0.0, 0.0, -1.0);
+        car.speed = speed;
+        for _ in 0..150 {
+            let out = car.v1(0.0, 1.0, 0.0);
+            assert!(!overspeed(&out), "{speed} m/s: {:?}", out.outputs);
+        }
+    }
+}
+
+#[test]
 fn version_2_frames_drive_it_and_the_uplink_echoes_the_counter() {
     let mut car = Car::new(FrameVersion::V2);
     let mut counter = 0u8;

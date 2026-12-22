@@ -448,7 +448,7 @@ def case_graph(case, v, points):
         g['missing'] = f'{ra.NOT_MEASURED}: no truth of the car came'
         return g
     t0 = case.get('placed', track[0][0])
-    caps = [(t, cap) for t, _, _, cap, _ in case.get('states', []) if rm.finite(cap)]
+    caps = [(t, cap) for t, _, _, cap, *_ in case.get('states', []) if rm.finite(cap)]
     lines(g, [r[0] - t0 for r in track], [c if c > 0 else 0.0 for _, c in caps],
           [abs(r[4]) for r in track], points, asked_t=[t - t0 for t, _ in caps])
     tr = v.tracking

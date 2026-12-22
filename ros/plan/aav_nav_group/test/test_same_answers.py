@@ -269,12 +269,12 @@ def shifted(stamp, a, g):
             or any(same(a[stamp], g[n]) for n in near(sorted(g))))
 
 
-def aligned(a, g, most=10):
+def aligned(a, g, most=40):
     """
     Return g re-keyed onto a's ticks by the whole-tick offset that matches most.
 
     The follower answers once its first plan is in; on a busy computer (CI's ARM, 20 Dec)
-    one run's plan may come a tick or two later, so its whole stream starts later. The
+    one run's plan may come later, so its whole stream starts later (22 Dec: 21 ticks). The
     answers must still be the same, only shifted: one offset for the whole run, at most
     `most` ticks (50 ms each), and the stamps are ms since the goal.
     """
@@ -336,3 +336,13 @@ def test_the_group_answers_as_the_five_programs():
             differ = [s for s in differ if s not in moved]
         assert not differ, (f'{which}: {len(differ)} of {len(both)} commands differ, '
                             f'first {a[differ[0]]} vs {g[differ[0]]}')
+
+
+def test_a_stream_starting_late_is_lined_up():
+    """A run whose follower starts 21 ticks late (CI's ARM, 22 Dec) lines up exactly."""
+    ramp = [(min(1.0, 0.05 * i), 0.0, 0.01 * i) for i in range(120)]
+    a = {50 * i: ramp[i] for i in range(120)}
+    g = {50 * (i + 21): ramp[i] for i in range(99)}
+    lined, shift = aligned(a, g)
+    assert shift == -21
+    assert all(same(a[s], lined[s]) for s in lined)
