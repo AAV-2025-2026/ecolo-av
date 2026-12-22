@@ -30,11 +30,12 @@ Each area's mark (the map joiner, step 7):
 
     python3 tools/campus_areas.py --page     # the areas and their coverage, JSON, for aav_web
     python3 tools/campus_areas.py --footprint lot:P4      # the area's footprint, for tile-join
-    pixi run -e slam python3 tools/campus_areas.py --bake lot:P4   # map-area, then tile-join
+    pixi run -e slam python3 tools/campus_areas.py --bake lot:P4   # map-area, tile-join, kerbs
 
 `--bake` (a laptop, the slam environment: the web page's BAKE): `map-area` on the drives
 that saw the area (2 at least, DQ4) into `maps/areas/<area>/`, then `tile-join` into a new
-`maps/campus/chunks-<n+1>/` and its `cells/` made again. Nothing reads it until Approve.
+`maps/campus/chunks-<n+1>/`, its `cells/` made again, and `kerb-bake` (the joiner's step 9:
+the kerbs the drives saw, into its `kerbs/`). Nothing reads it until Approve.
 """
 
 import argparse
@@ -281,7 +282,7 @@ def bake_commands(area, drives, campus=CAMPUS, out_root=AREAS, python=sys.execut
     """
     Return the bake's steps for one area: (its map's folder, the new tiles, the commands).
 
-    map-area on its drives, then tile-join into `chunks-<n+1>/`.
+    map-area on its drives, tile-join into `chunks-<n+1>/`, then kerb-bake into its kerbs/.
 
     Refused (ValueError) with fewer than BAKE_DRIVES drives, or no campus tiles.
     """
@@ -299,11 +300,14 @@ def bake_commands(area, drives, campus=CAMPUS, out_root=AREAS, python=sys.execut
         ['cargo', 'run', '-q', '--release', '--locked', '--manifest-path', str(crate),
          '--bin', 'tile-join', '--', str(folder), '--footprint', str(folder / 'footprint.yaml'),
          '--tiles', str(campus / tiles_link.LINK), '--out', str(tiles)],
+        ['cargo', 'run', '-q', '--release', '--locked', '--manifest-path', str(crate),
+         '--features', 'bag', '--bin', 'kerb-bake', '--', str(folder), '--tiles', str(tiles),
+         '--area', area['id'], '--root', str(ROOT)],
     ]
 
 
 def bake(area, drives, campus=CAMPUS, run=subprocess.run, out_root=AREAS):
-    """Bake one area into a new tiles folder (map-area, tile-join, cells/); return it."""
+    """Bake one area into a new tiles folder (map-area, tile-join, cells/, kerbs/); return it."""
     folder, tiles, commands = bake_commands(area, drives, campus, out_root)
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'footprint.yaml').write_text(footprint_of(area))
@@ -314,6 +318,7 @@ def bake(area, drives, campus=CAMPUS, run=subprocess.run, out_root=AREAS):
     if chunks:
         run([sys.executable, str(ROOT / 'tools' / 'map_cells.py'), str(campus),
              '--out', str(tiles), '--chunks', chunks[1]], check=True)
+    run(commands[2], check=True)
     print(f'campus_areas: {area["id"]} baked into {tiles}: check it in the map editor '
           f'(pixi run map-edit {tiles}) and press Approve')
     return tiles
@@ -334,7 +339,7 @@ def main(argv=None):
     parser.add_argument('--page', action='store_true', help="print the Campus page's JSON")
     parser.add_argument('--footprint', metavar='AREA', help="print an area's footprint file")
     parser.add_argument('--bake', metavar='AREA',
-                        help='map-area on its drives, then tile-join (a laptop, slam env)')
+                        help='map-area, tile-join, then kerb-bake (a laptop, slam env)')
     args = parser.parse_args(argv)
     if not (args.page or args.footprint or args.bake):
         parser.print_help()

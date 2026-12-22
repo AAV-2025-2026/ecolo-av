@@ -37,7 +37,8 @@ and fences (violet), over the street map and the 64 m chunks.
  ├── scene/3_2.bin      the world's meshes in it (version 3)
  ├── cells/3_2.bin      the static cells: 1 m cubes of what never moves
  ├── lamps/3_2.yaml     the street lamps standing in it
- └── lanemap/3_2.yaml   the lane layer: our own lines, lanes, stop lines  ◀ new
+ ├── lanemap/3_2.yaml   the lane layer: our own lines, lanes, stop lines
+ └── kerbs/3_2.yaml     the kerbs measured from drives (kerb-bake)  ◀ new
 ```
 
 Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
@@ -52,6 +53,7 @@ Chunk `3_2` is 3 squares east and 2 north of the grid's origin.
 | **cells** | `.bin` | the 1 m cubes (NDT's finest) that hold anything that never moves: NDT's points, and the world's bodies NDT's map lacks (the stop signs) | `tools/map_cells.py` |
 | **lamps** | `.yaml` | each street lamp whose foot is in the chunk: foot, height, arm, the ground under its head ([campus.md](campus.md#the-street-lamps-6-dec)); drawn only, no body | `tools/campus_world.py` |
 | **lanemap** | `.yaml` | the lane layer: each line, lane and stop line whose first point is in the chunk, whole ([below](#the-lane-layer)) | `tile-layers --lanemap` (from `lanemap-import`) |
+| **kerbs** | `.yaml` | each kerb a drive measured whose middle is in the chunk, whole: points, height, how many drives saw it, its area ([below](#kerbs-from-drives-kerb-bake)) | `kerb-bake`, after `tile-join` |
 
 A chunk with nothing in a layer has no file there.
 
@@ -192,7 +194,7 @@ stops:
 | validator | 0 errors; warnings: 14 lanes coming in from the map's edge, 6 stop lines a short lane runs on past, 97 widths, 544 joins tighter than the planning radius |
 
 **The kerb check** (`kerb_check`, 18 Dec): each `kerb` line against the tiles' mapped
-kerbs (`kerbs/`, which the map joiner will make). Warnings only, printed by `tile-layers
+kerbs (`kerbs/`, [kerb-bake](#kerbs-from-drives-kerb-bake) makes it). Warnings only, printed by `tile-layers
 --lanemap` and the map editor's save:
 
 | Warning | Means |
@@ -200,7 +202,7 @@ kerbs (`kerbs/`, which the map joiner will make). Warnings only, printed by `til
 | a kerb line off every kerb | a `kerb` line more than 0.3 m from every mapped kerb |
 | a kerb across a lane | a mapped kerb crosses a lane between its lines |
 
-No `kerbs/` folder (every map today): no warnings.
+No `kerbs/` folder (every map until an area is baked): no warnings.
 
 ## Objects
 
@@ -334,6 +336,45 @@ pixi run map-current --prune 5
 
 Approve is the map editor's (step 5, 18 Dec): [Checking a join](map-editor.md#checking-a-join-and-approve).
 
+### Kerbs from drives (`kerb-bake`)
+
+The joiner's step 9 (22 Dec). The planner and the kerb check knew a kerb only when the
+lidar was near it; now the drives that made the area's map measure its kerbs too.
+
+```text
+ each drive's bag ──the car's own step finder──▶ steps, placed by its poses and the join's move
+     ──kept where 2 drives saw a step within 0.2 m──▶ joined into lines ──▶ chunks-<n>/kerbs/
+```
+
+```sh
+# after tile-join wrote maps/campus/chunks-1 (campus_areas.py --bake runs all of it)
+cargo run --release --manifest-path ros/bringup/aav_description/map-tiles/Cargo.toml \
+    --features bag --bin kerb-bake -- maps/P4 --tiles maps/campus/chunks-1 --area lot:P4
+```
+
+```yaml
+# kerbs/3_2.yaml
+version: 1
+kerbs:
+- id: 4              # the kerbs' own ids; new ones after the folder's highest
+  area: lot:P4       # baking lot:P4 again replaces these, never another area's
+  height_m: 0.299    # the median step over the road
+  drives: 2          # how many drives saw it
+  points: [[-708.0, -768.2], [-660.0, -768.3]]
+```
+
+| Rule | Why |
+|---|---|
+| 2 drives must agree, within 0.2 m | one drive's grass edge or a parked car's foot isn't a kerb |
+| only inside the area's footprint | the join changed only that |
+| each kerb whole in the chunk of its middle | as the lane layer: the layer is read whole |
+| never into an approved folder | a folder in use is never written; bake a new join |
+| a changed file renamed over, its `.gz`/`.br` gone | never written through a hard link to the folder joined from |
+
+What it reads: `map-area`'s `passes.yaml` (each drive's folder, its move onto the first)
+and `drives/<name>/poses.tum`; each drive's `/sensors/lidar/points` from its MCAP (no
+ROS); the lidar's mount from the drive's own `vehicle.yaml`, else the repo's.
+
 ### Who reads the link (step 6, 18 Dec)
 
 Each reader resolves the link **once**, at start-up, and keeps the real folder: Approve
@@ -395,7 +436,7 @@ went on 18 Dec with the layer.
 
 | Where | What |
 |---|---|
-| `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers`, `tile-join` (`src/join.rs`) |
+| `ros/bringup/aav_description/map-tiles/` | the format, the reader, the writer, `tile-layers`, `tile-join` (`src/join.rs`), `kerb-bake` (`src/kerbs/`, `src/bag.rs`) |
 | `ros/bringup/aav_description/map-edit/src/tiles.rs` | labels to objects; a tiles folder opened as a map; what the window draws |
 | `ros/view/aav_dev_window/src/map_edit/main.rs` | the window's new layers |
 | `tools/campus_world.py` (`tile_layers`) | `pixi run campus` runs `tile-layers` (`--scene campus.sdf`) |

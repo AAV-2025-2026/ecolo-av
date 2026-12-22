@@ -27,6 +27,7 @@ fn layer() -> LaneLayer {
 fn kerb(id: i64, points: Vec<[f64; 2]>) -> Kerb {
     Kerb {
         id,
+        area: None,
         height_m: 0.14,
         drives: 3,
         points,

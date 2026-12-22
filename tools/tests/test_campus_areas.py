@@ -103,13 +103,18 @@ def test_the_bake_needs_two_drives_and_writes_a_new_folder(tmp_path):
     lot = lot_and_road()[1]
     with pytest.raises(ValueError, match='2 at least'):
         ca.bake_commands(lot, ['d1'], campus, tmp_path / 'areas')
-    folder, out, (area_map, join) = ca.bake_commands(lot, ['d1', 'd2'], campus,
-                                                     tmp_path / 'areas')
+    folder, out, (area_map, join, kerbs) = ca.bake_commands(lot, ['d1', 'd2'], campus,
+                                                            tmp_path / 'areas')
     assert folder == tmp_path / 'areas' / 'lot_P5' and out == campus / 'chunks-1'
     assert area_map[1].endswith('map_area.py') and area_map[-2:] == ['--out', str(folder)]
     assert join[join.index('--tiles') + 1] == str(campus / tiles_link.LINK)
     assert join[-2:] == ['--out', str(out)]
-    # Run with stand-ins: map-area, tile-join (prints its cells line), then map_cells.
+    # The joiner's step 9: the kerbs into the new folder, placed by this area's join.
+    assert 'kerb-bake' in kerbs and kerbs[kerbs.index('--features') + 1] == 'bag'
+    assert kerbs[kerbs.index('--') + 1] == str(folder)
+    assert kerbs[kerbs.index('--tiles') + 1] == str(out)
+    assert kerbs[kerbs.index('--area') + 1] == 'lot:P5'
+    # Run with stand-ins: map-area, tile-join (prints its cells line), map_cells, kerb-bake.
     ran = []
 
     class Done:
@@ -123,3 +128,4 @@ def test_the_bake_needs_two_drives_and_writes_a_new_folder(tmp_path):
                    out_root=tmp_path / 'areas') == campus / 'chunks-1'
     assert 'lot:P5' in (tmp_path / 'areas' / 'lot_P5' / 'footprint.yaml').read_text()
     assert ran[2][-2:] == ['--chunks', '1_0,2_0'] and ran[2][-4:-2] == ['--out', str(out)]
+    assert 'kerb-bake' in ran[3]

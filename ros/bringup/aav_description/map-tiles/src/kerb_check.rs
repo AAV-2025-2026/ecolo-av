@@ -7,16 +7,16 @@
 //!   a measured kerb across a lane's centre ──╳──           ◀ a warning
 //! ```
 //!
-//! Warnings only (DQ5: 0.3 m): the car still starts. A folder with no `kerbs/` (every one
-//! until the joiner's step 9 is built) gives no warning at all. The whole layer is checked
-//! (it is loaded whole), so a kerb in one tile counts for a line homed in another.
+//! Warnings only (DQ5: 0.3 m): the car still starts. A folder with no `kerbs/` (none until
+//! `kerb-bake`, the joiner's step 9, has run on it) gives no warning at all. The whole layer
+//! is checked (it is loaded whole), so a kerb in one tile counts for a line homed in another.
 
 use std::fmt;
 use std::fs;
 use std::path::Path;
 
 use lanelet_map::{LaneLayer, Paint};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::TileError;
 
@@ -28,10 +28,14 @@ const STEP: f64 = 1.0;
 pub const FOLDER: &str = "kerbs";
 
 /// One measured kerb (`kerbs/i_j.yaml`, the map joiner's design §4).
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Kerb {
     /// Its id (the kerbs' own, not the lane layer's).
     pub id: i64,
+    /// The area whose drives measured it (`lot:P4`): `kerb-bake` of that area again
+    /// replaces it. None: written by hand.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// m: the median step.
     #[serde(default)]
     pub height_m: f64,
@@ -43,9 +47,9 @@ pub struct Kerb {
 }
 
 #[derive(Debug, Deserialize)]
-struct KerbsFile {
+pub(crate) struct KerbsFile {
     #[serde(default)]
-    kerbs: Vec<Kerb>,
+    pub(crate) kerbs: Vec<Kerb>,
 }
 
 /// What the check found.
