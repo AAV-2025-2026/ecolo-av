@@ -2675,6 +2675,7 @@ dependencies = [
  "panel-core",
  "panel-feed",
  "rclrs",
+ "results-core",
  "ros-env",
  "scene-core",
  "serde",

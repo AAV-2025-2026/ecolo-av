@@ -67,6 +67,7 @@ mod parts_ros;
 mod places;
 mod process;
 mod record;
+mod results;
 mod snapshot;
 mod streets;
 mod views;
@@ -1979,6 +1980,9 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                 }),
             )
             .merge(views)
+            .merge(results::routes(
+                tests.as_ref().map(|t| t.root().to_path_buf()),
+            ))
             .merge(ladder::routes(tests, same_origin))
             .fallback(|| async { (StatusCode::NOT_FOUND, "not here").into_response() })
             .layer(axum::middleware::from_fn(move |request, next| {
