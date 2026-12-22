@@ -40,9 +40,10 @@ RING_MARGIN = 10
 # the stop moved back off the stop line (22 Dec: 30 to 41 cubes "ahead" with the car still).
 LANE_HALF = 1.5
 # m/s² from one truth step (20 ms) to the next: a stop smoother than this is the hard
-# stop asked for. Ravensim's own stops change by 0.04 at most; on a busy computer its
-# brake came in fits (22 Dec: up to 3.4, the sway with it), not the drive to judge.
-STUTTER = 0.1
+# stop asked for. Ravensim's own stop changes by 0.085 at most, as its brake builds (all
+# 19 smooth stops, 20-22 Dec); on a busy computer its brake came in fits (22 Dec: 0.19 to
+# 3.4, the sway with them, 8 stops of 14), not the drive to judge.
+STUTTER = 0.12
 GYRO_PLAIN = 0.02           # rad/s a reading: Ravensim's gyro, `sensor_noise:=plain`
 # %: how far one live run's replay mean moves run to run (22 Dec: 13 recorded stops, the
 # push from the wheels, on even tarmac). Its 64 replays redraw only the gyro's noise; the
