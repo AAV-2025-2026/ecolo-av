@@ -50,6 +50,11 @@ STILL = 0.05          # m/s: below this the car is standing
 # second turn took the springs' drive out of a 60 x 36 m lot).
 TURN_SHARES = (0.7, 1.0)        # the curvature the car may really drive, of the asked
 YAW_SLACK = math.radians(20.0)  # rad either way from the start's heading
+# Standing at a start, the car's heading is measured: the check from there keeps only a
+# little slack, for the drift during the run. Checking it with YAW_SLACK again counted the
+# start's error twice: on 22 Dec a car 9 degrees off a start placed for 20 "did not fit",
+# three tries running, and RUN ALL ended.
+HERE_SLACK = math.radians(5.0)  # rad either way from the heading the car stands at
 
 # The steering test (the scripted driver): to the speed, a held curvature, stop; each.
 CURVES = (0.15, -0.10, 0.20, -0.20, 0.05)   # 1/m
@@ -211,11 +216,11 @@ def needs(path, car, every=4):
     return pts
 
 
-def envelope(test, scale, car, approach=False):
+def envelope(test, scale, car, approach=False, slack=YAW_SLACK):
     """
     Return the points a run must keep inside, every way the car may drive it.
 
-    The sweep at each of TURN_SHARES of its curvature, each turned YAW_SLACK either way:
+    The sweep at each of TURN_SHARES of its curvature, each turned `slack` either way:
     one set of points (test frame), and the run's end as planned. `approach`: also the
     straight LEAD_IN m behind the start the car arrives along (for planning a start).
     """
@@ -227,8 +232,8 @@ def envelope(test, scale, car, approach=False):
         if share == 1.0:
             end = path[-1][:3]
         base = needs(path, car)
-        for slack in (-YAW_SLACK, 0.0, YAW_SLACK):
-            c, s = math.cos(slack), math.sin(slack)
+        for turned in (-slack, 0.0, slack):
+            c, s = math.cos(turned), math.sin(turned)
             pts += [(c * x - s * y, s * x + c * y) for x, y in base]
     if approach:
         back = -LEAD_IN - car.rear

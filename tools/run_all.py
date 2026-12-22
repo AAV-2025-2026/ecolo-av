@@ -408,7 +408,7 @@ def to_start(driver, run, area, car, radius):
     START_TRIES times. Raise Ended when none fits.
     """
     test = plan_maths.TESTS[run.test]
-    pts, _ = plan_maths.envelope(test, run.speed / test.top, car)
+    pts, _ = plan_maths.envelope(test, run.speed / test.top, car, slack=plan_maths.HERE_SLACK)
     placing, end = plan_maths.envelope(test, run.speed / test.top, car, approach=True)
     target = run.start
     for attempt in range(START_TRIES + 1):
@@ -429,7 +429,7 @@ def to_start(driver, run, area, car, radius):
             target = placed[0]
         for leg in (lead_in(target), target):
             driver.go_to(*area.to_map(*leg))
-        x, y, _ = area.to_map(*target)
+        x, y, _ = target
         say(f'{run.test} run {run.run}: driven to its start ({x:.1f}, {y:.1f}, '
             f'{math.degrees(target[2]):.0f} deg, area frame), try {attempt + 1}')
     raise Ended(f'{run.test} run {run.run}: no start reached where it fits')
