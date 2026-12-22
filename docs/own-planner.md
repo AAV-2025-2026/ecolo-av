@@ -875,6 +875,56 @@ the worst metres off the car's line in the last 15 m before the goal.
 
 The scores in the simulator: [league results, 29 Nov](history/league-results-2026-11-29.md#the-goal-snap-29-nov-late).
 
+## The stop box (21 Dec)
+
+**The problem.** The planner checked only the car's outline, padded 0.05 m. The stop zone
+stops any forward command while something is in its box: from the front bumper to 1 m
+ahead, 0.2 m wider than the body each side. So a plan could swerve round a parked car
+so late that the bumper ended 0.45 m behind it. The planner said yes; the stop zone
+held the car (`sim-check --pass-wait-case long-blocked`, about 2 runs in 17).
+
+**The fix.** The planner never plans what the stop zone would stop.
+
+```
+            stop box (1 m)
+   ┌───────┬──────────┐
+   │  car  │  ░░░░░░  │  ◀ no obstacle cell in here, at every pose
+   └───────┴──────────┘
+```
+
+| Where | What is checked |
+|---|---|
+| each pose of a forward move | the box ahead (`vehicle.stop_zone_points`) |
+| each pose of a reversing move | the box behind (`vehicle.rear_stop_zone_points`) |
+| moves checked | the lattice's poses, Hybrid-A*'s move ends, the curve to the goal, the goal snap's straight, the lane pass |
+| what counts | an obstacle cell (lethal); its inflation does not, as the stop zone sees only what is there |
+| near the goal | within the box's length (1 m) of the goal the box is let off |
+
+**The goal.** The car stops at the goal. From a pose less than 1 m before it, the box
+reaches only past where the bumper will stop, so those poses skip the box. A goal 0.5 m
+before a wall is still planned. The stop zone itself never changes: there it may stop
+the car a little short, inside the navigator's tolerance.
+
+**Too close already.** Behind a parked car, nearer than about 2.75 m (bumper to it):
+
+| Reversing | What the planner does |
+|---|---|
+| on (the sim's default) | backs up first, then pulls out |
+| off | no path; the navigator's recovery decides |
+
+**The cost.** Each leg planned with and without the box in one program, the best of
+5-15 runs each (the lot and campus tours, both searches, forward and reversing):
+
+| | without | with | change |
+|---|---|---|---|
+| lot, lattice forward, home | 20.6 ms | 26.4 ms | +28 % |
+| campus, lattice forward, along the road | 174 ms | 205 ms | +18 % |
+| campus, Hybrid-A* forward, along the road | 106 ms | 116 ms | +9 % |
+| the 28 legs | | | -26 to +31 %, most +5 to +20 % |
+
+**Switch.** `stop_box_check:=false` plans with the outline only, to measure.
+Tests: `cargo test -p lattice-planner --test stop_box`. Sim runs: pending.
+
 ## What's missing
 
 - **Hybrid-A*** (the forward-only default on the car): ported 14 Nov
