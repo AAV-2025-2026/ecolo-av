@@ -2,7 +2,7 @@
 
 use car_model::springs::{BodySprings, Ride};
 
-use crate::body::{ImuSample, LevelBody, OdomSample, State, G};
+use crate::body::{ImuSample, LevelBody, OdomSample, State, WheelSample, G};
 use crate::settings::Settings;
 
 const DESCRIPTION: &str = concat!(
@@ -370,4 +370,96 @@ fn a_building_brake_is_not_read_as_tilt() {
             tilt.to_degrees()
         );
     }
+}
+
+/// A rigid body braking at 2.5 m/s³ from 5 s, level all along, as
+/// [`braking_rigid_tilt`]: the EKF's odometry at 25 Hz reads `ekf(t)` (it says it is
+/// `odom_lag` 0.08 s late); the wheels at 50 Hz read the true speed until `wheels_until` s.
+/// Returns the most tilt seen while stopping (rad).
+fn braking_with_wheels(ekf: impl Fn(f64) -> f64, wheels_until: f64) -> f64 {
+    let mut s = settings();
+    s.springs.pitch.frequency = 0.0;
+    s.springs.roll.frequency = 0.0;
+    s.springs.heave.frequency = 0.0;
+    s.odom_lag = 0.08;
+    s.wheels_lag = 0.0;
+    s.noise.gyro_white = 3e-3;
+    let mut lb = LevelBody::new(s, false);
+    let dt = 0.02;
+    let speed = |t: f64| -> f64 {
+        let u = (t - 5.0).max(0.0);
+        (3.0 - 1.25 * u * u).max(0.0)
+    };
+    let mut most: f64 = 0.0;
+    for i in 0..(7.0 / dt) as usize {
+        let t = i as f64 * dt;
+        let a = (speed(t + 1e-4) - speed(t - 1e-4)) / 2e-4;
+        if i % 2 == 0 {
+            lb.on_odom(OdomSample {
+                stamp: t,
+                speed: ekf(t),
+                yaw_rate: 0.0,
+                yaw: 0.0,
+            });
+        }
+        if t < wheels_until {
+            lb.on_wheels(WheelSample {
+                stamp: t,
+                speed: speed(t),
+            });
+        }
+        lb.on_imu(ImuSample {
+            stamp: t,
+            gyro: [if i % 2 == 0 { 1e-9 } else { -1e-9 }, 0.0, 0.0],
+            accel: [a, 0.0, G],
+        });
+        if t > 5.0 && speed(t) > 0.0 {
+            most = most.max(lb.status(t).tilt.1.abs());
+        }
+    }
+    most
+}
+
+/// The EKF's speed with its control term, as Ravensim's on 22 Dec: told to stop, it runs
+/// 0.05 s ahead of the wheels.
+fn ekf_ahead(t: f64) -> f64 {
+    let u = (t + 0.05 - 5.0).max(0.0);
+    (3.0 - 1.25 * u * u).max(0.0)
+}
+
+#[test]
+fn the_push_is_the_wheels_not_the_ekfs_guess() {
+    // 22 Dec: the EKF's speed ran ahead of the wheels through a hard stop (its control
+    // term), where `odom_lag` took it as 0.08 s behind: the push came early and gravity
+    // read tilt (the peak 7 % low on average). The wheels' own speed carries the push.
+    let alone = braking_with_wheels(ekf_ahead, 0.0);
+    let wheels = braking_with_wheels(ekf_ahead, f64::INFINITY);
+    assert!(
+        alone > 1f64.to_radians(),
+        "the EKF alone: tilt {:.3}°",
+        alone.to_degrees()
+    );
+    assert!(
+        wheels < 0.01f64.to_radians(),
+        "with the wheels: tilt {:.3}° on a level body",
+        wheels.to_degrees()
+    );
+}
+
+#[test]
+fn silent_wheels_leave_the_push_to_the_ekf() {
+    // The wheels go quiet at 2 s; the EKF's speed (here 0.08 s late, as it says) carries
+    // the push through the stop at 5 s.
+    let tilt = braking_with_wheels(
+        |t| {
+            let u = (t - 0.08 - 5.0).max(0.0);
+            (3.0 - 1.25 * u * u).max(0.0)
+        },
+        2.0,
+    );
+    assert!(
+        tilt < 0.01f64.to_radians(),
+        "tilt {:.3}° on a level body",
+        tilt.to_degrees()
+    );
 }

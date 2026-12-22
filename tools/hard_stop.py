@@ -4,7 +4,7 @@ A hard stop in Ravensim, scored.
 Does the level body follow the body's real sway, and does the voxel map put cubes on the
 empty road ahead while the car pitches (the false ground ring)?
 
-    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [--seed N] [--runs 1]
+    pixi run hard-stop [--out DIR] [--speed 3] [--domain 176] [--seed N] [--runs 3]
                        [--replays 64] [name:=value ...]
 
 Ravensim's road world, headless, with the body on springs and the level body on
@@ -27,10 +27,13 @@ one run's peak is mostly the gyro's noise (±20 %), so each run is replayed `--r
 times, each with a fresh draw of the gyro's pitch-axis noise, and judged on the mean over
 every run (within 10 %); once more with no gyro noise, the model's own error
 (`hard_stop_score.py`). `--runs N` does N live stops (the rest of the noise: the
-accelerometer's, the odometry's; each run ±7 %). The false ground ring is judged on each
-live run. With more than one run, each has its own folder `run-<n>`; `summary.json`.
+accelerometer's, the stop's timing; each run's mean ±4 %, 22 Dec): the verdict is the mean
+of the runs' means, known to their spread / sqrt(runs) (`hard_stop_score.runs_bias`). The
+false ground ring is judged on each live run. With more than one run, each has its own
+folder `run-<n>`; `summary.json`.
 
-Subscribes: /vehicle/sim/truth, /vehicle/sim/sprung, /localization/odom/local (Odometry),
+Subscribes: /vehicle/sim/truth, /vehicle/sim/sprung, /localization/odom/local,
+/vehicle/odom, /vehicle/sim/odom (Odometry),
 /sensors/imu/data, /vehicle/sim/imu (Imu), /localization/level_body/status (DiagnosticStatus),
 /perception/voxel_map/cubes (PointCloud2), /tf (TFMessage: base_link -> body, the level
 body's). Publishes:
@@ -49,7 +52,7 @@ import time
 
 from diagnostic_msgs.msg import DiagnosticStatus
 from geometry_msgs.msg import TwistStamped
-from hard_stop_score import ahead, over_seeds, pool, ring_scores, sway_scores, verdict
+from hard_stop_score import ahead, over_seeds, pool, ring_scores, stutter, sway_scores, verdict
 from nav_msgs.msg import Odometry
 import numpy as np
 import rclpy
@@ -63,8 +66,13 @@ from std_msgs.msg import Bool
 from tf2_msgs.msg import TFMessage
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 6 m back from the road world's start: the stop ends on even tarmac, 4 m short of the
+# stop line (x 24.55 to 25), whose paint stands 6 mm proud. From the start (22 Dec) the
+# front wheels rode up and off it mid-stop and the rear ones up as the car stood: the
+# ground pitched 0.22° under the body, which the level body can't tell from sway (the
+# slope is learnt only while steady), and the peak read +12 % high on average.
 LAUNCH = ['world:=road', 'cameras:=false', 'hud:=false', 'body_springs:=true',
-          'level_body:=true']
+          'level_body:=true', 'start_x:=-6.0']
 
 
 def stamp(header):
@@ -108,7 +116,7 @@ class Watch:
         # The level body's inputs and the truth, as they came, for a replay without ROS
         # (`raw.json`; level-core's `replay` example).
         self.raw = {'imu': [], 'odom': [], 'truth': [], 'sprung': [], 'status': [],
-                    'imu_true': []}
+                    'imu_true': [], 'wheels': [], 'sim_odom': []}
         newest = QoSProfile(depth=1, reliability=ReliabilityPolicy.RELIABLE)
         node.create_subscription(Odometry, '/vehicle/sim/truth', self.on_truth, 10)
         node.create_subscription(Odometry, '/vehicle/sim/sprung', self.on_sprung, 10)
@@ -122,6 +130,12 @@ class Watch:
         node.create_subscription(Imu, '/vehicle/sim/imu', self.on_sim_imu, QoSProfile(
             depth=100, reliability=ReliabilityPolicy.BEST_EFFORT))
         node.create_subscription(Odometry, '/localization/odom/local', self.on_odom, 100)
+        # The odometry's own inputs: the wheels as the car reads them, and Ravensim's.
+        node.create_subscription(Odometry, '/vehicle/odom', lambda m: self.raw['wheels'].append(
+            (stamp(m.header), m.twist.twist.linear.x)), 100)
+        node.create_subscription(Odometry, '/vehicle/sim/odom',
+                                 lambda m: self.raw['sim_odom'].append(
+                                     (stamp(m.header), m.twist.twist.linear.x)), 100)
         node.create_subscription(DiagnosticStatus, '/localization/level_body/status',
                                  self.on_status, 10)
         self.drive_pub = node.create_publisher(TwistStamped, '/drivers/keyboard/cmd_vel', 10)
@@ -169,9 +183,18 @@ class Watch:
                             'ahead': ahead(xyz.reshape(-1, 3).tolist())})
 
     def drive(self, speed, seconds, until=None):
-        """Ask for `speed` for `seconds`, or until `until()`; True if it came."""
-        end = time.monotonic() + seconds
-        while time.monotonic() < end:
+        """
+        Ask for `speed` for `seconds` of the simulator's time, or until `until()`.
+
+        True if it came. Timed on the simulator's clock, not the wall's: on a busy computer
+        Ravensim runs slower than real time, and a hold timed on the wall left the car
+        still speeding up when stopped (22 Dec: Ravensim at half speed, the level body
+        1.1° off before the stop, 0.77° RMS against 0.2° settled). A wall limit too, ten
+        times as long, in case the clock stops.
+        """
+        start = self.now
+        wall_end = time.monotonic() + 10.0 * seconds + 10.0
+        while self.now < start + seconds and time.monotonic() < wall_end:
             msg = TwistStamped()
             msg.header.stamp = self.node.get_clock().now().to_msg()
             msg.header.frame_id = 'base_link'
@@ -232,7 +255,11 @@ def run(args, out, seed):
     with open(os.path.join(out, 'raw.json'), 'w') as f:
         json.dump(raw, f)
     result.update({'seed': seed, 'sway': sway, 'ring': ring,
-                   'replays': over_seeds(raw, args.replays) if sway else {},
+                   # The stop as asked, or in fits (a busy computer): pool() leaves it out.
+                   'stutter_mps2': stutter(watch.raw['truth'], t0),
+                   # Each run its own gyro draws (until 22 Dec every run drew seeds 1-64).
+                   'replays': over_seeds(raw, args.replays, first_seed=seed * 10000)
+                   if sway else {},
                    # The peak is judged on the replays' mean, over every run (pooled).
                    'ring_verdict': verdict(sway, ring, peak_limit_pct=math.inf)})
     with open(os.path.join(out, 'hard_stop.json'), 'w') as f:
@@ -249,8 +276,9 @@ def main(argv=None):
                         help="the sensors' noise seed (default: a new one each run)")
     parser.add_argument('--replays', type=int, default=64,
                         help="fresh gyro noise draws a run, replayed (the verdict's mean)")
-    parser.add_argument('--runs', type=int, default=1,
-                        help='live stops, each on its own seed (the next run: seed + 1)')
+    parser.add_argument('--runs', type=int, default=3,
+                        help='live stops, each on its own seed (the next run: seed + 1); '
+                             "the verdict's mean is known to about ±4 %% / sqrt(runs)")
     parser.add_argument('launch', nargs='*', help='more launch arguments, name:=value')
     args = parser.parse_args(argv)
     if not 0 < args.domain <= 232:
@@ -269,6 +297,12 @@ def main(argv=None):
         json.dump(summary, f, indent=1)
     results.keep(results_import.hard_stop_record, summary, out)
     print(json.dumps(summary, indent=1))
+    bias = summary.get('bias_pct') or {}
+    if bias:
+        print(f"hard stop: the level body's peak {bias['mean_pct']:+.1f} % "
+              f"(±{bias['uncertainty_pct']:.1f}) off the true sway, mean of {bias['runs']} "
+              f"live run{'' if bias['runs'] == 1 else 's'}"
+              f"{'' if bias['sure'] else ' (within 2 σ of the limit: more --runs)'}")
     print(f"hard stop: {summary['verdict']} ({out})")
     return 0 if summary['verdict'] == 'good' else 1
 

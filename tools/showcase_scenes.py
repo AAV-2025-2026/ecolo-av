@@ -240,7 +240,7 @@ def hard_stop_judge(run: Run, text: str, code: int) -> Outcome:
     if not path.is_file():
         return Outcome(False, f'no summary.json (exit {code}): see the log')
     s = json.loads(path.read_text())
-    mean = (s.get('fresh_noise_pct') or {}).get('mean_pct')
+    mean = (s.get('bias_pct') or s.get('fresh_noise_pct') or {}).get('mean_pct')
     live = (s.get('live_pct') or {}).get('mean_pct')
     if mean is None:
         return Outcome(False, s.get('verdict', 'no verdict'))

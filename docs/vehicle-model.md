@@ -573,6 +573,58 @@ The peak error, % (+ high), 20 Dec:
 - The ground-ring check now needs 10 cubes more ahead while stopping than steady: the
   road world's stop sign post alone moves the count by a few (18 to 33).
 
+#### Why the verdict swung, found (22 Dec)
+
+On 22 Dec the verdict swung round its limit: +14 % (3 runs), +5 % (6 runs), +11 % and
++12 % (the showcase). Both guesses were true: a real bias, and runs that share their
+noise. Found from the 13 stops recorded 20-22 Dec, replayed (no ROS), then checked live.
+
+| # | Found | Size | Done |
+|---|---|---|---|
+| 1 | **A run's 64 replays are one draw, not 64.** They redraw only the gyro's noise; the run's other noise (the accelerometer's, the stop's timing) they all share | one run's mean moved **±7 %** run to run; its replays alone said ±2.5. Six runs pooled as 384 draws claimed ±1 | the verdict: the mean of the runs' means, known to their spread / √runs; 3 runs by default; each run its own replay seeds |
+| 2 | **The stop crossed the stop line.** The road world (20 Dec, 19:00) put a stop line where the car stopped. Its paint stands 6 mm proud for the wheels. The front wheels rode up and off it mid-stop, the rear ones up as the car stood | the ground pitched 0.22° under the body: **+12 %**. The level body can't tell it from sway (the slope is learnt only while steady) | the car starts 6 m back (`start_x:=-6`): it stops on even tarmac, 4 m short of the line |
+| 3 | **The EKF's speed runs ahead of the wheels.** Its control term (TODO 207) predicts the stop from the command. `odom_lag` took the speed as 0.08 s late; it was about 0.05 s early, 0.12 m/s below the wheels | the push came early, read as tilt: **−7 %**, and ±7 % a run | the push's speed from the wheels (`/vehicle/odom`), the EKF's only while they are silent (`level-core` `on_wheels`) |
+| 4 | **A noisy pitch's biggest swing is bigger than the true one.** Ravensim's gyro is 43 times the car's | the replays read **+4 to +7 %** above the model | kept in the verdict (not loosened); on the car's gyro it goes |
+| 5 | **A busy computer** (load 50-95) | Ravensim at half speed: the car still speeding up when stopped. Its brake came in fits (up to 3.4 m/s² a step, smooth is 0.085) | phases timed on Ravensim's clock; a stop in fits is listed and left out |
+
+#2 and #3 nearly cancelled (+12 − 7), and #4 added the rest: about +9 %, at the limit,
+with ±7 % a run. So one run passed or failed by chance.
+
+**Each cause alone**, the 13 recorded stops replayed (32 gyro draws each), %:
+
+| The push from | The ground | Replays' mean | Spread a run | Model (no gyro noise) |
+|---|---|---|---|---|
+| the EKF (as run) | the stop line | +9.5 | 7.6 | +5.3 |
+| the EKF | even | −0.4 | 6.0 | −7.1 |
+| the wheels | the stop line | +13.9 | 5.4 | +10.0 |
+| the wheels | even | **+6.4** | **3.7** | **−0.6** |
+
+- With the wheels the model's error barely moves with their lag (−2 to +2 % for 0 to
+  0.08 s); with the EKF it swung from +7 to −7 %.
+- Tried, not kept: the filter weighed by Ravensim's own gyro noise (it trusts gravity
+  more): the model +34 %, ±35 a run. The push's errors then win.
+
+**Before and after, live** (each run: its peak, and the mean of 64 replays):
+
+| | Runs | Replays' mean | Spread a run | Mean known to | Model | Live peak | Runs within 10 % |
+|---|---|---|---|---|---|---|---|
+| before (20-22 Dec, as recorded) | 13 | +7.7 | 7.3 | ±2.0 | +5.3 | +16 (±23 a run) | 7 of 13 |
+| after (22 Dec, new code) | 14 | **+5.2** | **4.0** | **±1.1** | **+1.0** | +10 (±22 a run) | 12 of 14 |
+
+- After: 22 live runs, 8 left out for fits (a busy computer: 5 of 6 in one batch, none
+  in the last 8). The 14 are 1 + 5 + 8 from three batches (`--runs 6`, `8`, `8`).
+- **Verdict: passes, +5 % (±1).** The model's own error is about 1 %.
+- One run's verdict is now ±4 %: one run fails by chance about 1 time in 8; three runs
+  (the default) about 1 in 50. The tool says when the limit is within 2 σ.
+- The ring: none in any run (0 cubes ahead in the car's lane, steady, stopping, after).
+  Stopped 6 m back, the stop sign's post stood in the old 4 m window (30-41 cubes with
+  the car still), so the ring is looked for in the car's own lane now.
+- Replayed as recorded, a run still matches its live peak within 1 % on a quiet computer
+  (3 of 5); on a busy one the filter's start differs (0.08° apart all along, 2 of 5).
+- **Left**: `wheels_lag` on the car (its speed node's counting window); the road world's
+  paint 6 mm proud (the cameras' layering, `tools/road_world.py`): a stop on it reads
+  +12 %; the replays' +4 % from Ravensim's noisy gyro.
+
 ### Fitting the springs from a drive
 
 `car-fit` (Rust, no ROS) reads a recorded drive (a bag, or a CSV of the IMU's roll and
