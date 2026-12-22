@@ -49,6 +49,9 @@
 //!
 //! Serves nothing; calls nothing. Stops cleanly on SIGINT, SIGTERM or SIGHUP; if either
 //! thread stops, both do.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lidar_scan/health, system/voxels/health, system/radar_clusters/health, system/things/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
@@ -61,6 +64,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
 use things_node::{Source, Sources, ThingsNode};
 use voxels_node::{cloud_options, odom_options, Voxels};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let parts = Parts::from_args(std::env::args().skip(1))?;
@@ -132,27 +136,36 @@ fn main() -> Result<()> {
     };
     let kerbs = cloud.voxels.as_ref().is_some_and(Voxels::has_kerbs);
     // The worker, and so the subscription, belongs to the plan's cloud reader.
+    // Each node of this program watches itself (aav_watch); things' is in things_node.
+    let scan_watch = scan_node.as_ref().map(Watch::new).transpose()?;
+    let voxels_watch = voxels_node.as_ref().map(Watch::new).transpose()?;
     let reader = match plan.cloud_reader {
-        Some(Part::Voxels) => voxels_node.as_ref(),
-        Some(Part::LidarScan) => scan_node.as_ref(),
+        Some(Part::Voxels) => voxels_node.as_ref().zip(voxels_watch.as_ref()),
+        Some(Part::LidarScan) => scan_node.as_ref().zip(scan_watch.as_ref()),
         _ => None,
     };
     let mut keep: Vec<Box<dyn std::any::Any>> = Vec::new();
-    if let Some(node) = reader {
+    if let Some((node, watch)) = reader {
         let worker = node.create_worker(cloud);
         keep.push(Box::new(worker.create_subscription(
             cloud_options(),
-            |c: &mut Cloud, msg: PointCloud2| c.on_cloud(&msg),
+            watch.worker_sub(
+                "/sensors/lidar/points",
+                |c: &mut Cloud, msg: PointCloud2| c.on_cloud(&msg),
+            ),
         )?));
         if kerbs {
             // Where the car is in odom, to keep the kerbs where they are as it drives.
             keep.push(Box::new(worker.create_subscription(
                 odom_options(),
-                |c: &mut Cloud, msg: Odometry| {
-                    if let Some(v) = c.voxels.as_mut() {
-                        v.on_odom(&msg);
-                    }
-                },
+                watch.worker_sub(
+                    "/localization/odom/local",
+                    |c: &mut Cloud, msg: Odometry| {
+                        if let Some(v) = c.voxels.as_mut() {
+                            v.on_odom(&msg);
+                        }
+                    },
+                ),
             )?));
         }
         keep.push(Box::new(worker));
@@ -162,14 +175,16 @@ fn main() -> Result<()> {
     let radar_node = if parts.contains(Part::RadarClusters) {
         let node = cloud_executor.create_node(Part::RadarClusters.node_name())?;
         let clusters = RadarClusters::new(&node)?;
+        let watch = Watch::new(&node)?;
         keep.push(Box::new(node.create_subscription(
             radar_options(),
-            move |radar: PointCloud2| {
+            watch.sub("/sensors/radar/points", move |radar: PointCloud2| {
                 if let (Some(cloud), Some(to)) = (clusters.on_radar(&radar), &radar_to_things) {
                     to.send(cloud);
                 }
-            },
+            }),
         )?));
+        keep.push(Box::new(watch));
         Some(node)
     } else {
         None

@@ -39,6 +39,9 @@
 //!             each kerb (navigation.launch.py kerbs:=true).
 //!
 //! No serving, no calls, never TF. The maths is the `voxels` crate, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/voxels/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
@@ -47,25 +50,34 @@ use rclrs::*;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
 use voxels_node::{cloud_options, odom_options, Voxels};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("voxels")?;
+    let watch = Watch::new(&node)?;
     let voxels = Voxels::new(&node)?;
     let kerbs = voxels.has_kerbs();
     let worker = node.create_worker(voxels);
-    let _cloud =
-        worker.create_subscription(cloud_options(), |s: &mut Voxels, msg: PointCloud2| {
-            s.on_cloud(&msg);
-        })?;
+    let _cloud = worker.create_subscription(
+        cloud_options(),
+        watch.worker_sub(
+            "/sensors/lidar/points",
+            |s: &mut Voxels, msg: PointCloud2| {
+                s.on_cloud(&msg);
+            },
+        ),
+    )?;
     // Where the car is in odom, to keep the kerbs where they are as it drives.
     let _odom = if kerbs {
-        Some(
-            worker.create_subscription(odom_options(), |s: &mut Voxels, msg: Odometry| {
-                s.on_odom(&msg)
-            })?,
-        )
+        Some(worker.create_subscription(
+            odom_options(),
+            watch.worker_sub(
+                "/localization/odom/local",
+                |s: &mut Voxels, msg: Odometry| s.on_odom(&msg),
+            ),
+        )?)
     } else {
         None
     };

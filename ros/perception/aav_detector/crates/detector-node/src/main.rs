@@ -28,6 +28,9 @@
 //!
 //! No serving, no calls, never TF. The model and its maths are detector-core, with no ROS.
 //! Logs the frame rate every 10 s, as the Python does.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/object_detector/health (DiagnosticArray, 1 Hz).
 
 // conda's linker (pixi's) warns about every unaligned label in ONNX Runtime's prebuilt
 // KleidiAI kernels: harmless (Apple's linker is quiet), and thousands of lines.
@@ -48,6 +51,7 @@ use ros_env::vision_msgs::msg::{
     BoundingBox2D, Detection2D, Detection2DArray, ObjectHypothesis, ObjectHypothesisWithPose,
     Point2D, Pose2D,
 };
+use watch_rclrs::Watch;
 
 /// How often the frame rate is logged, and a repeated warning may be.
 const EVERY: Duration = Duration::from_secs(10);
@@ -147,6 +151,7 @@ fn main() -> Result<()> {
         busy: Duration::ZERO,
         since: Instant::now(),
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(state);
     let topics: Vec<String> = std::iter::once("image".to_owned()).chain(extra).collect();
     let _subscriptions = topics
@@ -154,7 +159,7 @@ fn main() -> Result<()> {
         .map(|topic| {
             worker.create_subscription(
                 topic.as_str().keep_last(1).reliable(),
-                |s: &mut State, msg: Image| s.on_image(msg),
+                watch.worker_sub(topic, |s: &mut State, msg: Image| s.on_image(msg)),
             )
         })
         .collect::<Result<Vec<_>, _>>()?;

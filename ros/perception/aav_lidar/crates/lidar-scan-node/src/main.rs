@@ -16,6 +16,9 @@
 //!             defaults, so a missing one stops the node.
 //!
 //! No serving, no calls, never TF. The maths is the `lidar-scan` crate, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lidar_scan/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
@@ -23,16 +26,23 @@ use anyhow::Result;
 use lidar_scan_node::{cloud_options, LidarScan};
 use rclrs::*;
 use ros_env::sensor_msgs::msg::PointCloud2;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("lidar_scan")?;
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(LidarScan::new(&node)?);
-    let _cloud =
-        worker.create_subscription(cloud_options(), |s: &mut LidarScan, msg: PointCloud2| {
-            s.on_cloud(&msg);
-        })?;
+    let _cloud = worker.create_subscription(
+        cloud_options(),
+        watch.worker_sub(
+            "/sensors/lidar/points",
+            |s: &mut LidarScan, msg: PointCloud2| {
+                s.on_cloud(&msg);
+            },
+        ),
+    )?;
 
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());

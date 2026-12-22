@@ -56,6 +56,9 @@
 //!             (time, float s, or t, integer ns, after the stamp) and the odometry.
 //!
 //! No serving, no calls, never TF. The maths is voxel-map-core, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/voxel_map/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
@@ -65,32 +68,44 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
 use ros_env::tf2_msgs::msg::TFMessage;
 use voxel_map_node::{cloud_options, global_options, odom_options, tf_options, VoxelMapNode};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("voxel_map")?;
+    let watch = Watch::new(&node)?;
     let map = VoxelMapNode::new(&node)?;
     let level_body = map.level_body();
     let worker = node.create_worker(map);
-    let _cloud = worker
-        .create_subscription(cloud_options(), |s: &mut VoxelMapNode, msg: PointCloud2| {
-            s.on_cloud(&msg)
-        })?;
-    let _odom = worker
-        .create_subscription(odom_options(), |s: &mut VoxelMapNode, msg: Odometry| {
-            s.on_odom(&msg)
-        })?;
-    let _global = worker
-        .create_subscription(global_options(), |s: &mut VoxelMapNode, msg: Odometry| {
-            s.on_global(&msg)
-        })?;
+    let _cloud = worker.create_subscription(
+        cloud_options(),
+        watch.worker_sub(
+            "/sensors/lidar/points",
+            |s: &mut VoxelMapNode, msg: PointCloud2| s.on_cloud(&msg),
+        ),
+    )?;
+    let _odom = worker.create_subscription(
+        odom_options(),
+        watch.worker_sub(
+            "/localization/odom/local",
+            |s: &mut VoxelMapNode, msg: Odometry| s.on_odom(&msg),
+        ),
+    )?;
+    let _global = worker.create_subscription(
+        global_options(),
+        watch.worker_sub(
+            "/localization/odom/global",
+            |s: &mut VoxelMapNode, msg: Odometry| s.on_global(&msg),
+        ),
+    )?;
     // The level body's frames, only when asked: /tf is busy.
     let _tf = level_body
         .then(|| {
-            worker.create_subscription(tf_options(), |s: &mut VoxelMapNode, msg: TFMessage| {
-                s.on_tf(&msg)
-            })
+            worker.create_subscription(
+                tf_options(),
+                watch.worker_sub("/tf", |s: &mut VoxelMapNode, msg: TFMessage| s.on_tf(&msg)),
+            )
         })
         .transpose()?;
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.

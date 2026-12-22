@@ -24,6 +24,9 @@
 //! picture. Only the listed classes count, and stop signs never do: they lock twist_mux
 //! instead (stop_sign_watcher). The maths is ground-core: a pinhole camera over a flat
 //! road. Off by default until the cameras are calibrated (Q22).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/camera_obstacles/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -42,6 +45,7 @@ use ros_env::sensor_msgs::msg::{CameraInfo, PointCloud2, PointField};
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::vision_msgs::msg::Detection2DArray;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -275,34 +279,36 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         obstacles: node.create_publisher("/perception/camera_obstacles".keep_last(10))?,
         view: node.create_publisher("/perception/camera_view".keep_last(10))?,
     }));
+    let watch = Watch::new(node)?;
     for topic in &topics {
         let s = Arc::clone(&state);
         keep.push(Box::new(node.create_subscription(
             topic.as_str().keep_last(10),
-            move |msg: CameraInfo| lock(&s).on_camera_info(&msg),
+            watch.sub(topic, move |msg: CameraInfo| lock(&s).on_camera_info(&msg)),
         )?));
     }
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "/tf".keep_last(100).reliable(),
-        move |msg: TFMessage| lock(&s).on_tf(&msg),
+        watch.sub("/tf", move |msg: TFMessage| lock(&s).on_tf(&msg)),
     )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        move |msg: TFMessage| lock(&s).on_tf(&msg),
+        watch.sub("/tf_static", move |msg: TFMessage| lock(&s).on_tf(&msg)),
     )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "/perception/detections".keep_last(10),
-        move |msg: Detection2DArray| {
+        watch.sub("/perception/detections", move |msg: Detection2DArray| {
             let mut o = lock(&s);
             if let Err(e) = o.on_detections(&msg) {
                 log_error!(&o.logger, "publish: {e}");
             }
-        },
+        }),
     )?));
     keep.push(Box::new(state));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

@@ -22,6 +22,9 @@
 //! - intensity comes through (the C++ lost it to a typo), and the clusters are published
 //!   reliable, as the contract says (the C++: best effort);
 //! - it stops cleanly on Ctrl-C.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/radar_clusters/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
@@ -29,15 +32,20 @@ use anyhow::Result;
 use clusters_node::{radar_options, RadarClusters};
 use rclrs::*;
 use ros_env::sensor_msgs::msg::PointCloud2;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("radar_clusters")?;
+    let watch = Watch::new(&node)?;
     let clusters = RadarClusters::new(&node)?;
-    let _subscription = node.create_subscription(radar_options(), move |radar: PointCloud2| {
-        clusters.on_radar(&radar);
-    })?;
+    let _subscription = node.create_subscription(
+        radar_options(),
+        watch.sub("/sensors/radar/points", move |radar: PointCloud2| {
+            clusters.on_radar(&radar);
+        }),
+    )?;
 
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());
