@@ -1,4 +1,4 @@
-//! The lane layer plan, step 5, on the campus (when `maps/campus/chunks-1` holds the lane
+//! The lane layer plan, step 5, on the campus (when `maps/campus/chunks` holds the lane
 //! layer, as `pixi run campus` makes it): the corridor from the lane layer against the one
 //! from `lanes.yaml`, along University Drive both ways.
 
@@ -17,9 +17,9 @@ const KEEP: Keep = Keep {
 #[test]
 fn the_campus_corridor_from_the_lane_layer_matches_lanes_yaml_on_university_drive() {
     let dir = FilePath::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../maps/campus");
-    let tiles = dir.join("chunks-1");
+    let tiles = dir.join("chunks");
     if !(dir.join("lanes.yaml").is_file() && tiles.join("lanemap").is_dir()) {
-        eprintln!("no maps/campus/chunks-1/lanemap here (pixi run campus): skipped");
+        eprintln!("no maps/campus/chunks/lanemap here (pixi run campus): skipped");
         return;
     }
     let yaml_map = lanes::load(dir.join("lanes.yaml")).expect("lanes.yaml");

@@ -11,7 +11,7 @@ Did each run of `measure controllers` keep right (the lanes scorecard: off-centr
 lane, over the left line and how often, past the kerb), from its results.json:
 
     pixi run python3 tools/lane_score.py log/controller-compare/<time>/results.json
-    pixi run python3 tools/lane_score.py --lanemap maps/campus/chunks-1 <results.json>
+    pixi run python3 tools/lane_score.py --lanemap maps/campus/chunks <results.json>
 
 (`--lanemap`: by the tiles' lane layer, asked through lanelet-map's `lanemap-json`.)
 
@@ -447,7 +447,7 @@ def main(argv=None):
                         help='the lane map (default: the campus)')
     parser.add_argument('--lanemap', default='',
                         help='a tiles folder: score by its lane layer instead (lanemap-json; '
-                             'the lane layer plan), as maps/campus/chunks-1')
+                             'the lane layer plan), as maps/campus/chunks')
     parser.add_argument('--box', nargs=2, type=float, metavar=('X', 'Y'),
                         help='a parked 1 m box there: how each run passed it (pass_score)')
     args = parser.parse_args(argv)

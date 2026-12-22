@@ -22,7 +22,7 @@
 //!
 //! ```sh
 //! cargo run --release -p lattice-planner --example lanelets -- \
-//!   maps/campus/chunks-1 maps/campus/lanes.yaml [--spots] [--curves]
+//!   maps/campus/chunks maps/campus/lanes.yaml [--spots] [--curves]
 //! ```
 
 use costmap::Grid;

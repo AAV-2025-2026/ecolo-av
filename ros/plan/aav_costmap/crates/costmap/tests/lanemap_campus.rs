@@ -1,4 +1,4 @@
-//! The lane layer plan, step 4, on the campus (when `maps/campus/chunks-1` holds the lane
+//! The lane layer plan, step 4, on the campus (when `maps/campus/chunks` holds the lane
 //! layer, as `pixi run campus` makes it): every lane becomes a road the lanes layer draws.
 
 use std::path::Path;
@@ -8,9 +8,9 @@ use costmap::lanes::{roads_from_lanemap, Lanes, Ramp};
 
 #[test]
 fn the_campus_lane_layer_draws_as_roads() {
-    let tiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../maps/campus/chunks-1");
+    let tiles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../maps/campus/chunks");
     if !tiles.join("lanemap").is_dir() {
-        eprintln!("no maps/campus/chunks-1/lanemap here (pixi run campus): skipped");
+        eprintln!("no maps/campus/chunks/lanemap here (pixi run campus): skipped");
         return;
     }
     let start = Instant::now();

@@ -1,4 +1,4 @@
-//! The lane layer plan, step 4, on the campus (when `maps/campus/chunks-1` holds the lane
+//! The lane layer plan, step 4, on the campus (when `maps/campus/chunks` holds the lane
 //! layer, as `pixi run campus` makes it): behaviour reads the same stop lines and finds a
 //! lane where lanes.yaml's roads are.
 
@@ -10,7 +10,7 @@ use behaviour_core::lanes::{load, load_lanemap, load_stops};
 /// The campus folder and its tiles with a lane layer, if this computer has them.
 fn campus() -> Option<(PathBuf, PathBuf)> {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../../maps/campus");
-    let tiles = dir.join("chunks-1");
+    let tiles = dir.join("chunks");
     (dir.join("lanes.yaml").is_file() && tiles.join("lanemap").is_dir()).then_some((dir, tiles))
 }
 
@@ -21,7 +21,7 @@ fn turn(a: f64, b: f64) -> f64 {
 #[test]
 fn the_campus_lane_layer_gives_behaviour_the_same_stops_and_lanes_as_lanes_yaml() {
     let Some((dir, tiles)) = campus() else {
-        eprintln!("no maps/campus/chunks-1/lanemap here (pixi run campus): skipped");
+        eprintln!("no maps/campus/chunks/lanemap here (pixi run campus): skipped");
         return;
     };
     let (layer, stops, report) = load_lanemap(&tiles).expect("the campus lane layer");
