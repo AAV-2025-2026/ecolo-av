@@ -6,6 +6,11 @@ The nightly driving scores: the same drives every night, one row a run, a graph 
     pixi run nightly --runs 1         # once each
     pixi run nightly --tests parked-car
     pixi run nightly --graph          # only the graph again, from the rows there are
+    pixi run nightly --no-extras      # the drives only: no benchmark, no weekly profile
+
+After the drives (Ben, 21 Dec, R8 of the results website): the benchmarks every night
+(`tools/benchmark.sh`, no ROS) and, on Sundays, the profile of the s-course
+(`tools/profile_run.py`, the simulator); each adds its own run to the one store of results.
 
 Scores, not gates (Ben, 19 Nov): it never fails a build, and it ends 0 whatever the drives
 did (2 only when it could not start: a wrong test's name). Each run starts once the
@@ -28,6 +33,7 @@ print). Schedule it on a Mac with launchd: docs/nightly.md.
 
 import argparse
 from dataclasses import asdict
+import datetime
 import os
 from pathlib import Path
 import signal
@@ -149,6 +155,15 @@ def one_run(test, n, night, max_load):
     return row
 
 
+def extras(day):
+    """Return [(name, command)] to run after the drives on `day` (Sundays: the profile too)."""
+    out = [('benchmark', [str(ROOT / 'tools/benchmark.sh')])]
+    if day.weekday() == 6:
+        out.append(('profile', [str(ROOT / 'tools/ros.sh'), '--local', 'python3',
+                                str(ROOT / 'tools/profile_run.py')]))
+    return out
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().split('\n\n')[0])
     parser.add_argument('--runs', type=int, default=3, help='runs of each test (3)')
@@ -159,6 +174,8 @@ def main(argv=None):
     parser.add_argument('--out', type=Path, default=OUT, help=f'the folder ({OUT})')
     parser.add_argument('--graph', action='store_true',
                         help='only draw the graph again from the rows there are')
+    parser.add_argument('--no-extras', action='store_true',
+                        help='no benchmark after the drives, no Sunday profile')
     args = parser.parse_args(argv)
     tests = [t for t in args.tests.split(',') if t]
     wrong = [t for t in tests if t not in scores.TESTS]
@@ -179,6 +196,12 @@ def main(argv=None):
                     results.keep(results_import.nightly_record, asdict(row), night)
                     verdict = {'1': 'PASS', '0': 'FAIL'}.get(row.passed, 'no score')
                     say(f'{test} run {n}: {verdict} {row.gates} {row.note}')
+            if not args.no_extras:
+                for name, cmd in extras(datetime.date.today()):
+                    wait_for_quiet(args.max_load)
+                    say(f'{name}: {" ".join(cmd)}')
+                    ended = subprocess.run(cmd, cwd=ROOT).returncode
+                    say(f'{name}: ended {ended} (its runs are in the results store)')
         except KeyboardInterrupt:
             say('stopped: the rows so far are kept')
     rows = scores.read(table)

@@ -38,6 +38,10 @@ Into `~/aav-tests/nightly/` (never into git):
 Each row also goes into the one store of results, `~/aav-tests/results/<computer>.jsonl`
 ([results website](designs/2026-12-21_results-website.md)), beside every other test's runs.
 
+After the drives (21 Dec): the benchmarks every night (`tools/benchmark.sh`), and on Sundays
+the profile of the s-course (`tools/profile_run.py`). Both add their runs to the store, for
+the Tests tab's Performance page. `--no-extras`: the drives only.
+
 The columns of `scores.csv`:
 
 | Column | Means |

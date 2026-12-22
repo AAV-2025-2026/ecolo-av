@@ -1,6 +1,6 @@
 # Results on the debug website (0.9)
 
-**Status: 0.9, steps 1-5 built (21 Dec); step 6 waits for the snapshot fix.** TODO 0.9 row 1.
+**Status: 0.9, steps 1-6 built (21 Dec); step 7 left.** TODO 0.9 row 1.
 
 Ben, 19 Dec: "maybe we can make the results of all of this be on the debug website";
 "run everything on my computer and if we see changes then we can start asking questions
@@ -174,7 +174,7 @@ commits between, to ask "why?". `dirty` runs are drawn hollow.
 | 3 | `tools/results_import.py`: every tool's files into records; `pixi run results-import` backfill | `test_results_import.py` (small fixtures) | 0.9 | ✅ 21 Dec: run on this Mac, 1 run found (the perception run of 21 Dec) |
 | 4 | each tool writes its record at its end: benchmark, profile, nightly, perception, hard stop, RUN ALL, latency, sim-check, ladder | each tool's unit tests; the record built by a no-ROS function | 0.9 | ✅ 21 Dec: code and unit tests; **no tool run yet** (no simulator) |
 | 5 | `results-core` (Rust): read, series, last N, stacked CPU, tree, flags, changed | `cargo test -p results-core` | 0.9 | ✅ 21 Dec: 12 tests, clippy clean |
-| 6 | `aav_web`: `/api/results/*` and the Tests sub-tabs (after the snapshot fix lands) | `web-app` tests; the page in a browser | 0.9 | ⬜ waits for the snapshot fix's merge |
+| 6 | `aav_web`: `/api/results/*` and the Tests sub-tabs (after the snapshot fix lands) | `web-app` tests; the page in a browser | 0.9 | ✅ 21 Dec: `results.rs`, `web/results.js`; checked in headless Chromium on made-up answers, **not yet on a real store with runs** |
 | 7 | hot functions from samply's profiles (`--flame`) as `hot/...` numbers | a small profile fixture | 0.9 if time | ⬜ samply's saved profiles hold addresses, not names: needs its symbols first |
 | 8 | row 2's ROS health numbers into the same store | row 2's design | later | ⬜ |
 
@@ -185,7 +185,8 @@ commits between, to ask "why?". `dirty` runs are drawn hollow.
 | the store | `tools/results.py`: `record`, `add`, `keep` (makes the record inside its guard), `read` |
 | the readers | `tools/results_import.py`: `criterion_record`, `profile_folder`, `nightly_record`, `perception_record`, `hard_stop_record`, `latency_record`, `run_all_record`, `sim_check_record`, `ladder_record`; `backfill` |
 | the tools | one `results.keep(...)` at each one's end; `benchmark.sh` calls `results_import.py criterion` after each package |
-| the web side | `ros/hud/aav_hud/crates/results-core`: `Store`, `Cached`, `flag`, `changed` |
+| the web side | `ros/hud/aav_hud/crates/results-core`: `Store`, `Cached`, `flag`, `changed`; `web-app/src/results.rs` (`/api/results/tests`, `runs`, `series`, `stacked`, `tree`, `changed`); `web-app/web/results.js` (the sub-tabs) |
+| the Ladder | stays under the Tests tab's Lot (where it was): not moved into a sub-tab of its own |
 | tests | each tool's tests write to a store of their own (`tools/tests/conftest.py`), never `~/aav-tests` |
 
 ## Decided for now (21 Dec, Ben to check)
@@ -206,4 +207,4 @@ Ben, 21 Dec: build 0.9 now; take the recommended answers, list them here.
 
 | # | Question |
 |---|---|
-| R8 | Should the nightly also run `benchmark` and `profile`, so Performance fills by itself every night? (recommended: yes, benchmark nightly, profile weekly) |
+| R8 | Should the nightly also run `benchmark` and `profile`? **Taken 21 Dec:** yes: the benchmarks every night, the profile on Sundays (`nightly.py --no-extras`: neither) |
