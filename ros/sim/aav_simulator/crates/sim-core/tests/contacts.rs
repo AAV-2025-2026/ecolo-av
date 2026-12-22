@@ -1,6 +1,6 @@
 //! Contacts in the loop (RavenBody, 0.8 row 4): a wall stops the car and is never passed,
-//! a person touched is a hit and stops, a cone touched slides away; and nothing touched
-//! changes nothing.
+//! a person touched is a hit and stops, a cone touched slides away and stops at a wall or
+//! knocks another cone; and nothing touched changes nothing.
 
 use sim_core::car::{CarState, Command, TwistFollower};
 use sim_core::contact::{Contact, ContactKind, ModelKind, WORLD};
@@ -252,4 +252,70 @@ fn nothing_touched_changes_nothing() {
     assert!(none.is_empty() && also_none.is_empty());
     assert_eq!(a, b, "the car's own model, bit for bit");
     assert_eq!(with.pushed("cone_a").map(|p| (p.0, p.1)), Some((5.0, 2.0)));
+}
+
+/// Drive at `speed` until the car pushes something, then back away at 1 m/s for 4 s; after
+/// every step, `each` sees the simulator.
+fn push_then_back_away(sim: &mut Simulator, speed: f64, mut each: impl FnMut(&Simulator)) {
+    let mut pushed = false;
+    for _ in 0..10_000 {
+        let outputs = sim.step(&go(speed));
+        each(sim);
+        pushed = outputs
+            .iter()
+            .any(|o| matches!(o, Output::Contact(c) if c.kind == ContactKind::Pushed));
+        if pushed {
+            break;
+        }
+    }
+    assert!(pushed, "the car reached the cone");
+    for _ in 0..4000 {
+        sim.step(&go(-1.0));
+        each(sim);
+    }
+}
+
+#[test]
+fn a_pushed_cone_stops_at_a_wall_and_never_goes_through() {
+    let mut world = World::flat(400.0);
+    // A wall whose near face is at x = 6.9: free, the cone would slide past 7.4.
+    world.scene.place(
+        "wall",
+        &Mesh::cuboid(Vec3::new(0.2, 10.0, 2.0)),
+        &Pose::new(Vec3::new(7.0, 0.0, 1.0), Rot3::IDENTITY),
+    );
+    let mut sim = simulator(world);
+    place_cone(&mut sim, "cone", 6.0, 0.0);
+    let mut furthest = f64::MIN;
+    push_then_back_away(&mut sim, 3.0, |sim| {
+        if let Some((x, _, _)) = sim.pushed("cone") {
+            furthest = furthest.max(x + 0.15);
+        }
+    });
+    assert!(
+        furthest <= 6.9 + 1e-9,
+        "never through: its edge reached {furthest}"
+    );
+    let (x, _, speed) = sim.pushed("cone").expect("pushed");
+    assert_eq!(speed, 0.0, "it rests");
+    assert!(x > 6.2, "it slid up to the wall first: x = {x}");
+}
+
+#[test]
+fn a_pushed_cone_knocks_the_next_one_on() {
+    let mut sim = simulator(World::flat(400.0));
+    place_cone(&mut sim, "cone_a", 6.0, 0.0);
+    place_cone(&mut sim, "cone_b", 6.6, 0.0);
+    let mut closest = f64::MAX;
+    push_then_back_away(&mut sim, 3.0, |sim| {
+        if let (Some(a), Some(b)) = (sim.pushed("cone_a"), sim.pushed("cone_b")) {
+            closest = closest.min((b.0 - a.0).hypot(b.1 - a.1));
+        }
+    });
+    let (ax, _, a_speed) = sim.pushed("cone_a").expect("a");
+    let (bx, _, b_speed) = sim.pushed("cone_b").expect("b");
+    assert!(bx > 6.9, "the second cone was knocked on: x = {bx}");
+    assert!(ax < bx, "still in order: {ax} then {bx}");
+    assert!(closest > 0.25, "never through each other: {closest} apart");
+    assert_eq!((a_speed, b_speed), (0.0, 0.0), "both rest");
 }

@@ -10,7 +10,9 @@
 use std::path::PathBuf;
 
 use crate::car::{CarModel, CarState, Command};
-use crate::contact::{Contact, ContactKind, Memory, ModelKind, Outline, Slider, WORLD};
+use crate::contact::{
+    knock, Ahead, Contact, ContactKind, Memory, ModelKind, Outline, Slider, FEEL_HEIGHT, WORLD,
+};
 use crate::drone::Drone;
 use crate::geo::Geodetic;
 use crate::ground::Ground;
@@ -18,7 +20,7 @@ use crate::jacks::{FreeWheels, SpeedWheels, Stance};
 use crate::lidar::{LidarSpec, Scan};
 use crate::math::{Pose, Rot3, Vec3};
 use crate::noise::{component_seed, Noise};
-use crate::scene::Mesh;
+use crate::scene::{Mesh, Ray, Scene};
 use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
 use crate::sensors::wheels::WheelEncoder;
@@ -525,6 +527,8 @@ struct Pushed {
     /// m and rad: its height and heading, which a push leaves alone.
     z: f64,
     yaw: f64,
+    /// m over `z` where it feels the walls it slides into ([`feel_height`]).
+    feel: f64,
     slider: Slider,
 }
 
@@ -535,6 +539,53 @@ impl Pushed {
             Rot3::from_yaw(self.yaw),
         )
     }
+
+    /// What it meets this step if it slides `dt` on: three rays along its way at its feel
+    /// height, from its middle and from both sides of its foot, through the pushed things
+    /// (they meet each other by [`knock`]). The nearest gap, and that surface's normal.
+    fn ahead(&self, scene: &Scene, dt: f64, pushed: impl Fn(&str) -> bool) -> Option<Ahead> {
+        let s = &self.slider;
+        let v = s.speed();
+        if v == 0.0 {
+            return None;
+        }
+        let way = Vec3::new(s.vx / v, s.vy / v, 0.0);
+        let side = Vec3::new(-way.y, way.x, 0.0) * s.radius;
+        let middle = Vec3::new(s.x, s.y, self.z + self.feel);
+        let limit = v * dt + s.radius;
+        // From the middle, the foot's edge is a radius ahead; from its sides, level with it.
+        [
+            (middle, s.radius),
+            (middle + side, 0.0),
+            (middle - side, 0.0),
+        ]
+        .into_iter()
+        .filter_map(|(origin, edge)| {
+            let ray = Ray {
+                origin,
+                direction: way,
+            };
+            scene.cast_hit_but(&ray, limit, &pushed).map(|h| Ahead {
+                gap: h.distance - edge,
+                normal: h.normal,
+            })
+        })
+        .min_by(|a, b| a.gap.total_cmp(&b.gap))
+    }
+}
+
+/// m over a pushed thing's origin where it feels walls: [`FEEL_HEIGHT`] over its lowest
+/// point, or halfway up it if it is lower than that.
+fn feel_height(mesh: &Mesh) -> f64 {
+    let (low, high) = mesh
+        .triangles
+        .iter()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    if low > high {
+        return FEEL_HEIGHT; // no shape
+    }
+    low + FEEL_HEIGHT.min((high - low) / 2.0)
 }
 
 /// A placed model's steady motion, in the world frame (Gazebo's SetEntityState twist).
@@ -852,6 +903,7 @@ impl Simulator {
                 name: name.to_string(),
                 z: at.z,
                 yaw: f.y.atan2(f.x),
+                feel: feel_height(&mesh),
                 slider: Slider::at(at.x, at.y, mass, footprint(&mesh)),
                 mesh,
             });
@@ -920,9 +972,49 @@ impl Simulator {
             self.world.scene.place(&m.name, &m.mesh, &pose);
             self.placed_at.insert(m.name.clone(), pose);
         }
+        self.slide_things(dt);
+    }
+
+    /// Slide each pushed thing on by dt: it stops at the walls it meets, and knocks the
+    /// other pushed things it meets (`contact.rs`).
+    fn slide_things(&mut self, dt: f64) {
+        if self.sliders.iter().all(|m| m.slider.speed() == 0.0) {
+            return;
+        }
         let g = self.world.gravity;
-        for m in &mut self.sliders {
-            if m.slider.slide(dt, g) {
+        let aheads: Vec<Option<Ahead>> = {
+            let sliders = &self.sliders;
+            let pushed = |name: &str| sliders.iter().any(|m| m.name == name);
+            sliders
+                .iter()
+                .map(|m| m.ahead(&self.world.scene, dt, pushed))
+                .collect()
+        };
+        let mut moved = vec![false; self.sliders.len()];
+        for ((m, ahead), moved) in self.sliders.iter_mut().zip(aheads).zip(&mut moved) {
+            *moved = m.slider.slide_until(dt, g, ahead);
+        }
+        // Each pair once, while one of them moves; things at rest stay as placed.
+        for i in 1..self.sliders.len() {
+            let (before, rest) = self.sliders.split_at_mut(i);
+            let Some(b) = rest.first_mut() else {
+                continue;
+            };
+            let (moved_before, moved_rest) = moved.split_at_mut(i);
+            for (a, a_moved) in before.iter_mut().zip(moved_before) {
+                if a.slider.speed() == 0.0 && b.slider.speed() == 0.0 {
+                    continue;
+                }
+                if knock(&mut a.slider, &mut b.slider).is_some() {
+                    *a_moved = true;
+                    if let Some(b_moved) = moved_rest.first_mut() {
+                        *b_moved = true;
+                    }
+                }
+            }
+        }
+        for (m, moved) in self.sliders.iter().zip(moved) {
+            if moved {
                 self.world.scene.place(&m.name, &m.mesh, &m.pose());
                 self.moved.insert(m.name.clone());
             }

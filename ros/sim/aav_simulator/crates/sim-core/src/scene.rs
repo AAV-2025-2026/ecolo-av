@@ -491,6 +491,18 @@ impl Scene {
     /// (physics and sensor parts, step 3).
     #[must_use]
     pub fn cast_hit(&self, ray: &Ray, limit: f64) -> Option<Hit<'_>> {
+        self.cast_hit_but(ray, limit, |_| false)
+    }
+
+    /// As [`Scene::cast_hit`], passing through the placed objects `skip` names: a sliding
+    /// cone feels the walls ahead of it, not itself or the other cones (`contact.rs`).
+    #[must_use]
+    pub fn cast_hit_but(
+        &self,
+        ray: &Ray,
+        limit: f64,
+        skip: impl Fn(&str) -> bool,
+    ) -> Option<Hit<'_>> {
         let mut best = self.fixed.nearest(ray, limit).map(|(d, t)| Hit {
             distance: d,
             normal: t.normal(),
@@ -501,7 +513,7 @@ impl Scene {
             1.0 / ray.direction.y,
             1.0 / ray.direction.z,
         );
-        for p in &self.placed {
+        for p in self.placed.iter().filter(|p| !skip(&p.name)) {
             let reach = best.map_or(limit, |h| h.distance);
             if p.bounds.entry(ray.origin, inverse, reach).is_none() {
                 continue;

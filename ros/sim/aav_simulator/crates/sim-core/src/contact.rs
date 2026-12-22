@@ -12,6 +12,10 @@
 //! rectangle ([`Outline`]). A touch is one [`Contact`]; the same pair touching again within
 //! [`SAME_CONTACT_NS`] is the same contact ([`Memory`]).
 //!
+//! A sliding thing stops at a wall it meets ([`Slider::slide_until`], the loop casting
+//! ahead of it: [`Ahead`]) and knocks another it meets ([`knock`]); those are no contacts of
+//! the vehicle's, only where the things end up.
+//!
 //! Units: m, m/s, kg, N·s, rad. The world = the map frame (x east, y north).
 
 use std::collections::BTreeMap;
@@ -38,6 +42,10 @@ pub const FRICTION: f64 = 0.5;
 
 /// How much of the closing speed a pushed thing bounces back with (0: none, 1: all). GUESS.
 pub const RESTITUTION: f64 = 0.2;
+
+/// m over its foot where a sliding thing feels what it meets (or half its height, if lower):
+/// a kerb this high or higher stops it. GUESS.
+pub const FEEL_HEIGHT: f64 = 0.1;
 
 /// What a placed model is, for touching (read from its SDF: [`ModelKind::from_sdf`]).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -270,17 +278,62 @@ impl Slider {
 
     /// Slide on for `dt`, slowed by friction (`g` m/s² down); true if it moved.
     pub fn slide(&mut self, dt: f64, g: f64) -> bool {
+        self.slide_until(dt, g, None)
+    }
+
+    /// As [`Slider::slide`], meeting what is `ahead` along its way: it goes no further than
+    /// the gap, and bounces off the surface ([`RESTITUTION`]). True if it moved.
+    pub fn slide_until(&mut self, dt: f64, g: f64, ahead: Option<Ahead>) -> bool {
         let v = self.speed();
         if v == 0.0 {
             return false;
         }
-        self.x += self.vx * dt;
-        self.y += self.vy * dt;
+        let travel = v * dt;
+        let (vx, vy) = (self.vx / v, self.vy / v);
+        match ahead.filter(|a| a.gap < travel) {
+            Some(a) => {
+                let gap = a.gap.max(0.0);
+                self.x += vx * gap;
+                self.y += vy * gap;
+                self.bounce(a.normal);
+            }
+            None => {
+                self.x += vx * travel;
+                self.y += vy * travel;
+            }
+        }
+        let v = self.speed();
+        if v == 0.0 {
+            return true;
+        }
         let slower = (v - FRICTION * g * dt).max(0.0);
         let k = slower / v;
         self.vx *= k;
         self.vy *= k;
         true
+    }
+
+    /// It meets a fixed surface whose normal is `normal` (either side, in the map): its
+    /// speed into the surface turns back, [`RESTITUTION`] of it; along the surface it slides on.
+    pub fn bounce(&mut self, normal: Vec3) {
+        let flat = Vec3::new(normal.x, normal.y, 0.0);
+        let length = flat.length();
+        if length == 0.0 {
+            return; // a floor or a ceiling: nothing to slide into
+        }
+        let mut n = flat * (1.0 / length);
+        let mut into = self.vx * n.x + self.vy * n.y;
+        if into > 0.0 {
+            // The normal faced along the way: turn it to face the thing.
+            n = n * -1.0;
+            into = -into;
+        }
+        if into >= 0.0 {
+            return; // moving away already
+        }
+        let dv = -(1.0 + RESTITUTION) * into;
+        self.vx += dv * n.x;
+        self.vy += dv * n.y;
     }
 
     /// The vehicle touches it (`touch`), its outline moving at `pushing` (m/s, in the map)
@@ -300,6 +353,49 @@ impl Slider {
         self.vy += dv * n.y;
         self.mass * dv
     }
+}
+
+/// What a sliding thing meets on its way this step (the loop casts for it).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ahead {
+    /// m it can still go before its foot's edge touches.
+    pub gap: f64,
+    /// The surface's unit normal, in the map (either side).
+    pub normal: Vec3,
+}
+
+/// Two sliding things whose feet overlap: put apart, each by the other's share of the mass,
+/// and if they close, the impulse between them ([`RESTITUTION`]). Returns it (N·s; 0 if they
+/// are already parting), or `None` if they don't touch.
+pub fn knock(a: &mut Slider, b: &mut Slider) -> Option<f64> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let apart = dx.hypot(dy);
+    let reach = a.radius + b.radius;
+    if apart >= reach || a.mass <= 0.0 || b.mass <= 0.0 {
+        return None;
+    }
+    // In line (one on the other): along x, any way will do.
+    let (nx, ny) = if apart > 0.0 {
+        (dx / apart, dy / apart)
+    } else {
+        (1.0, 0.0)
+    };
+    let (wa, wb) = (1.0 / a.mass, 1.0 / b.mass);
+    let depth = reach - apart;
+    a.x -= nx * depth * wa / (wa + wb);
+    a.y -= ny * depth * wa / (wa + wb);
+    b.x += nx * depth * wb / (wa + wb);
+    b.y += ny * depth * wb / (wa + wb);
+    let closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    if closing <= 0.0 {
+        return Some(0.0);
+    }
+    let impulse = (1.0 + RESTITUTION) * closing / (wa + wb);
+    a.vx -= impulse * wa * nx;
+    a.vy -= impulse * wa * ny;
+    b.vx += impulse * wb * nx;
+    b.vy += impulse * wb * ny;
+    Some(impulse)
 }
 
 #[cfg(test)]
@@ -385,6 +481,90 @@ mod tests {
             .expect("touched");
         assert_eq!(cone.push(&t, Vec3::new(2.0, 0.0, 0.0)), 0.0);
         assert_eq!(cone.vx, 3.0);
+    }
+
+    #[test]
+    fn a_sliding_cone_stops_at_a_wall_and_never_passes_it() {
+        let mut cone = Slider::at(0.0, 0.0, 1.0, 0.15);
+        cone.vx = 3.0;
+        // A wall 0.5 m on: its face, 0.35 m from the cone's edge.
+        let wall_x = 0.5;
+        let mut furthest = f64::MIN;
+        for _ in 0..5000 {
+            let gap = wall_x - cone.x - cone.radius;
+            let ahead = (cone.vx > 0.0).then_some(Ahead {
+                gap,
+                normal: Vec3::new(-1.0, 0.0, 0.0),
+            });
+            cone.slide_until(0.001, 9.81, ahead);
+            furthest = furthest.max(cone.x + cone.radius);
+        }
+        assert!(furthest <= wall_x + 1e-12, "through to {furthest}");
+        assert_eq!(cone.speed(), 0.0, "it rests");
+        assert!(cone.x < 0.35, "it bounced back off: x = {}", cone.x);
+    }
+
+    #[test]
+    fn a_cone_glancing_a_wall_keeps_sliding_along_it() {
+        let mut cone = Slider::at(0.0, 0.0, 1.0, 0.15);
+        cone.vx = 2.0;
+        cone.vy = 2.0;
+        // The normal given the wrong way round still bounces it off.
+        cone.slide_until(
+            0.01,
+            9.81,
+            Some(Ahead {
+                gap: 0.0,
+                normal: Vec3::new(0.0, 1.0, 0.0),
+            }),
+        );
+        assert!(cone.vx > 1.9, "along the wall it goes on: {cone:?}");
+        assert!(cone.vy < 0.0, "into the wall it turned back: {cone:?}");
+        assert_eq!((cone.x, cone.y), (0.0, 0.0), "no further than the gap");
+    }
+
+    #[test]
+    fn a_floor_ahead_bounces_nothing() {
+        let mut cone = Slider::at(0.0, 0.0, 1.0, 0.15);
+        cone.vx = 1.0;
+        cone.bounce(Vec3::new(0.0, 0.0, 1.0));
+        assert_eq!((cone.vx, cone.vy), (1.0, 0.0));
+    }
+
+    #[test]
+    fn a_cone_knocks_a_cone_standing_in_its_way() {
+        let mut a = Slider::at(0.0, 0.0, 1.0, 0.15);
+        let mut b = Slider::at(0.25, 0.0, 1.0, 0.15);
+        a.vx = 2.0;
+        let impulse = knock(&mut a, &mut b).expect("they touch");
+        // Put apart, half each.
+        assert!((b.x - a.x - 0.3).abs() < 1e-12, "{a:?} {b:?}");
+        assert!((a.x + 0.025).abs() < 1e-12);
+        // Equal masses: the momentum kept, the bounce shared.
+        assert!((a.vx + b.vx - 2.0).abs() < 1e-12);
+        assert!((b.vx - 1.2).abs() < 1e-12 && (a.vx - 0.8).abs() < 1e-12);
+        assert!((impulse - 1.2).abs() < 1e-12);
+        // Parting now: a second knock gives nothing.
+        assert_eq!(knock(&mut a, &mut b).unwrap_or_default(), 0.0);
+    }
+
+    #[test]
+    fn cones_apart_are_not_knocked() {
+        let mut a = Slider::at(0.0, 0.0, 1.0, 0.15);
+        let mut b = Slider::at(0.31, 0.0, 1.0, 0.15);
+        a.vx = 2.0;
+        assert_eq!(knock(&mut a, &mut b), None);
+        assert_eq!((a.x, b.x, a.vx, b.vx), (0.0, 0.31, 2.0, 0.0));
+    }
+
+    #[test]
+    fn a_heavy_thing_barely_moves_for_a_light_one() {
+        let mut light = Slider::at(0.0, 0.0, 1.0, 0.15);
+        let mut heavy = Slider::at(0.29, 0.0, 49.0, 0.15);
+        light.vx = 2.0;
+        knock(&mut light, &mut heavy);
+        assert!(heavy.vx < 0.1, "{heavy:?}");
+        assert!(light.vx < 0.0, "the light one bounces back: {light:?}");
     }
 
     #[test]
