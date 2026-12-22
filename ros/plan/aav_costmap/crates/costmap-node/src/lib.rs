@@ -34,6 +34,7 @@ use ros_env::sensor_msgs::msg::{LaserScan, PointCloud2};
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
 use serde_json::Value;
+use watch_rclrs::Watch;
 
 /// How long the odometry is kept, s: a scan is placed at its own stamp.
 const ODOM_KEPT: f64 = 2.0;
@@ -157,24 +158,29 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         mounts: HashMap::new(),
         camera_heard: Arrival::new(),
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(core);
     // Held until exit: rclrs drops a subscription or timer with its handle.
     let mut keep: Vec<Box<dyn Any>> = vec![
-        Box::new(
-            worker.create_subscription(odom_topic.as_str(), |s: &mut Core, msg: Odometry| {
-                s.on_odom(&msg)
-            })?,
-        ),
-        Box::new(worker.create_subscription("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg))?),
+        Box::new(worker.create_subscription(
+            odom_topic.as_str(),
+            watch.worker_sub(&odom_topic, |s: &mut Core, msg: Odometry| s.on_odom(&msg)),
+        )?),
+        Box::new(worker.create_subscription(
+            "/tf",
+            watch.worker_sub("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg)),
+        )?),
         Box::new(worker.create_subscription(
             "/tf_static".keep_last(100).reliable().transient_local(),
-            |s: &mut Core, msg: TFMessage| s.on_tf_static(&msg),
+            watch.worker_sub("/tf_static", |s: &mut Core, msg: TFMessage| {
+                s.on_tf_static(&msg)
+            }),
         )?),
     ];
     if wants_map {
         keep.push(Box::new(worker.create_subscription(
             map_topic.as_str().keep_last(1).reliable().transient_local(),
-            |s: &mut Core, msg: OccupancyGrid| s.on_map(msg),
+            watch.worker_sub(&map_topic, |s: &mut Core, msg: OccupancyGrid| s.on_map(msg)),
         )?));
     }
     keep.push(Box::new(
@@ -184,25 +190,27 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                 .keep_last(1)
                 .reliable()
                 .transient_local(),
-            |s: &mut Core, msg: CostmapMsg| s.on_painted(&msg),
+            watch.worker_sub(&painted_topic, |s: &mut Core, msg: CostmapMsg| {
+                s.on_painted(&msg)
+            }),
         )?,
     ));
     if lanes {
         keep.push(Box::new(worker.create_subscription(
             route_topic.as_str(),
-            |s: &mut Core, msg: Path| s.on_route(&msg),
+            watch.worker_sub(&route_topic, |s: &mut Core, msg: Path| s.on_route(&msg)),
         )?));
     }
     if let Some(topic) = camera_topic {
         keep.push(Box::new(worker.create_subscription(
             topic.as_str(),
-            |s: &mut Core, msg: LaneGeometry| s.on_lanes(&msg),
+            watch.worker_sub(&topic, |s: &mut Core, msg: LaneGeometry| s.on_lanes(&msg)),
         )?));
     }
     if chunks {
         keep.push(Box::new(worker.create_subscription(
             ahead_topic.as_str(),
-            |s: &mut Core, msg: Path| s.on_ahead(&msg),
+            watch.worker_sub(&ahead_topic, |s: &mut Core, msg: Path| s.on_ahead(&msg)),
         )?));
     }
     for (topic, kind) in topics {
@@ -210,11 +218,15 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         match kind {
             Kind::Scan => keep.push(Box::new(worker.create_subscription(
                 topic.as_str().best_effort(),
-                move |s: &mut Core, msg: LaserScan| s.on_scan(&name, &msg),
+                watch.worker_sub(&topic, move |s: &mut Core, msg: LaserScan| {
+                    s.on_scan(&name, &msg)
+                }),
             )?)),
             Kind::Cloud => keep.push(Box::new(worker.create_subscription(
                 topic.as_str().best_effort(),
-                move |s: &mut Core, msg: PointCloud2| s.on_cloud(&name, &msg),
+                watch.worker_sub(&topic, move |s: &mut Core, msg: PointCloud2| {
+                    s.on_cloud(&name, &msg)
+                }),
             )?)),
         }
     }
@@ -222,7 +234,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         let period = Duration::from_secs_f64(1.0 / hz.max(0.1));
         keep.push(Box::new(worker.create_timer_repeating(
             period.node_time(),
-            move |s: &mut Core| s.tick(i),
+            watch.worker_timer(name, period, move |s: &mut Core| s.tick(i)),
         )?));
         // Nav2's ClearEntireCostmap, for the behaviour trees' recovery (the launch file
         // points bt_navigator's local clear here when the follower reads ours).
@@ -237,7 +249,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
     }
 
     executor.spin(SpinOptions::default()).first_error()?;
-    drop((keep, handles));
+    drop((keep, handles, watch));
     // A costmap's thread only ends on a panic while the node runs (its inbox stays open).
     if let Some(t) = threads.iter().find(|t: &&JoinHandle<()>| t.is_finished()) {
         bail!(

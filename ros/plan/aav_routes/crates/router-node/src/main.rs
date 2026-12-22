@@ -28,6 +28,9 @@
 //! A worker thread plans one route at a time (the router's HTTP and the /fromLL calls
 //! block it, not the executor); a destination that comes meanwhile is refused, as before.
 //! The logic is route-core's, checked against the Python modules' answers.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/street_router/health (DiagnosticArray, 1 Hz).
 
 use std::{
     path::PathBuf,
@@ -62,6 +65,7 @@ use route_core::{
     RouteError,
 };
 use serde_json::Value;
+use watch_rclrs::Watch;
 
 /// Our navigator's GPS waypoints action, under Nav2's name.
 const FOLLOW_GPS: &str = "/follow_gps_waypoints";
@@ -485,6 +489,7 @@ fn main() -> Result<()> {
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("street_router")?;
     let (settings, _params) = settings(&node)?;
+    let watch = Watch::new(&node)?;
 
     let mut campus = None;
     let mut campus_error = None;
@@ -557,37 +562,43 @@ fn main() -> Result<()> {
     let _fix = {
         let shared = Arc::clone(&shared);
         let topic = shared.settings.fix_topic.clone();
-        node.create_subscription(topic.as_str().sensor_data_qos(), move |msg: NavSatFix| {
-            // NO_FIX only: STATUS_UNKNOWN (-2) is the message's default, which some
-            // drivers leave; navsat_transform marks its fixes as GBAS.
-            if msg.status.status == STATUS_NO_FIX
-                || !(msg.latitude.is_finite() && msg.longitude.is_finite())
-            {
-                return;
-            }
-            let now = shared.now().0;
-            if let Ok(mut f) = shared.fix.lock() {
-                *f = Some((msg.latitude, msg.longitude, now));
-            }
-        })?
+        node.create_subscription(
+            topic.as_str().sensor_data_qos(),
+            watch.sub(&topic, move |msg: NavSatFix| {
+                // NO_FIX only: STATUS_UNKNOWN (-2) is the message's default, which some
+                // drivers leave; navsat_transform marks its fixes as GBAS.
+                if msg.status.status == STATUS_NO_FIX
+                    || !(msg.latitude.is_finite() && msg.longitude.is_finite())
+                {
+                    return;
+                }
+                let now = shared.now().0;
+                if let Ok(mut f) = shared.fix.lock() {
+                    *f = Some((msg.latitude, msg.longitude, now));
+                }
+            }),
+        )?
     };
     let _destination = {
         let (shared, jobs) = (Arc::clone(&shared), jobs.clone());
         node.create_subscription(
             "/drivers/nav/route/destination".keep_last(10),
-            move |msg: GeoPointStamped| {
-                shared.ask(
-                    &jobs,
-                    Job::To((msg.position.latitude, msg.position.longitude), None),
-                );
-            },
+            watch.sub(
+                "/drivers/nav/route/destination",
+                move |msg: GeoPointStamped| {
+                    shared.ask(
+                        &jobs,
+                        Job::To((msg.position.latitude, msg.position.longitude), None),
+                    );
+                },
+            ),
         )?
     };
     let _goal = {
         let (shared, jobs) = (Arc::clone(&shared), jobs.clone());
         node.create_subscription(
             "/drivers/nav/route/goal".keep_last(10),
-            move |msg: PoseStamped| {
+            watch.sub("/drivers/nav/route/goal", move |msg: PoseStamped| {
                 let frame = msg.header.frame_id.as_str();
                 let map = shared.settings.map_frame.as_str();
                 if !(frame.is_empty() || frame == map) {
@@ -605,14 +616,14 @@ fn main() -> Result<()> {
                     &jobs,
                     Job::MapPoint(msg.pose.position.x, msg.pose.position.y),
                 );
-            },
+            }),
         )?
     };
     let _place = {
         let (shared, jobs) = (Arc::clone(&shared), jobs.clone());
         node.create_subscription(
             "/drivers/nav/route/place".keep_last(10),
-            move |msg: StringMsg| {
+            watch.sub("/drivers/nav/route/place", move |msg: StringMsg| {
                 let Some(campus) = &shared.campus else {
                     shared.say("no route: places need router: campus", true);
                     return;
@@ -624,7 +635,7 @@ fn main() -> Result<()> {
                         shared.ask(&jobs, Job::To(place.target(), Some(place.name.clone())));
                     }
                 }
-            },
+            }),
         )?
     };
     let _follow = {

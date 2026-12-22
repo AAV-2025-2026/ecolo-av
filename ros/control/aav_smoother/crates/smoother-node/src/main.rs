@@ -28,6 +28,9 @@
 //!
 //! Not a lifecycle node: it runs from the start. The maths is the `car-smoother` crate;
 //! this file only moves messages.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/velocity_smoother/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 

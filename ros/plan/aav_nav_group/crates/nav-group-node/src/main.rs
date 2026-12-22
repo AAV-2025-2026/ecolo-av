@@ -17,6 +17,9 @@
 //!
 //! If one part stops (an error), the others are halted and the program exits with that
 //! error, so launch's respawn starts the whole group again. Ctrl-C halts every part.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/costmap/health, system/planner/health, system/navigator/health, system/velocity_smoother/health, system/mpc/health (DiagnosticArray, 1 Hz).
 
 use std::sync::{mpsc, Arc};
 use std::thread;

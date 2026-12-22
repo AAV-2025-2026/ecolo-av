@@ -41,6 +41,9 @@
 //!
 //! navigation.launch.py navigator:=own starts it, in place of bt_navigator and
 //! waypoint_follower. The maths is the `navigator` crate; this file only moves messages.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/navigator/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 

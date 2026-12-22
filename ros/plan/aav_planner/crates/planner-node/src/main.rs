@@ -83,6 +83,9 @@
 //!
 //! The maths is the `lattice-planner` crate; this file only moves messages. Each goal is
 //! planned on its own thread, on the newest costmap.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/planner/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 
