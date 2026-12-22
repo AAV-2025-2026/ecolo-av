@@ -31,6 +31,7 @@ use ros_env::nav_msgs::msg::Path;
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
 use serde_json::Value;
+use watch_rclrs::Watch;
 
 /// s: a /tf transform older than this is no pose (robot_localization sends at 30 Hz).
 const TRANSFORM_TIMEOUT: f64 = 1.0;
@@ -200,6 +201,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         person_heard: None,
         wide: false,
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(core);
     let full = if latched {
         costmap_topic
@@ -211,17 +213,23 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         costmap_topic.as_str().keep_last(1).reliable()
     };
     let mut keep: Vec<Box<dyn Any>> = vec![
-        Box::new(
-            worker.create_subscription(full, |s: &mut Core, msg: CostmapMsg| s.on_costmap(&msg))?,
-        ),
-        Box::new(worker.create_subscription("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg))?),
+        Box::new(worker.create_subscription(
+            full,
+            watch.worker_sub(&costmap_topic, |s: &mut Core, msg: CostmapMsg| {
+                s.on_costmap(&msg)
+            }),
+        )?),
+        Box::new(worker.create_subscription(
+            "/tf",
+            watch.worker_sub("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg)),
+        )?),
         // The behaviour's word: it waits behind something in the lane (TODO 0.8 5e).
-        Box::new(
-            worker
-                .create_subscription(BEHAVIOUR_TOPIC, |s: &mut Core, msg: DiagnosticStatus| {
-                    s.on_behaviour(&msg)
-                })?,
-        ),
+        Box::new(worker.create_subscription(
+            BEHAVIOUR_TOPIC,
+            watch.worker_sub(BEHAVIOUR_TOPIC, |s: &mut Core, msg: DiagnosticStatus| {
+                s.on_behaviour(&msg)
+            }),
+        )?),
     ];
     if !valid_service.is_empty() {
         keep.push(Box::new(worker.create_service::<IsPathValid, _>(
@@ -237,7 +245,9 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                     .keep_last(10)
                     .reliable()
                     .transient_local(),
-                |s: &mut Core, msg: CostmapUpdate| s.on_update(&msg),
+                watch.worker_sub(&updates_topic, |s: &mut Core, msg: CostmapUpdate| {
+                    s.on_update(&msg)
+                }),
             )?,
         ));
     }

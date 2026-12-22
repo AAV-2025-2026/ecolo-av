@@ -98,6 +98,9 @@
 //! after cmd_vel_nav is unchanged. The maths is the `mpc-core` crate (`Geared`); the map
 //! correction and Nav2's goal and progress checks are `follow-core`'s; this
 //! file only moves messages.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/mpc/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 

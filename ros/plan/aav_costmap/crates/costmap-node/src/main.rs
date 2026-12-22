@@ -72,6 +72,9 @@
 //! slow work (a new map on the campus: half a second) never holds up the local one. A
 //! thread still busy when its next inputs come skips to the newest (`skipped` on the
 //! status). A clear is handed over the same way and done before the next update.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/costmap/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Arc;
 

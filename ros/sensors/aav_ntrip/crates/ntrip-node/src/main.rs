@@ -18,6 +18,9 @@
 //! The login comes from AAV_NTRIP_USER and AAV_NTRIP_PASSWORD, or from credentials_file
 //! (user= and password= lines); never from a parameter, so it never lands in a launch
 //! file, a bag or `ros2 param dump`. The password is never logged.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/ntrip_client/health (DiagnosticArray, 1 Hz).
 
 use std::io::Write as _;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -36,6 +39,7 @@ use rclrs::*;
 use ros_env::rtcm_msgs::msg::Message as Rtcm;
 use ros_env::sensor_msgs::msg::NavSatFix;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// A position older than this isn't sent to the caster.
 const FIX_FRESH: Duration = Duration::from_secs(5);
@@ -120,6 +124,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("ntrip_client")?;
+    let watch = Watch::new(&node)?;
     let params = Params::declare(&node)?;
 
     let host = params.host.get().to_string();
@@ -183,7 +188,7 @@ fn main() -> Result<()> {
         let latest = Arc::clone(&latest);
         node.create_subscription(
             "sensors/gps/fix".keep_last(10).best_effort(),
-            move |fix: NavSatFix| {
+            watch.sub("sensors/gps/fix", move |fix: NavSatFix| {
                 let Some(q) = quality(fix.status.status) else {
                     return;
                 };
@@ -199,7 +204,7 @@ fn main() -> Result<()> {
                 };
                 *latest.lock().unwrap_or_else(PoisonError::into_inner) =
                     Some((gga, Instant::now()));
-            },
+            }),
         )?
     };
     let out: Publisher<Rtcm> = node.create_publisher("sensors/gps/rtcm")?;

@@ -30,6 +30,8 @@ peer-core = { path = "../peer-core" }
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
 # crowd reads its walkers and cones as JSON (tools/crowd.py writes them from a course file).
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -28,6 +28,9 @@
 //!             arguments (string array): "<slot> <name>:=<value>", the launch's own
 //!                                  arguments for each slot it left to the keeper; the
 //!                                  keeper holds exactly these slots
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/parts_keeper/health (DiagnosticArray, 1 Hz).
 
 use std::collections::{BTreeMap, HashSet};
 use std::os::unix::process::CommandExt as _;
@@ -41,6 +44,7 @@ use parts_node::{parts_msg, wall_now, PARTS_TOPIC};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{DataSource, Parts};
 use ros_env::aav_interfaces::srv::{SwapPart, SwapPart_Request, SwapPart_Response};
+use watch_rclrs::Watch;
 
 /// How often the keeper looks at its parts.
 const TICK: Duration = Duration::from_millis(100);
@@ -173,11 +177,12 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
     }
 
     let mut keep: Keep = Vec::new();
+    let watch = Watch::new(node)?;
     let i = Arc::clone(&inner);
     keep.push(Box::new(node.create_subscription(
         // One latched message per announcer: deep enough for them all.
         "/system/source".keep_last(50).reliable().transient_local(),
-        move |m: DataSource| {
+        watch.sub("/system/source", move |m: DataSource| {
             let entries = m
                 .sensors
                 .iter()
@@ -186,7 +191,7 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
             lock(&i)
                 .keeper
                 .hear_announcement(&m.announcer, entries, wall_now());
-        },
+        }),
     )?));
     let i = Arc::clone(&inner);
     keep.push(Box::new(node.create_service::<SwapPart, _>(
@@ -195,9 +200,11 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
     )?));
     let i = Arc::clone(&inner);
     // Wall time: it must tick before the simulator's clock starts.
-    keep.push(Box::new(
-        node.create_timer_repeating(TICK, move || lock(&i).tick())?,
-    ));
+    keep.push(Box::new(node.create_timer_repeating(
+        TICK,
+        watch.timer("tick", TICK, move || lock(&i).tick()),
+    )?));
+    keep.push(Box::new(watch));
     Ok((inner, keep))
 }
 

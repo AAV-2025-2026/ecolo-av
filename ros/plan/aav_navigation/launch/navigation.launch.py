@@ -168,13 +168,13 @@ import json
 import os
 import tempfile
 
-from aav_description import car_file, lane_map, tiles_link, vehicle
+from aav_description import car_file, lane_map, tiles_link, vehicle, watching
 from aav_lidar.scan import body_box
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction,
                             SetLaunchConfiguration)
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 from launch_ros.descriptions import ParameterFile
 from launch_ros.substitutions import FindPackageShare
 import yaml
@@ -519,11 +519,15 @@ def nodes(context):
     if no_layer_why:
         print(f'[navigation.launch.py] no lane layer: {no_layer_why}', flush=True)
 
+    # watch:=true, trace:=true (aav_watch): every watched Rust node here; from sim.launch.py
+    # or car.launch.py theirs already reach these nodes, and this adds nothing new.
+    actions = [SetParameter(name=name, value=True)
+               for name in watching.from_configurations(context.launch_configurations)]
     # The map, latched on /map (aav_costmap's map_server, in Nav2's map_server's place).
-    actions = [Node(package='aav_costmap', executable='map_server', name='map_server',
-                    output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
-                    parameters=[{'yaml_filename': map_yaml, 'topic_name': '/map',
-                                 'frame_id': 'map', 'use_sim_time': use_sim_time}])]
+    actions.append(Node(package='aav_costmap', executable='map_server', name='map_server',
+                        output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+                        parameters=[{'yaml_filename': map_yaml, 'topic_name': '/map',
+                                     'frame_id': 'map', 'use_sim_time': use_sim_time}]))
     if behaviour:
         # Not a lifecycle node; respawns, so a dead one comes back in DRIVE (sending 0.0).
         # behaviour_impl:=rust: the Rust port, the same name, topics and parameters; it
@@ -1108,5 +1112,8 @@ def generate_launch_description():
                                           "test lot's: maps/example_lot_amcl.yaml)"),
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('autostart', default_value='true'),
+        # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+          for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=nodes),
     ])

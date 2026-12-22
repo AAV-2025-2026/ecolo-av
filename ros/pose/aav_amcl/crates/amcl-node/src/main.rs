@@ -36,6 +36,9 @@
 //!
 //! Not a lifecycle node: it starts working when the map comes. The maths is `amcl-core`,
 //! with no ROS; this file only turns messages into calls.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/amcl/health (DiagnosticArray, 1 Hz).
 
 use std::{
     sync::Arc,
@@ -56,6 +59,7 @@ use ros_env::nav2_msgs::msg::{Particle as ParticleMsg, ParticleCloud};
 use ros_env::nav_msgs::msg::{OccupancyGrid, Odometry};
 use ros_env::sensor_msgs::msg::LaserScan;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// How often a repeated warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -115,23 +119,29 @@ fn main() -> Result<()> {
         pose: node.create_publisher("amcl_pose".keep_last(1).reliable().transient_local())?,
         particles: node.create_publisher("particle_cloud".sensor_data_qos())?,
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(state);
     let _scan = worker.create_subscription(
         scan_topic.as_ref().sensor_data_qos(),
-        |s: &mut State, msg: LaserScan| s.on_scan(&msg),
+        watch.worker_sub(&scan_topic, |s: &mut State, msg: LaserScan| s.on_scan(&msg)),
     )?;
     let _map = worker.create_subscription(
         map_topic.as_ref().keep_last(1).reliable().transient_local(),
-        |s: &mut State, msg: OccupancyGrid| s.on_map(&msg),
+        watch.worker_sub(&map_topic, |s: &mut State, msg: OccupancyGrid| {
+            s.on_map(&msg)
+        }),
     )?;
     let _initial = worker.create_subscription(
         "initialpose",
-        |s: &mut State, msg: PoseWithCovarianceStamped| s.on_initial_pose(&msg),
+        watch.worker_sub(
+            "initialpose",
+            |s: &mut State, msg: PoseWithCovarianceStamped| s.on_initial_pose(&msg),
+        ),
     )?;
-    let _odom = worker
-        .create_subscription(odom_topic.as_ref(), |s: &mut State, msg: Odometry| {
-            s.on_odom(&msg)
-        })?;
+    let _odom = worker.create_subscription(
+        odom_topic.as_ref(),
+        watch.worker_sub(&odom_topic, |s: &mut State, msg: Odometry| s.on_odom(&msg)),
+    )?;
 
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());

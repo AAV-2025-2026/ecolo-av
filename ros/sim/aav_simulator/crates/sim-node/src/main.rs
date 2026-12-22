@@ -139,6 +139,9 @@
 //! It stops on SIGINT, SIGTERM or SIGHUP, and when the process that started it dies (a
 //! launch killed with SIGKILL); a stop that hangs ends the process anyway after 1.5 s
 //! (sim-core's lifeline.rs). tests/stops.rs checks both.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/simulator/health (DiagnosticArray, 1 Hz).
 
 use std::{
     path::PathBuf,
@@ -194,6 +197,7 @@ use sim_core::springs::CarSprings;
 use sim_core::urdf::{Robot, Urdf};
 use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     // Before anything slow: a parent that dies while this starts must still be seen.
@@ -566,19 +570,21 @@ fn main() -> Result<()> {
         "vehicle/sim/set_jacks",
         move |request: SetBool_Request| set_jacks(&lifting, &jacks_logger, &request),
     )?;
+    let watch = Watch::new(&node)?;
     let latest = Arc::clone(&shared);
     // Our car: sim_adapter's twist. A robot: level B's /control/sim/cmd_vel, stale after 0.2 s.
     let _cmd = if physics == Physics::CarModel {
-        Some(
-            node.create_subscription("vehicle/sim/cmd_vel", move |msg: Twist| {
+        Some(node.create_subscription(
+            "vehicle/sim/cmd_vel",
+            watch.sub("vehicle/sim/cmd_vel", move |msg: Twist| {
                 if let Ok(mut s) = latest.lock() {
                     s.command = Command::Twist {
                         speed: msg.linear.x,
                         yaw_rate: msg.angular.z,
                     };
                 }
-            })?,
-        )
+            }),
+        )?)
     } else {
         None
     };
@@ -588,7 +594,7 @@ fn main() -> Result<()> {
     } else {
         Some(node.create_subscription(
             "/control/sim/cmd_vel".reliable().keep_last(1),
-            move |msg: TwistStamped| {
+            watch.sub("/control/sim/cmd_vel", move |msg: TwistStamped| {
                 if let Ok(mut s) = heard.lock() {
                     let t = &msg.twist;
                     s.heard = Some(HeardTwist {
@@ -597,7 +603,7 @@ fn main() -> Result<()> {
                         at_ns: s.sim_ns,
                     });
                 }
-            },
+            }),
         )?)
     };
     let spawning = Arc::clone(&shared);
@@ -635,9 +641,9 @@ fn main() -> Result<()> {
             let gate = Arc::clone(gate);
             Some(node.create_subscription(
                 "vehicle/sim/cameras/free_until",
-                move |msg: Clock| {
+                watch.sub("vehicle/sim/cameras/free_until", move |msg: Clock| {
                     gate.free_until(node::nanoseconds(msg.clock.sec, msg.clock.nanosec));
-                },
+                }),
             )?)
         }
         None => None,

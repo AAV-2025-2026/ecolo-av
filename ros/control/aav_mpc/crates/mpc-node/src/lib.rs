@@ -31,6 +31,7 @@ use ros_env::std_msgs::msg::{Bool, Header};
 use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::visualization_msgs::msg::Marker;
 use spine_core::speed_loop::SpeedLoopProfile;
+use watch_rclrs::Watch;
 
 /// The name on the status topic and in the launch's `tracker:=`.
 const TRACKER: &str = "mpc";
@@ -156,36 +157,43 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         config: config.clone(),
     };
 
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(core);
-    let _odom = worker
-        .create_subscription(config.odom_topic.as_str(), |s: &mut Core, msg: Odometry| {
+    let _odom = worker.create_subscription(
+        config.odom_topic.as_str(),
+        watch.worker_sub(&config.odom_topic, |s: &mut Core, msg: Odometry| {
             s.on_odom(&msg)
-        })?;
-    let _tf = worker.create_subscription("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg))?;
+        }),
+    )?;
+    let _tf = worker.create_subscription(
+        "/tf",
+        watch.worker_sub("/tf", |s: &mut Core, msg: TFMessage| s.on_tf(&msg)),
+    )?;
     // The round things to keep off: the ghost's markers (barriers.topic) and what the
     // lidar sees (barriers.things_topic); an empty name reads nothing.
     let barriers = config.barriers.as_ref();
     let _markers = match barriers.filter(|b| !b.topic.is_empty()) {
-        Some(b) => Some(
-            worker.create_subscription(b.topic.as_str(), |s: &mut Core, msg: Marker| {
-                s.on_marker(&msg)
-            })?,
-        ),
+        Some(b) => Some(worker.create_subscription(
+            b.topic.as_str(),
+            watch.worker_sub(&b.topic, |s: &mut Core, msg: Marker| s.on_marker(&msg)),
+        )?),
         None => None,
     };
     let _seen = match barriers.filter(|b| !b.things_topic.is_empty()) {
-        Some(b) => Some(
-            worker
-                .create_subscription(b.things_topic.as_str(), |s: &mut Core, msg: ThingsMsg| {
-                    s.on_things(&msg)
-                })?,
-        ),
+        Some(b) => Some(worker.create_subscription(
+            b.things_topic.as_str(),
+            watch.worker_sub(&b.things_topic, |s: &mut Core, msg: ThingsMsg| {
+                s.on_things(&msg)
+            }),
+        )?),
         None => None,
     };
     let _virtual_seen = match barriers.filter(|b| !b.virtual_things_topic.is_empty()) {
         Some(b) => Some(worker.create_subscription(
             b.virtual_things_topic.as_str(),
-            |s: &mut Core, msg: ThingsMsg| s.on_virtual_things(&msg),
+            watch.worker_sub(&b.virtual_things_topic, |s: &mut Core, msg: ThingsMsg| {
+                s.on_virtual_things(&msg)
+            }),
         )?),
         None => None,
     };
@@ -196,7 +204,10 @@ pub fn run(executor: &mut Executor) -> Result<()> {
     } else {
         Some(worker.create_subscription(
             config.trajectory_topic.as_str(),
-            |s: &mut Core, msg: TrajectoryMsg| s.on_trajectory(&msg),
+            watch.worker_sub(
+                &config.trajectory_topic,
+                |s: &mut Core, msg: TrajectoryMsg| s.on_trajectory(&msg),
+            ),
         )?)
     };
     // The behaviour's holds (navigation.launch.py names the topic with behaviour:=true).
@@ -205,11 +216,16 @@ pub fn run(executor: &mut Executor) -> Result<()> {
     } else {
         Some(worker.create_subscription(
             config.road_ahead_topic.as_str(),
-            |s: &mut Core, msg: RoadAhead| s.on_road_ahead(&msg),
+            watch.worker_sub(&config.road_ahead_topic, |s: &mut Core, msg: RoadAhead| {
+                s.on_road_ahead(&msg)
+            }),
         )?)
     };
     let period = Duration::from_secs_f64(1.0 / config.rate_hz);
-    let _tick = worker.create_timer_repeating(period.node_time(), |s: &mut Core| s.tick())?;
+    let _tick = worker.create_timer_repeating(
+        period.node_time(),
+        watch.worker_timer("control", period, |s: &mut Core| s.tick()),
+    )?;
 
     let goals = worker.clone();
     let _server = node.create_action_server::<FollowPath, _>(

@@ -33,6 +33,9 @@
 //! Parameters  config/pose_check.yaml (pose-check-core's Settings), rate_hz
 //!
 //! Every hand-over and every seed is logged. The logic is pose-check-core, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/pose_check/health (DiagnosticArray, 1 Hz).
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -48,6 +51,7 @@ use ros_env::geometry_msgs::msg::{
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::NavSatFix;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -282,42 +286,58 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
         seed: node.create_publisher("localization/ndt/initial_pose")?,
     }));
     let mut keep: Vec<Box<dyn std::any::Any>> = Vec::new();
+    let watch = Watch::new(node)?;
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "localization/ndt/pose",
-        move |m: PoseWithCovarianceStamped| lock(&s).on_ndt(m),
+        watch.sub(
+            "localization/ndt/pose",
+            move |m: PoseWithCovarianceStamped| lock(&s).on_ndt(m),
+        ),
     )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "localization/ndt/status",
-        move |m: DiagnosticStatus| lock(&s).on_ndt_status(m),
+        watch.sub("localization/ndt/status", move |m: DiagnosticStatus| {
+            lock(&s).on_ndt_status(m)
+        }),
     )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "localization/gps/odom",
-        move |m: Odometry| lock(&s).on_gps(m),
+        watch.sub("localization/gps/odom", move |m: Odometry| {
+            lock(&s).on_gps(m)
+        }),
     )?));
     let s = Arc::clone(&state);
-    keep.push(Box::new(
-        node.create_subscription("sensors/gps/fix", move |m: NavSatFix| lock(&s).on_fix(m))?,
-    ));
+    keep.push(Box::new(node.create_subscription(
+        "sensors/gps/fix",
+        watch.sub("sensors/gps/fix", move |m: NavSatFix| lock(&s).on_fix(m)),
+    )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "localization/amcl/pose",
-        move |m: PoseWithCovarianceStamped| lock(&s).on_amcl(m),
+        watch.sub(
+            "localization/amcl/pose",
+            move |m: PoseWithCovarianceStamped| lock(&s).on_amcl(m),
+        ),
     )?));
     let s = Arc::clone(&state);
     keep.push(Box::new(node.create_subscription(
         "localization/odom/global",
-        move |m: Odometry| lock(&s).checker.heading(pose2(&m.pose.pose).yaw),
+        watch.sub("localization/odom/global", move |m: Odometry| {
+            lock(&s).checker.heading(pose2(&m.pose.pose).yaw)
+        }),
     )?));
     let s = Arc::clone(&state);
     // Wall time for the timer: it ticks before the simulator's clock starts too.
+    let every = Duration::from_secs_f64(1.0 / hz);
     keep.push(Box::new(node.create_timer_repeating(
-        Duration::from_secs_f64(1.0 / hz),
-        move || lock(&s).tick(),
+        every,
+        watch.timer("tick", every, move || lock(&s).tick()),
     )?));
     keep.push(Box::new(state));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
 

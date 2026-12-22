@@ -30,7 +30,7 @@ The antenna's place is vehicle.yaml's gps_link. sim_gps subscribes vehicle/sim/n
 (aav_sim_models sim_gps.py).
 """
 
-from aav_description import vehicle
+from aav_description import vehicle, watching
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -59,7 +59,18 @@ def gps_nodes(context):
     return [Node(package='aav_sim_nodes', executable='sim_gps', name='sim_gps', namespace='/',
                  parameters=[{'antenna_x': float(mount[0]), 'antenna_y': float(mount[1]),
                               'announce_delay': delay, **noise},
-                             {'use_sim_time': sim_time}])]
+                             {'use_sim_time': sim_time}, watched(context)])]
+
+
+def watched(context):
+    """
+    Return watch:= and trace:= as node parameters (aav_watch).
+
+    The parts keeper's own launch of this file is out of sim.launch.py's SetParameter's
+    reach, so they come as its arguments; not declared here, so a parent's reach it too.
+    """
+    return watching.node_parameters(
+        watching.from_configurations(context.launch_configurations))
 
 
 def generate_launch_description():

@@ -17,6 +17,8 @@ ctrlc = { version = "3", features = ["termination"] }
 rclrs = "0.8"
 # The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
 ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
 stream-core = { path = "../stream-core" }
 
 [lints]

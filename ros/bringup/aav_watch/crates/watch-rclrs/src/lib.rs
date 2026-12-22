@@ -35,7 +35,7 @@ use std::time::{Duration, Instant};
 
 use rclrs::{
     log_warn, IntoPrimitiveOptions, MessageInfo, Node, Publisher, QoSReliabilityPolicy, RclrsError,
-    Timer,
+    ReadOnlyParameter, Timer,
 };
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::diagnostic_msgs::msg::{DiagnosticArray, DiagnosticStatus, KeyValue};
@@ -106,10 +106,20 @@ impl Inner {
     }
 }
 
-/// One node's watch: wrap its callbacks with it. Cheap to clone.
+/// The three parameters, kept: rclrs 0.8 undeclares a parameter when its handle drops
+/// (issue 720), and `ros2 param get <node> watch` should still answer.
+struct Params {
+    watch: ReadOnlyParameter<bool>,
+    trace: ReadOnlyParameter<bool>,
+    trace_dir: ReadOnlyParameter<Arc<str>>,
+}
+
+/// One node's watch: wrap its callbacks with it, and keep it as long as the node. Cheap
+/// to clone.
 #[derive(Clone)]
 pub struct Watch {
     inner: Arc<Inner>,
+    _params: Arc<Params>,
     _tick: Option<(Publisher<DiagnosticArray>, Timer)>,
 }
 
@@ -142,28 +152,28 @@ impl From<RclrsError> for WatchError {
     }
 }
 
-fn flag(node: &Node, name: &str) -> Result<bool, WatchError> {
+fn flag(node: &Node, name: &str) -> Result<ReadOnlyParameter<bool>, WatchError> {
     node.declare_parameter::<bool>(name)
         .default(false)
         .read_only()
-        .map(|p| p.get())
         .map_err(|e| WatchError::Parameter(format!("{name}: {e}")))
 }
 
-fn trace_dir(node: &Node) -> Result<PathBuf, WatchError> {
-    let dir = node
-        .declare_parameter::<Arc<str>>("trace_dir")
+fn trace_dir_param(node: &Node) -> Result<ReadOnlyParameter<Arc<str>>, WatchError> {
+    node.declare_parameter::<Arc<str>>("trace_dir")
         .default("".into())
         .read_only()
-        .map(|p| p.get())
-        .map_err(|e| WatchError::Parameter(format!("trace_dir: {e}")))?;
-    Ok(if dir.is_empty() {
+        .map_err(|e| WatchError::Parameter(format!("trace_dir: {e}")))
+}
+
+fn trace_dir(dir: &str) -> PathBuf {
+    if dir.is_empty() {
         std::env::var_os("HOME")
             .map_or_else(|| PathBuf::from("."), PathBuf::from)
             .join("aav-tests/trace")
     } else {
-        PathBuf::from(&*dir)
-    })
+        PathBuf::from(dir)
+    }
 }
 
 fn open_trace(
@@ -221,9 +231,14 @@ impl Watch {
     /// # Errors
     /// A parameter, the publisher, the timer or the trace file.
     pub fn new(node: &Node) -> Result<Self, WatchError> {
-        let trace = flag(node, "trace")?;
-        let on = flag(node, "watch")? || trace;
-        let dir = trace_dir(node)?;
+        let params = Arc::new(Params {
+            trace: flag(node, "trace")?,
+            watch: flag(node, "watch")?,
+            trace_dir: trace_dir_param(node)?,
+        });
+        let trace = params.trace.get();
+        let on = params.watch.get() || trace;
+        let dir = trace_dir(&params.trace_dir.get());
         let name = node.name();
         let state = State {
             watcher: Watcher::new(Instant::now()),
@@ -238,7 +253,11 @@ impl Watch {
             state: Mutex::new(state),
         });
         if !on {
-            return Ok(Self { inner, _tick: None });
+            return Ok(Self {
+                inner,
+                _params: params,
+                _tick: None,
+            });
         }
         let topic = format!("/system/{name}/health");
         let publisher: Publisher<DiagnosticArray> = node.create_publisher(
@@ -267,6 +286,7 @@ impl Watch {
         })?;
         Ok(Self {
             inner,
+            _params: params,
             _tick: Some((publisher, timer)),
         })
     }

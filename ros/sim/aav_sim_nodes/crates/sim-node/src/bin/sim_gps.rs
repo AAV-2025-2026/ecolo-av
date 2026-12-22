@@ -23,6 +23,9 @@
 //!             nan, jump, drift: live), seed (5: the velocity's noise), source (sim or
 //!             stands), announce_delay (0 s)
 //! No services, no calls. One process of its own.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/sim_gps/health (DiagnosticArray, 1 Hz).
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -37,6 +40,7 @@ use sim_node::{announce, seconds, shared, spin, FaultParam, Source};
 use sim_parts::fault::{jumped, Change, Mode, Sensor, JUMP_NORTH};
 use sim_parts::gps::{antenna_velocity, has_fix, position_covariance, simulator_says, yaw_of};
 use sim_parts::Noise;
+use watch_rclrs::Watch;
 
 struct Gps {
     fault: FaultParam<NavSatFix>,
@@ -61,6 +65,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let executor = context.create_basic_executor();
     let node = executor.create_node("sim_gps")?;
+    let watch = Watch::new(&node)?;
     let gps_std: ReadOnlyParameter<f64> = node
         .declare_parameter("gps_stddev")
         .default(0.5)
@@ -91,56 +96,62 @@ fn main() -> Result<()> {
     let vel_pub =
         node.create_publisher::<TwistWithCovarianceStamped>("sensors/gps/fix_velocity")?;
     let truthful = state.clone();
-    let _truth = node.create_subscription("/vehicle/sim/truth", move |msg: Odometry| {
-        if let Ok(mut s) = truthful.lock() {
-            s.truth = Some(msg);
-        }
-    })?;
+    let _truth = node.create_subscription(
+        "/vehicle/sim/truth",
+        watch.sub("/vehicle/sim/truth", move |msg: Odometry| {
+            if let Ok(mut s) = truthful.lock() {
+                s.truth = Some(msg);
+            }
+        }),
+    )?;
     let logger = node.logger().clone();
-    let _navsat = node.create_subscription("vehicle/sim/navsat", move |mut msg: NavSatFix| {
-        let Ok(mut s) = state.lock() else { return };
-        s.count += 1;
-        if s.count % every.get().max(1).unsigned_abs() != 0 {
-            return;
-        }
-        msg.header.frame_id = "gps_link".into();
-        if !simulator_says(msg.position_covariance_type) {
-            msg.status.status = NavSatStatus::STATUS_FIX;
-            msg.position_covariance = position_covariance(stddev);
-            msg.position_covariance_type = NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
-        }
-        let stamp = msg.header.stamp.clone();
-        let Some(mut out) = s.fault.apply(msg, seconds(&stamp), change) else {
-            return;
-        };
-        out.header.stamp = stamp.clone(); // a frozen sensor still looks alive
-        let fixed = has_fix(out.status.status);
-        if let Err(e) = fix_pub.publish(out) {
-            log_warn!(&logger, "the GPS: {e}");
-        }
-        let healthy = matches!(s.fault.mode(), Mode::Ok | Mode::Drift);
-        let Some(truth) = s.truth.clone().filter(|_| healthy && fixed) else {
-            return;
-        };
-        let q = &truth.pose.pose.orientation;
-        let t = &truth.twist.twist;
-        let (east, north) =
-            antenna_velocity(yaw_of(q.x, q.y, q.z, q.w), t.linear.x, t.angular.z, antenna);
-        let mut vel = TwistWithCovarianceStamped::default();
-        vel.header.stamp = stamp;
-        vel.header.frame_id = "gps_link".into();
-        // East, north and up, each with the receiver's noise (none at 0 m/s).
-        vel.twist.twist.linear.x = east + s.noise.gauss(speed_std);
-        vel.twist.twist.linear.y = north + s.noise.gauss(speed_std);
-        vel.twist.twist.linear.z = s.noise.gauss(speed_std);
-        for i in [0, 7, 14] {
-            vel.twist.covariance[i] = speed_std * speed_std;
-        }
-        vel.twist.covariance[21] = -1.0; // no turn rate, as ublox_gps
-        if let Err(e) = vel_pub.publish(vel) {
-            log_warn!(&logger, "the GPS's velocity: {e}");
-        }
-    })?;
+    let _navsat = node.create_subscription(
+        "vehicle/sim/navsat",
+        watch.sub("vehicle/sim/navsat", move |mut msg: NavSatFix| {
+            let Ok(mut s) = state.lock() else { return };
+            s.count += 1;
+            if s.count % every.get().max(1).unsigned_abs() != 0 {
+                return;
+            }
+            msg.header.frame_id = "gps_link".into();
+            if !simulator_says(msg.position_covariance_type) {
+                msg.status.status = NavSatStatus::STATUS_FIX;
+                msg.position_covariance = position_covariance(stddev);
+                msg.position_covariance_type = NavSatFix::COVARIANCE_TYPE_DIAGONAL_KNOWN;
+            }
+            let stamp = msg.header.stamp.clone();
+            let Some(mut out) = s.fault.apply(msg, seconds(&stamp), change) else {
+                return;
+            };
+            out.header.stamp = stamp.clone(); // a frozen sensor still looks alive
+            let fixed = has_fix(out.status.status);
+            if let Err(e) = fix_pub.publish(out) {
+                log_warn!(&logger, "the GPS: {e}");
+            }
+            let healthy = matches!(s.fault.mode(), Mode::Ok | Mode::Drift);
+            let Some(truth) = s.truth.clone().filter(|_| healthy && fixed) else {
+                return;
+            };
+            let q = &truth.pose.pose.orientation;
+            let t = &truth.twist.twist;
+            let (east, north) =
+                antenna_velocity(yaw_of(q.x, q.y, q.z, q.w), t.linear.x, t.angular.z, antenna);
+            let mut vel = TwistWithCovarianceStamped::default();
+            vel.header.stamp = stamp;
+            vel.header.frame_id = "gps_link".into();
+            // East, north and up, each with the receiver's noise (none at 0 m/s).
+            vel.twist.twist.linear.x = east + s.noise.gauss(speed_std);
+            vel.twist.twist.linear.y = north + s.noise.gauss(speed_std);
+            vel.twist.twist.linear.z = s.noise.gauss(speed_std);
+            for i in [0, 7, 14] {
+                vel.twist.covariance[i] = speed_std * speed_std;
+            }
+            vel.twist.covariance[21] = -1.0; // no turn rate, as ublox_gps
+            if let Err(e) = vel_pub.publish(vel) {
+                log_warn!(&logger, "the GPS's velocity: {e}");
+            }
+        }),
+    )?;
 
     let (source, _source_p) = Source::declare(
         &node,

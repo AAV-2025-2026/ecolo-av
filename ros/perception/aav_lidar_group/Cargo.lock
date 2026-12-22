@@ -297,6 +297,7 @@ dependencies = [
  "radar-clustering",
  "rclrs",
  "ros-env",
+ "watch-rclrs",
 ]
 
 [[package]]
@@ -730,6 +731,7 @@ dependencies = [
  "ros-env",
  "things-node",
  "voxels-node",
+ "watch-rclrs",
 ]
 
 [[package]]
@@ -748,6 +750,7 @@ dependencies = [
  "lidar-scan",
  "rclrs",
  "ros-env",
+ "watch-rclrs",
 ]
 
 [[package]]
@@ -1400,6 +1403,7 @@ dependencies = [
  "rclrs",
  "ros-env",
  "voxels",
+ "watch-rclrs",
 ]
 
 [[package]]

@@ -19,6 +19,9 @@
 //! Serves      /world/virtual/switch        std_srvs/SetBool: on only while standing, off
 //!                                          any time
 //! Calls nothing. The logic is `peer-core` `things`.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/virtual_things/health (DiagnosticArray, 1 Hz).
 
 use std::{sync::Arc, time::Duration};
 
@@ -37,6 +40,7 @@ use ros_env::sensor_msgs::msg::LaserScan;
 use ros_env::std_msgs::msg::{ColorRGBA, Header};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
+use watch_rclrs::Watch;
 
 /// s: the bodies kept after world_link goes quiet, then the list empties ("link lost").
 const LINK_LOST: f64 = 2.0;
@@ -271,6 +275,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("virtual_things")?;
+    let watch = Watch::new(&node)?;
     let number = |name: &str, default: f64| -> Result<f64> {
         Ok(node
             .declare_parameter(name)
@@ -317,13 +322,16 @@ fn main() -> Result<()> {
         logger: node.logger().clone(),
     };
     let worker = node.create_worker(state);
-    let _bodies =
-        worker.create_subscription("/world/virtual/bodies", |s: &mut State, m: Bodies| {
+    let _bodies = worker.create_subscription(
+        "/world/virtual/bodies",
+        watch.worker_sub("/world/virtual/bodies", |s: &mut State, m: Bodies| {
             s.bodies = m.bodies.iter().map(body_from).collect();
             s.bodies_time = s.now();
-        })?;
-    let _global =
-        worker.create_subscription("/localization/odom/global", |s: &mut State, m: Odometry| {
+        }),
+    )?;
+    let _global = worker.create_subscription(
+        "/localization/odom/global",
+        watch.worker_sub("/localization/odom/global", |s: &mut State, m: Odometry| {
             let p = &m.pose.pose;
             s.global = Some((
                 p.position.x,
@@ -331,13 +339,16 @@ fn main() -> Result<()> {
                 yaw_of(&p.orientation),
                 seconds(&m.header.stamp).0,
             ));
-        })?;
-    let _local =
-        worker.create_subscription("/localization/odom/local", |s: &mut State, m: Odometry| {
+        }),
+    )?;
+    let _local = worker.create_subscription(
+        "/localization/odom/local",
+        watch.worker_sub("/localization/odom/local", |s: &mut State, m: Odometry| {
             let p = &m.pose.pose;
             s.local = Some((p.position.x, p.position.y, yaw_of(&p.orientation)));
             s.speed = m.twist.twist.linear.x;
-        })?;
+        }),
+    )?;
     let _switch = worker.create_service::<SetBool, _>(
         "/world/virtual/switch",
         |s: &mut State, request: SetBool_Request| {
@@ -358,9 +369,9 @@ fn main() -> Result<()> {
     )?;
     let _tick = worker.create_timer_repeating(
         Duration::from_millis(100).node_time(),
-        |s: &mut State| {
+        watch.worker_timer("tick", Duration::from_millis(100), |s: &mut State| {
             s.tick();
-        },
+        }),
     )?;
     log_info!(
         node.logger(),

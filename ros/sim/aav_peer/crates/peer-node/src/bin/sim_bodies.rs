@@ -10,6 +10,9 @@
 //!             /vehicle/sim/delete_entity (DeleteEntity): a body gone from the list
 //!
 //! The logic is `peer-core` `placing`. Collisions are judged by each Ravensim on its own.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/sim_bodies/health (DiagnosticArray, 1 Hz).
 
 use std::sync::{
     mpsc::{self, Receiver, Sender},
@@ -30,6 +33,7 @@ use ros_env::simulation_interfaces::srv::{
     SetEntityState_Response, SpawnEntity, SpawnEntity_Request, SpawnEntity_Response,
 };
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 const SPAWN: &str = "/vehicle/sim/spawn_entity";
 const SET_STATE: &str = "/vehicle/sim/set_entity_state";
@@ -134,6 +138,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("sim_bodies")?;
+    let watch = Watch::new(&node)?;
     let number = |name: &str, default: f64| -> Result<ReadOnlyParameter<f64>> {
         Ok(node.declare_parameter(name).default(default).read_only()?)
     };
@@ -154,20 +159,23 @@ fn main() -> Result<()> {
     };
     let placing = Arc::new(Mutex::new((Placing::new(car), lost_rx)));
     // world_link sends at 10 Hz: every message is one round of orders.
-    let _bodies = node.create_subscription("/world/virtual/bodies", move |m: Bodies| {
-        let bodies: Vec<Body> = m.bodies.iter().map(body_from).collect();
-        let orders = {
-            let mut guard = placing.lock().unwrap_or_else(PoisonError::into_inner);
-            let (placing, lost) = &mut *guard;
-            for name in lost.try_iter() {
-                placing.lost(&name);
+    let _bodies = node.create_subscription(
+        "/world/virtual/bodies",
+        watch.sub("/world/virtual/bodies", move |m: Bodies| {
+            let bodies: Vec<Body> = m.bodies.iter().map(body_from).collect();
+            let orders = {
+                let mut guard = placing.lock().unwrap_or_else(PoisonError::into_inner);
+                let (placing, lost) = &mut *guard;
+                for name in lost.try_iter() {
+                    placing.lost(&name);
+                }
+                placing.orders(&bodies)
+            };
+            for order in orders {
+                calls.send(order);
             }
-            placing.orders(&bodies)
-        };
-        for order in orders {
-            calls.send(order);
-        }
-    })?;
+        }),
+    )?;
     log_info!(
         node.logger(),
         "sim_bodies: other peers' bodies into this Ravensim (/world/virtual/bodies)"

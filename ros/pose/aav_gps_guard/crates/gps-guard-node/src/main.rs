@@ -11,7 +11,9 @@
 //!
 //! Parameters  cov_scale (1.0: the covariance as navsat says, bit for bit; 3: the EKF
 //!             trusts the GPS 3 times less in sigma; at least 1, read once;
-//!             `gps_cov_scale:=`, the world-systems design's league choice C)
+//!             `gps_cov_scale:=`, the world-systems design's league choice C); watch,
+//!             trace, trace_dir: aav_watch's (all off by default; with watch:=true it also
+//!             publishes system/gps_guard/health, 1 Hz)
 //!
 //! Both topics reliable, depth 10, as navsat_transform's and the EKF's.
 
@@ -22,6 +24,7 @@ use anyhow::Result;
 use gps_guard_core::{check, CovScale, Verdict};
 use rclrs::*;
 use ros_env::nav_msgs::msg::Odometry;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -35,33 +38,39 @@ fn main() -> Result<()> {
     let out: Publisher<Odometry> = node.create_publisher("localization/gps/odom")?;
     let logger = node.logger().clone();
     let held = Arc::new(Mutex::new(0_u64));
-    let _sub = node.create_subscription("localization/navsat/odom", move |mut msg: Odometry| {
-        let p = &msg.pose.pose.position;
-        let q = &msg.pose.pose.orientation;
-        match check((p.x, p.y), (q.x, q.y, q.z, q.w)) {
-            Verdict::Pass => {
-                scale.apply(&mut msg.pose.covariance);
-                if let Err(e) = out.publish(msg) {
+    let watch = Watch::new(&node)?;
+    let sent = watch.clone();
+    let _sub = node.create_subscription(
+        "localization/navsat/odom",
+        watch.sub("localization/navsat/odom", move |mut msg: Odometry| {
+            let p = &msg.pose.pose.position;
+            let q = &msg.pose.pose.orientation;
+            match check((p.x, p.y), (q.x, q.y, q.z, q.w)) {
+                Verdict::Pass => {
+                    scale.apply(&mut msg.pose.covariance);
+                    match out.publish(msg) {
+                        Ok(()) => sent.published("localization/gps/odom"),
+                        Err(e) => log_warn!(
+                            logger.throttle(Duration::from_secs(2)),
+                            "localization/gps/odom: {e}"
+                        ),
+                    }
+                }
+                Verdict::Placeholder => {
+                    let mut n = held
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    *n += 1;
                     log_warn!(
-                        logger.throttle(Duration::from_secs(2)),
-                        "localization/gps/odom: {e}"
+                        logger.throttle(Duration::from_secs(5)),
+                        "held back navsat_transform's placeholder (the map's origin: it had no \
+                     map -> base_link yet), {} so far",
+                        *n
                     );
                 }
             }
-            Verdict::Placeholder => {
-                let mut n = held
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                *n += 1;
-                log_warn!(
-                    logger.throttle(Duration::from_secs(5)),
-                    "held back navsat_transform's placeholder (the map's origin: it had no \
-                     map -> base_link yet), {} so far",
-                    *n
-                );
-            }
-        }
-    })?;
+        }),
+    )?;
     log_info!(
         node.logger(),
         "gps_guard: localization/navsat/odom -> localization/gps/odom, navsat's placeholders \

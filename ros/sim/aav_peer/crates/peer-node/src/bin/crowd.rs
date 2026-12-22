@@ -13,6 +13,9 @@
 //! `walkers`: JSON, `[{"id", "path": [[x, y], ...], "speed", "start_after", "then"}]`, map
 //! frame. `cones`: JSON, `[[x, y], ...]`. GO is the moment the crowd starts: a walker
 //! appears `start_after` s later. The physics is `peer-core` (`Walker`, `Still`).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/crowd/health (DiagnosticArray, 1 Hz).
 
 use std::{
     sync::{
@@ -35,6 +38,7 @@ use peer_node::{
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{PeerInfo, WorldBodies};
 use serde::Deserialize;
+use watch_rclrs::Watch;
 
 const TICK: Duration = Duration::from_millis(50);
 
@@ -103,6 +107,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let executor = context.create_basic_executor();
     let node = executor.create_node("crowd")?;
+    let watch = Watch::new(&node)?;
     let text = |name: &str, default: &str| -> Result<Arc<str>> {
         Ok(node
             .declare_parameter(name)
@@ -154,12 +159,15 @@ fn main() -> Result<()> {
     })));
     let _notes = {
         let table = Arc::clone(&table);
-        world_node.create_subscription(peers_qos(WORLD_PEERS), move |m: PeerInfo| {
-            let _ = table
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .hear_note(note_from(&m), wall());
-        })?
+        world_node.create_subscription(
+            peers_qos(WORLD_PEERS),
+            watch.sub(WORLD_PEERS, move |m: PeerInfo| {
+                let _ = table
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hear_note(note_from(&m), wall());
+            }),
+        )?
     };
     let bodies_out = world_node.create_publisher::<WorldBodies>(bodies_qos(WORLD_BODIES))?;
     let notes_out = world_node

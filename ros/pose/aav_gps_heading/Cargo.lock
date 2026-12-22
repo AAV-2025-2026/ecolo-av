@@ -507,6 +507,7 @@ dependencies = [
  "ros-env",
  "serde-saphyr",
  "serde_json",
+ "watch-rclrs",
 ]
 
 [[package]]
@@ -1074,6 +1075,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "watch-core"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde_json",
+]
+
+[[package]]
+name = "watch-rclrs"
+version = "0.1.0"
+dependencies = [
+ "rclrs",
+ "ros-env",
+ "watch-core",
 ]
 
 [[package]]

@@ -21,6 +21,9 @@
 //! windows and debug timing are gone (`output_RA_heatmap`, `output_RD_heatmap`,
 //! `debug_mode` warn if set); a frame with no points is an empty cloud; no frame is lost
 //! when one read holds two; a tracking frame's second target is read where it is.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/iwr6843aop/health (DiagnosticArray, 1 Hz).
 
 use std::{
     io::{ErrorKind, Write as _},
@@ -40,6 +43,7 @@ use ti_mmwave::{
     parse_frame, points_bytes, targets_bytes, FrameSplitter, Mode, RadarCfg, Roi, POINT_FIELDS,
     TARGET_FIELDS,
 };
+use watch_rclrs::Watch;
 
 /// How long a read waits before checking whether the node is stopping.
 const READ_TIMEOUT: Duration = Duration::from_millis(50);
@@ -205,6 +209,8 @@ fn main() -> Result<()> {
         None
     };
     let frame_id = params.frame_id.get().to_string();
+    let watch = Watch::new(&node)?;
+    let sent = watch.clone();
 
     let running = Arc::new(AtomicBool::new(true));
     let commands = Arc::clone(executor.commands());
@@ -231,6 +237,7 @@ fn main() -> Result<()> {
                     &node,
                     n > 0,
                 ))?;
+                sent.published(&topic);
                 if let Some(targets) = &targets {
                     let t = frame.targets.len();
                     targets.publish(cloud(

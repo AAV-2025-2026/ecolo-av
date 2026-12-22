@@ -35,6 +35,9 @@
 //!
 //! No serving, no calls. Stamp: a picture's arrival minus `delay` (s). The logic is the
 //! `stream-core` crate, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/camera_stream_<camera>/health (DiagnosticArray, 1 Hz).
 
 mod params;
 
@@ -61,6 +64,7 @@ use stream_core::models::Detector;
 use stream_core::pipe::PipeSource;
 use stream_core::reader::{wall_ns, Arrival, Reader, Retry};
 use stream_core::{preview, timecode};
+use watch_rclrs::Watch;
 
 const ERROR_EVERY: Duration = Duration::from_secs(5);
 
@@ -280,6 +284,7 @@ struct Running {
     stopping: Arc<AtomicBool>,
     worker: Option<JoinHandle<()>>,
     _keep: Vec<Box<dyn std::any::Any>>,
+    _watch: Watch,
 }
 
 impl Running {
@@ -344,6 +349,7 @@ fn report(
 }
 
 fn build(node: &Node) -> Result<Running> {
+    let watch = Watch::new(node)?;
     let mut d = Declarer::new(node);
     let camera = d.text("camera", "front_left")?;
     let url = d.text("url", &format!("rtsp://127.0.0.1:8554/{camera}"))?;
@@ -533,35 +539,38 @@ fn build(node: &Node) -> Result<Running> {
         let clock = node.get_clock();
         let status_name = format!("camera_stream: {camera}");
         let url = url.clone();
-        node.create_timer_repeating(Duration::from_secs(1).node_time(), move || {
-            let (connected, fps, values) =
-                report(&stats, &reader, &latest, decoder, delay, time_code);
-            let (level, message) = if !connected {
-                (DiagnosticStatus::ERROR, "no pictures".to_string())
-            } else if fps < 0.5 * expected_hz {
-                (DiagnosticStatus::WARN, format!("slow: {fps:.1} fps"))
-            } else {
-                (DiagnosticStatus::OK, format!("{fps:.1} fps"))
-            };
-            let status = DiagnosticStatus {
-                level,
-                name: status_name.clone(),
-                message,
-                hardware_id: url.clone(),
-                values: values
-                    .into_iter()
-                    .map(|(key, value)| KeyValue { key, value })
-                    .collect(),
-            };
-            let out = DiagnosticArray {
-                header: Header {
-                    stamp: to_time(clock.now().nsec),
-                    frame_id: String::new(),
-                },
-                status: vec![status],
-            };
-            diag_pub.publish(out).ok();
-        })?
+        node.create_timer_repeating(
+            Duration::from_secs(1).node_time(),
+            watch.timer("status", Duration::from_secs(1), move || {
+                let (connected, fps, values) =
+                    report(&stats, &reader, &latest, decoder, delay, time_code);
+                let (level, message) = if !connected {
+                    (DiagnosticStatus::ERROR, "no pictures".to_string())
+                } else if fps < 0.5 * expected_hz {
+                    (DiagnosticStatus::WARN, format!("slow: {fps:.1} fps"))
+                } else {
+                    (DiagnosticStatus::OK, format!("{fps:.1} fps"))
+                };
+                let status = DiagnosticStatus {
+                    level,
+                    name: status_name.clone(),
+                    message,
+                    hardware_id: url.clone(),
+                    values: values
+                        .into_iter()
+                        .map(|(key, value)| KeyValue { key, value })
+                        .collect(),
+                };
+                let out = DiagnosticArray {
+                    header: Header {
+                        stamp: to_time(clock.now().nsec),
+                        frame_id: String::new(),
+                    },
+                    status: vec![status],
+                };
+                diag_pub.publish(out).ok();
+            }),
+        )?
     };
     log_info!(
         &logger,
@@ -580,5 +589,6 @@ fn build(node: &Node) -> Result<Running> {
         stopping,
         worker: Some(worker),
         _keep: keep,
+        _watch: watch,
     })
 }

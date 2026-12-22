@@ -13,6 +13,7 @@ use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{Twist, TwistStamped, Vector3};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// Builds the node `velocity_smoother` on `executor` and spins it until the executor is halted
 /// (Ctrl-C in its own program; the group halts every part's).
@@ -97,6 +98,7 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         measured: None,
         stamp_with_time,
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(core);
     // One input: twists, or (car_command) the follower's car commands.
     let _cmd: Box<dyn std::any::Any> = if car_command {
@@ -104,32 +106,38 @@ pub fn run(executor: &mut Executor) -> Result<()> {
             node.logger(),
             "car_command: steering angles from cmd_car, at any speed; car_cmd_smoothed out"
         );
-        Box::new(
-            worker.create_subscription("cmd_car", |s: &mut Core, msg: AckermannDriveStamped| {
+        Box::new(worker.create_subscription(
+            "cmd_car",
+            watch.worker_sub("cmd_car", |s: &mut Core, msg: AckermannDriveStamped| {
                 s.on_car_command(msg)
-            })?,
-        )
+            }),
+        )?)
     } else {
-        Box::new(
-            worker.create_subscription("cmd_vel", |s: &mut Core, msg: TwistStamped| {
+        Box::new(worker.create_subscription(
+            "cmd_vel",
+            watch.worker_sub("cmd_vel", |s: &mut Core, msg: TwistStamped| {
                 s.on_command(msg)
-            })?,
-        )
+            }),
+        )?)
     };
     let _odom = if feedback == Feedback::ClosedLoop {
-        Some(
-            worker.create_subscription(odom_topic.as_str(), |s: &mut Core, msg: Odometry| {
+        Some(worker.create_subscription(
+            odom_topic.as_str(),
+            watch.worker_sub(&odom_topic, |s: &mut Core, msg: Odometry| {
                 s.measured = Some(Reading {
                     speed: msg.twist.twist.linear.x,
                     at: s.now(),
                 })
-            })?,
-        )
+            }),
+        )?)
     } else {
         None
     };
     let period = Duration::from_secs_f64(1.0 / frequency);
-    let _tick = worker.create_timer_repeating(period.node_time(), |s: &mut Core| s.tick())?;
+    let _tick = worker.create_timer_repeating(
+        period.node_time(),
+        watch.worker_timer("smooth", period, |s: &mut Core| s.tick()),
+    )?;
 
     executor.spin(SpinOptions::default()).first_error()?;
     Ok(())

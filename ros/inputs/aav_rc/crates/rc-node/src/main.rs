@@ -20,6 +20,9 @@
 //!
 //! The rules are the rc-core crate (no ROS). In RC direct the ESP32 drives from the sticks
 //! itself, and this publishes nothing.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/rc_driver/health (DiagnosticArray, 1 Hz).
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -31,6 +34,7 @@ use ros_env::aav_interfaces::msg::RcSticks;
 use ros_env::ackermann_msgs::msg::AckermannDriveStamped;
 use ros_env::geometry_msgs::msg::TwistStamped;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// How often the "quiet" warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -191,15 +195,20 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
         car_publisher,
     }));
     keep.push(Box::new(frame_id));
+    let watch = Watch::new(node)?;
     let d = Arc::clone(&driver);
-    keep.push(Box::new(
-        node.create_subscription("vehicle/rc", move |msg: RcSticks| lock(&d).on_rc(&msg))?,
-    ));
+    keep.push(Box::new(node.create_subscription(
+        "vehicle/rc",
+        watch.sub("vehicle/rc", move |msg: RcSticks| lock(&d).on_rc(&msg)),
+    )?));
     let d = Arc::clone(&driver);
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_secs_f64(1.0 / rate).node_time(),
-        move || lock(&d).tick(),
+        watch.timer("tick", Duration::from_secs_f64(1.0 / rate), move || {
+            lock(&d).tick()
+        }),
     )?));
     keep.push(Box::new(driver));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

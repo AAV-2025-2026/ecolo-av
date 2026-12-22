@@ -22,6 +22,9 @@
 //! twist_mux's stop_sign lock (priority 30) holds navigation, the point driver and the AI
 //! slot; never a person or a test. It never expires on silence. It only ever stops the
 //! car. The rules are the stop-sign-core crate (no ROS).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/stop_sign_watcher/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::collections::HashMap;
@@ -43,6 +46,7 @@ use stop_sign_core::{
     biggest_sign, facing_forward, is_optical, lidar_sign, sign_point, Sighting, State, StopRule,
     StopSignWatcher,
 };
+use watch_rclrs::Watch;
 
 const CAMERAS: [&str; 3] = ["front_left", "front_right", "rear"];
 
@@ -333,24 +337,26 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         lock: node.create_publisher("/perception/stop_sign")?,
         point: node.create_publisher("/perception/stop_sign/distance")?,
     }));
+    let watch = Watch::new(node)?;
     for topic in &topics {
         let w = Arc::clone(&watcher);
-        keep.push(Box::new(
-            node.create_subscription(topic.as_str(), move |msg: CameraInfo| {
-                lock(&w).on_camera_info(&msg)
-            })?,
-        ));
+        keep.push(Box::new(node.create_subscription(
+            topic.as_str(),
+            watch.sub(topic, move |msg: CameraInfo| lock(&w).on_camera_info(&msg)),
+        )?));
     }
     let w = Arc::clone(&watcher);
     keep.push(Box::new(node.create_subscription(
         "/perception/detections",
-        move |msg: Detection2DArray| lock(&w).on_boxes(&msg),
+        watch.sub("/perception/detections", move |msg: Detection2DArray| {
+            lock(&w).on_boxes(&msg)
+        }),
     )?));
     if use_lidar {
         let w = Arc::clone(&watcher);
         keep.push(Box::new(node.create_subscription(
             "/world/things",
-            move |msg: Things| {
+            watch.sub("/world/things", move |msg: Things| {
                 let frame = msg.header.frame_id.clone();
                 let things = msg
                     .things
@@ -358,25 +364,28 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                     .map(|t| (t.kind.clone(), f64::from(t.x), f64::from(t.y)))
                     .collect();
                 lock(&w).things = (frame, things);
-            },
+            }),
         )?));
         // As tf2's listener: /tf keep last 100; /tf_static latched.
         let w = Arc::clone(&watcher);
         keep.push(Box::new(node.create_subscription(
             "/tf".keep_last(100).reliable(),
-            move |msg: TFMessage| lock(&w).on_tf(&msg, false),
+            watch.sub("/tf", move |msg: TFMessage| lock(&w).on_tf(&msg, false)),
         )?));
         let w = Arc::clone(&watcher);
         keep.push(Box::new(node.create_subscription(
             "/tf_static".keep_last(100).reliable().transient_local(),
-            move |msg: TFMessage| lock(&w).on_tf(&msg, true),
+            watch.sub("/tf_static", move |msg: TFMessage| {
+                lock(&w).on_tf(&msg, true)
+            }),
         )?));
     }
     let w = Arc::clone(&watcher);
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_millis(100).node_time(),
-        move || lock(&w).tick(),
+        watch.timer("tick", Duration::from_millis(100), move || lock(&w).tick()),
     )?));
     keep.push(Box::new(watcher));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

@@ -29,6 +29,9 @@
 //!             /world/peers: its note on start, then every 2 s; `leaving` once on a clean stop
 //!
 //! Serves nothing. Calls nothing. The logic is `peer-core` (`table`, `link`).
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/world_link/health (DiagnosticArray, 1 Hz).
 
 use std::{
     sync::{
@@ -54,6 +57,7 @@ use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::rosgraph_msgs::msg::Clock;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// The loop's tick: `/world/bodies` at 20 Hz.
 const TICK: Duration = Duration::from_millis(50);
@@ -163,6 +167,9 @@ fn main() -> Result<()> {
     let mut private = context.create_basic_executor();
     let node = private.create_node("world_link")?;
     let p = Params::declare(&node)?;
+    // One watch for both sides: its health on the car's domain (the world side's
+    // subscriptions counted with it).
+    let watch = Watch::new(&node)?;
 
     let peer = p.peer.get().to_string();
     if !peer.contains('/') {
@@ -234,7 +241,7 @@ fn main() -> Result<()> {
         let sim_time = me.sim_time;
         node.create_subscription(
             p.pose_topic.get().as_ref().best_effort(),
-            move |m: Odometry| {
+            watch.sub(&p.pose_topic.get(), move |m: Odometry| {
                 let now = wall();
                 let mut s = lock(&shared);
                 let when = if sim_time {
@@ -259,20 +266,21 @@ fn main() -> Result<()> {
                 body.state.z = m.pose.pose.position.z;
                 body.kind = own.body();
                 s.own = Some((body, when));
-            },
+            }),
         )?
     };
     let _clock = if me.sim_time {
         let shared = Arc::clone(&shared);
-        Some(
-            node.create_subscription("/clock".best_effort(), move |m: Clock| {
+        Some(node.create_subscription(
+            "/clock".best_effort(),
+            watch.sub("/clock", move |m: Clock| {
                 let now = wall();
                 let sim = seconds(&m.clock);
                 let mut s = lock(&shared);
                 s.sim_now = Some((sim, now));
                 s.pace.hear(now, sim);
-            })?,
-        )
+            }),
+        )?)
     } else {
         None
     };
@@ -280,26 +288,32 @@ fn main() -> Result<()> {
     // World side.
     let _bodies_in = {
         let shared = Arc::clone(&shared);
-        world_node.create_subscription(bodies_qos(WORLD_BODIES), move |m: WorldBodies| {
-            let mut s = lock(&shared);
-            // Our own come back to us (one participant): not a refusal.
-            if let Err(why) = s.table.hear_bodies(message_from(&m), wall()) {
-                if why != Refusal::OwnPeer {
-                    s.refused += 1;
+        world_node.create_subscription(
+            bodies_qos(WORLD_BODIES),
+            watch.sub(WORLD_BODIES, move |m: WorldBodies| {
+                let mut s = lock(&shared);
+                // Our own come back to us (one participant): not a refusal.
+                if let Err(why) = s.table.hear_bodies(message_from(&m), wall()) {
+                    if why != Refusal::OwnPeer {
+                        s.refused += 1;
+                    }
                 }
-            }
-        })?
+            }),
+        )?
     };
     let _notes_in = {
         let shared = Arc::clone(&shared);
-        world_node.create_subscription(peers_qos(WORLD_PEERS), move |m: PeerInfo| {
-            let mut s = lock(&shared);
-            if let Err(why) = s.table.hear_note(note_from(&m), wall()) {
-                if why != Refusal::OwnPeer {
-                    s.refused += 1;
+        world_node.create_subscription(
+            peers_qos(WORLD_PEERS),
+            watch.sub(WORLD_PEERS, move |m: PeerInfo| {
+                let mut s = lock(&shared);
+                if let Err(why) = s.table.hear_note(note_from(&m), wall()) {
+                    if why != Refusal::OwnPeer {
+                        s.refused += 1;
+                    }
                 }
-            }
-        })?
+            }),
+        )?
     };
     let out = Out {
         world_bodies: world_node.create_publisher(bodies_qos(WORLD_BODIES))?,

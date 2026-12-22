@@ -12,6 +12,9 @@
 //!                                       driver's fields (x, y, z, intensity, velocity)
 //! Parameters  radar_range (8.4 m), fault.radar (ok; stop, freeze: live)
 //! No services, no calls. One process of its own: its cloud was the heaviest to convert.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/sim_radar/health (DiagnosticArray, 1 Hz).
 
 use anyhow::Result;
 use cloud_view::Datatype;
@@ -21,11 +24,13 @@ use ros_env::sensor_msgs::msg::PointCloud2;
 use sim_node::{float_cloud, seconds, shared, spin, view, FaultParam};
 use sim_parts::fault::Sensor;
 use sim_parts::radar::{hit, ti_point, FIELDS};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let executor = context.create_basic_executor();
     let node = executor.create_node("sim_radar")?;
+    let watch = Watch::new(&node)?;
     let range_p: ReadOnlyParameter<f64> = node
         .declare_parameter("radar_range")
         .default(8.4)
@@ -38,15 +43,18 @@ fn main() -> Result<()> {
     let publisher =
         node.create_publisher::<PointCloud2>("sensors/radar/points".sensor_data_qos())?;
     let heard = speed.clone();
-    let _odom = node.create_subscription("vehicle/sim/odom", move |msg: Odometry| {
-        if let Ok(mut s) = heard.lock() {
-            *s = msg.twist.twist.linear.x;
-        }
-    })?;
+    let _odom = node.create_subscription(
+        "vehicle/sim/odom",
+        watch.sub("vehicle/sim/odom", move |msg: Odometry| {
+            if let Ok(mut s) = heard.lock() {
+                *s = msg.twist.twist.linear.x;
+            }
+        }),
+    )?;
     let logger = node.logger().clone();
     let _radar = node.create_subscription(
         "vehicle/sim/radar/points".sensor_data_qos(),
-        move |msg: PointCloud2| {
+        watch.sub("vehicle/sim/radar/points", move |msg: PointCloud2| {
             let car = speed.lock().map(|s| *s).unwrap_or(0.0);
             let cloud = view(&msg);
             let points = (|| {
@@ -89,7 +97,7 @@ fn main() -> Result<()> {
                     log_warn!(&logger, "the radar: {e}");
                 }
             }
-        },
+        }),
     )?;
     spin(executor)
 }

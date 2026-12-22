@@ -19,6 +19,9 @@
 //!
 //! Times are on the node's clock, as twist_mux's (the simulator's with use_sim_time). The
 //! QoS is twist_mux's: reliable, volatile, depth 10.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/command_mux_state/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -30,6 +33,7 @@ use rclrs::*;
 use ros_env::diagnostic_msgs::msg::{DiagnosticStatus, KeyValue};
 use ros_env::geometry_msgs::msg::{Twist, TwistStamped};
 use ros_env::std_msgs::msg::Bool;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -170,30 +174,36 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         out,
         logger,
     }));
+    let watch = Watch::new(node)?;
     for (i, t) in inputs.iter().enumerate() {
         let s = Arc::clone(&state);
         if stamped {
-            keep.push(Box::new(
-                node.create_subscription(t.as_str(), move |_: TwistStamped| lock(&s).on_input(i))?,
-            ));
+            keep.push(Box::new(node.create_subscription(
+                t.as_str(),
+                watch.sub(t, move |_: TwistStamped| lock(&s).on_input(i)),
+            )?));
         } else {
-            keep.push(Box::new(
-                node.create_subscription(t.as_str(), move |_: Twist| lock(&s).on_input(i))?,
-            ));
+            keep.push(Box::new(node.create_subscription(
+                t.as_str(),
+                watch.sub(t, move |_: Twist| lock(&s).on_input(i)),
+            )?));
         }
     }
     for (i, t) in locks.iter().enumerate() {
         let s = Arc::clone(&state);
-        keep.push(Box::new(
-            node.create_subscription(t.as_str(), move |m: Bool| lock(&s).on_lock(i, m.data))?,
-        ));
+        keep.push(Box::new(node.create_subscription(
+            t.as_str(),
+            watch.sub(t, move |m: Bool| lock(&s).on_lock(i, m.data)),
+        )?));
     }
     let s = Arc::clone(&state);
     // Wall time for the timer: it must tick even before the simulator's clock starts.
+    let every = Duration::from_secs_f64(1.0 / hz);
     keep.push(Box::new(node.create_timer_repeating(
-        Duration::from_secs_f64(1.0 / hz),
-        move || lock(&s).report(true),
+        every,
+        watch.timer("report", every, move || lock(&s).report(true)),
     )?));
     keep.push(Box::new(state));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

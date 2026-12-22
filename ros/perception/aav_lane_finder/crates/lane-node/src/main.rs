@@ -21,6 +21,9 @@
 //! No serving, no calls. The camera's place on the car comes from vehicle.yaml, through
 //! the launch file; until camera_info arrives, the node uses focal_px and the middle of
 //! the picture. The maths is the `lane-core` crate, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lane_finder/health (DiagnosticArray, 1 Hz).
 
 mod params;
 
@@ -39,6 +42,7 @@ use rclrs::*;
 use ros_env::aav_lane_geometry::msg::LaneGeometry;
 use ros_env::sensor_msgs::msg::{CameraInfo, Image};
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 const EVERY: Duration = Duration::from_secs(10);
 const WARN_EVERY: Duration = Duration::from_secs(30);
@@ -150,6 +154,7 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         },
         logger,
     };
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = vec![
         Box::new(
@@ -157,7 +162,10 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 "/sensors/camera/front_left/camera_info"
                     .keep_last(1)
                     .reliable(),
-                |n: &mut FinderNode, msg: CameraInfo| n.info = Some(msg),
+                watch.worker_sub(
+                    "/sensors/camera/front_left/camera_info",
+                    |n: &mut FinderNode, msg: CameraInfo| n.info = Some(msg),
+                ),
             )?,
         ),
         Box::new(
@@ -165,10 +173,14 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 "/sensors/camera/front_left/image_raw"
                     .keep_last(1)
                     .reliable(),
-                |n: &mut FinderNode, msg: Image| n.on_image(msg),
+                watch.worker_sub(
+                    "/sensors/camera/front_left/image_raw",
+                    |n: &mut FinderNode, msg: Image| n.on_image(msg),
+                ),
             )?,
         ),
         Box::new(worker),
+        Box::new(watch),
     ];
     keep.extend(d.finish());
     Ok(keep)

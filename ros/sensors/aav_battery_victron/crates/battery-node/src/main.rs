@@ -18,6 +18,9 @@
 //!   crashed);
 //! - it exits with an error when the port goes away, so a launch `respawn` can bring it
 //!   back.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/battery_state_publisher/health (DiagnosticArray, 1 Hz).
 
 use std::{
     io::ErrorKind,
@@ -34,6 +37,7 @@ use rclrs::*;
 use ros_env::sensor_msgs::msg::BatteryState;
 use ros_env::std_msgs::msg::String as StringMsg;
 use vedirect::{heartbeat_text, Event, Parser, Reading};
+use watch_rclrs::Watch;
 
 /// How long a read waits before checking whether the node is stopping.
 const READ_TIMEOUT: Duration = Duration::from_millis(100);
@@ -42,6 +46,8 @@ const READ_TIMEOUT: Duration = Duration::from_millis(100);
 struct Output {
     battery: Publisher<BatteryState>,
     heartbeat: Publisher<StringMsg>,
+    /// aav_watch: counts each reading sent (watch:=true).
+    watch: Watch,
 }
 
 /// The message, field by field as the Python's `createBatteryState`.
@@ -92,6 +98,7 @@ fn main() -> Result<()> {
     let out = Output {
         battery: node.create_publisher("/vehicle/battery")?,
         heartbeat: heart.create_publisher("/vehicle/battery/heartbeat")?,
+        watch: Watch::new(&node)?,
     };
 
     // Ctrl-C, or launch stopping us: halt the executor, and the reader stops with it.
@@ -149,6 +156,7 @@ fn read_loop(
                 Some(Event::Block(_)) => match parser.reading() {
                     Some(Ok(reading)) => {
                         out.battery.publish(battery_state(&reading, node))?;
+                        out.watch.published("/vehicle/battery");
                         let ctime = chrono::Local::now().format("%a %b %e %H:%M:%S %Y");
                         out.heartbeat.publish(StringMsg {
                             data: heartbeat_text(&ctime.to_string()),

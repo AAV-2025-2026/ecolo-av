@@ -25,6 +25,9 @@
 //! The maths and rules are the point-core crate (no ROS). One goal at a time; it stops at
 //! once on a cancel, the e-stop, the watchdog's lock or silence, stale inputs, someone else
 //! driving, a car that won't move, or leaving the drive's corridor.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/point_driver/health (DiagnosticArray, 1 Hz).
 
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -51,6 +54,7 @@ use ros_env::rcl_interfaces::srv::{GetParameters, GetParameters_Request, GetPara
 use ros_env::robot_localization::srv::{FromLL, FromLL_Request, FromLL_Response};
 use ros_env::sensor_msgs::msg::NavSatFix;
 use ros_env::std_msgs::msg::{Bool, Header};
+use watch_rclrs::Watch;
 
 /// Ego's caps, as its parameter names.
 const EGO_PARAMS: [&str; 4] = [
@@ -708,39 +712,55 @@ fn start(node: &Node) -> Result<(Handles, Publisher<TwistStamped>)> {
         logger: node.logger().clone(),
     };
     core.publish_line(&[]);
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(core);
     keep.push(Box::new(worker.create_subscription(
         "localization/odom/global",
-        |c: &mut Core, m: Odometry| c.on_pose(&m),
+        watch.worker_sub("localization/odom/global", |c: &mut Core, m: Odometry| {
+            c.on_pose(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "sensors/gps/fix".keep_last(5).best_effort(),
-        |c: &mut Core, m: NavSatFix| c.on_fix(&m),
+        watch.worker_sub("sensors/gps/fix", |c: &mut Core, m: NavSatFix| c.on_fix(&m)),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
-        |c: &mut Core, m: Bool| c.estop = m.data,
+        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop = m.data),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "safety/sensor_watchdog/lock",
-        |c: &mut Core, m: Bool| c.on_lock(&m),
+        watch.worker_sub("safety/sensor_watchdog/lock", |c: &mut Core, m: Bool| {
+            c.on_lock(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         // One latched message per announcer: deep enough for them all.
         latched("system/source").keep_last(50),
-        |c: &mut Core, m: DataSource| c.on_source(&m),
+        watch.worker_sub("system/source", |c: &mut Core, m: DataSource| {
+            c.on_source(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         latched("safety/geofence/fence"),
-        |c: &mut Core, m: PolygonStamped| c.on_fence(&m),
+        watch.worker_sub(
+            "safety/geofence/fence",
+            |c: &mut Core, m: PolygonStamped| c.on_fence(&m),
+        ),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "control/cmd_vel",
-        |c: &mut Core, m: TwistStamped| c.on_mux(&m),
+        watch.worker_sub("control/cmd_vel", |c: &mut Core, m: TwistStamped| {
+            c.on_mux(&m)
+        }),
     )?));
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / rate).node_time(),
-        |c: &mut Core| c.tick(),
+        watch.worker_timer(
+            "tick",
+            Duration::from_secs_f64(1.0 / rate),
+            |c: &mut Core| c.tick(),
+        ),
     )?));
     let calls = Calls {
         from_ll: node.create_client::<FromLL>("/fromLL")?,
@@ -781,5 +801,6 @@ fn start(node: &Node) -> Result<(Handles, Publisher<TwistStamped>)> {
         },
     )?));
     keep.push(Box::new(worker));
+    keep.push(Box::new(watch));
     Ok((keep, cmd))
 }

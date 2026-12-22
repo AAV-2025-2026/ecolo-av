@@ -16,6 +16,9 @@
 //!             covariance.
 //!
 //! Every 10 s (the node's clock) it logs how many pictures each gate refused.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lane_pose/health (DiagnosticArray, 1 Hz).
 
 use std::any::Any;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -31,6 +34,7 @@ use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::PoseWithCovarianceStamped;
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
+use watch_rclrs::Watch;
 
 /// s between the logs of the gates' counts.
 const REPORT: f64 = 10.0;
@@ -231,27 +235,35 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         out: node.create_publisher("/localization/lane/pose")?,
         logger: node.logger().clone(),
     }));
+    let watch = Watch::new(node)?;
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/tf".keep_last(100).reliable(),
-        move |msg: TFMessage| lock(&m).on_tf(&msg, false),
+        watch.sub("/tf", move |msg: TFMessage| lock(&m).on_tf(&msg, false)),
     )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        move |msg: TFMessage| lock(&m).on_tf(&msg, true),
+        watch.sub("/tf_static", move |msg: TFMessage| {
+            lock(&m).on_tf(&msg, true)
+        }),
     )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/perception/lane/geometry".keep_last(10),
-        move |msg: LaneGeometry| lock(&m).on_lane(&msg),
+        watch.sub("/perception/lane/geometry", move |msg: LaneGeometry| {
+            lock(&m).on_lane(&msg)
+        }),
     )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_secs_f64(REPORT).node_time(),
-        move || lock(&m).report(),
+        watch.timer("report", Duration::from_secs_f64(REPORT), move || {
+            lock(&m).report()
+        }),
     )?));
     keep.push(Box::new(me));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

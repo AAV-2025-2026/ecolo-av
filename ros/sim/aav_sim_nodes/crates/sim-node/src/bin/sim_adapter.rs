@@ -53,6 +53,9 @@
 //! what the car does, with vehicle.yaml's `actuators:` numbers. Ravensim follows the
 //! model's speed and turn rate. With spine or esp32 the firmware's outputs drive the
 //! actuators directly; a firmware silent for cmd_timeout leaves full brake.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/sim_adapter/health (DiagnosticArray, 1 Hz).
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -78,6 +81,7 @@ use sim_parts::fault::{
     Actuator, ActuatorFaults, ActuatorMode, Change, Fault, Mode, Pedals, Sensor,
 };
 use sim_parts::sources::{simulated, World};
+use watch_rclrs::Watch;
 
 /// The car between the commands and Ravensim.
 enum Model {
@@ -193,6 +197,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let executor = context.create_basic_executor();
     let node = executor.create_node("sim_adapter")?;
+    let watch = Watch::new(&node)?;
     let logger = node.logger().clone();
     let number = |name: &str, default: f64| -> Result<f64> {
         let p: ReadOnlyParameter<f64> =
@@ -429,36 +434,42 @@ fn main() -> Result<()> {
             "vehicle/sim/esp32_outputs"
         };
         let (car, now) = (car.clone(), now.clone());
-        let sub = node.create_subscription(topic, move |msg: SpineOutputs| {
-            if let Ok(mut c) = car.lock() {
-                let pedals = Pedals {
-                    throttle: f64::from(msg.throttle),
-                    brake: f64::from(msg.brake),
-                    reverse: msg.reverse,
-                };
-                c.cmd = Some((
-                    Cmd::Firmware {
-                        pedals,
-                        steer: f64::from(msg.steering),
-                    },
-                    now(),
-                ));
-            }
-        })?;
+        let sub = node.create_subscription(
+            topic,
+            watch.sub(topic, move |msg: SpineOutputs| {
+                if let Ok(mut c) = car.lock() {
+                    let pedals = Pedals {
+                        throttle: f64::from(msg.throttle),
+                        brake: f64::from(msg.brake),
+                        reverse: msg.reverse,
+                    };
+                    c.cmd = Some((
+                        Cmd::Firmware {
+                            pedals,
+                            steer: f64::from(msg.steering),
+                        },
+                        now(),
+                    ));
+                }
+            }),
+        )?;
         (Some(sub), None)
     } else {
         let (car, now) = (car.clone(), now.clone());
         let sub = node.create_subscription(
             "control/sim/actuator_cmd",
-            move |msg: AckermannDriveStamped| {
-                if let Ok(mut c) = car.lock() {
-                    let cmd = Cmd::Ego {
-                        speed: f64::from(msg.drive.speed),
-                        steer: f64::from(msg.drive.steering_angle),
-                    };
-                    c.cmd = Some((cmd, now()));
-                }
-            },
+            watch.sub(
+                "control/sim/actuator_cmd",
+                move |msg: AckermannDriveStamped| {
+                    if let Ok(mut c) = car.lock() {
+                        let cmd = Cmd::Ego {
+                            speed: f64::from(msg.drive.speed),
+                            steer: f64::from(msg.drive.steering_angle),
+                        };
+                        c.cmd = Some((cmd, now()));
+                    }
+                },
+            ),
         )?;
         (None, Some(sub))
     };
@@ -466,8 +477,9 @@ fn main() -> Result<()> {
     let ticking = node.clone();
     let tick_car = car.clone();
     let tick_logger = logger.clone();
-    let _timer =
-        node.create_timer_repeating(Duration::from_secs_f64(1.0 / rate).node_time(), move || {
+    let _timer = node.create_timer_repeating(
+        Duration::from_secs_f64(1.0 / rate).node_time(),
+        watch.timer("publish", Duration::from_secs_f64(1.0 / rate), move || {
             let t = now();
             let Ok(mut c) = tick_car.lock() else { return };
             // The live parameters: the actuators' faults, the load.
@@ -572,90 +584,97 @@ fn main() -> Result<()> {
             if let Err(e) = sent {
                 log_warn!(&tick_logger, "the car's commands: {e}");
             }
-        })?;
+        }),
+    )?;
 
     let joint_fault = odom_fault.clone();
     let joint_logger = logger.clone();
-    let _joints = node.create_subscription("joint_states", move |msg: JointState| {
-        let [fl, fr, rl, rr] = ground_speeds(&msg.name, &msg.velocity, wheel_radius);
-        let mut w = WheelSpeeds {
-            front_left: fl as f32,
-            front_right: fr as f32,
-            rear_left: rl as f32,
-            rear_right: rr as f32,
-            direction_measured: true,
-            ..WheelSpeeds::default()
-        };
-        w.header.stamp = msg.header.stamp.clone();
-        w.header.frame_id = "base_link".into();
-        // The odometry's parameter sets both streams.
-        let mode = joint_fault.lock().map_or(Mode::Ok, |mut f| f.mode());
-        let Ok(mut fault) = wheels_fault.lock() else {
-            return;
-        };
-        if fault.mode() != mode {
-            let _ = fault.switch(mode);
-        }
-        let stamp = msg.header.stamp.clone();
-        if let Some(mut out) = fault.apply(w, seconds(&stamp), nan_wheels) {
-            out.header.stamp = stamp; // a frozen sensor still looks alive
-            if let Err(e) = wheels_pub.publish(out) {
-                log_warn!(&joint_logger, "the wheels: {e}");
+    let _joints = node.create_subscription(
+        "joint_states",
+        watch.sub("joint_states", move |msg: JointState| {
+            let [fl, fr, rl, rr] = ground_speeds(&msg.name, &msg.velocity, wheel_radius);
+            let mut w = WheelSpeeds {
+                front_left: fl as f32,
+                front_right: fr as f32,
+                rear_left: rl as f32,
+                rear_right: rr as f32,
+                direction_measured: true,
+                ..WheelSpeeds::default()
+            };
+            w.header.stamp = msg.header.stamp.clone();
+            w.header.frame_id = "base_link".into();
+            // The odometry's parameter sets both streams.
+            let mode = joint_fault.lock().map_or(Mode::Ok, |mut f| f.mode());
+            let Ok(mut fault) = wheels_fault.lock() else {
+                return;
+            };
+            if fault.mode() != mode {
+                let _ = fault.switch(mode);
             }
-        }
-    })?;
+            let stamp = msg.header.stamp.clone();
+            if let Some(mut out) = fault.apply(w, seconds(&stamp), nan_wheels) {
+                out.header.stamp = stamp; // a frozen sensor still looks alive
+                if let Err(e) = wheels_pub.publish(out) {
+                    log_warn!(&joint_logger, "the wheels: {e}");
+                }
+            }
+        }),
+    )?;
 
     let odom_car = car.clone();
     let odom_logger = logger.clone();
-    let _odom = node.create_subscription("vehicle/sim/odom", move |msg: Odometry| {
-        // With spine, spine_bridge has the car's odometry and status.
-        let Some((odom_pub, status_pub)) = &odom_pubs else {
-            return;
-        };
-        let speed = msg.twist.twist.linear.x;
-        let mut odom = Odometry {
-            header: msg.header.clone(),
-            child_frame_id: "base_link".into(),
-            ..Odometry::default()
-        };
-        odom.header.frame_id = "odom".into();
-        odom.twist.twist.linear.x = speed;
-        odom.twist.twist.angular.z = msg.twist.twist.angular.z;
-        // Wheels that read nothing: the car stands, exactly.
-        odom.twist.covariance = twist_covariance(speed, speed_variance);
-        for i in [0, 7, 14, 21, 28, 35] {
-            odom.pose.covariance[i] = 1e3;
-        }
-        let stamp = msg.header.stamp.clone();
-        let faulty = odom_fault
-            .lock()
-            .ok()
-            .and_then(|mut f| f.apply(odom, seconds(&stamp), nan_odom));
-        let mut sent = Ok(());
-        if let Some(mut out) = faulty {
-            out.header.stamp = stamp.clone();
-            sent = odom_pub.publish(out);
-        }
+    let _odom = node.create_subscription(
+        "vehicle/sim/odom",
+        watch.sub("vehicle/sim/odom", move |msg: Odometry| {
+            // With spine, spine_bridge has the car's odometry and status.
+            let Some((odom_pub, status_pub)) = &odom_pubs else {
+                return;
+            };
+            let speed = msg.twist.twist.linear.x;
+            let mut odom = Odometry {
+                header: msg.header.clone(),
+                child_frame_id: "base_link".into(),
+                ..Odometry::default()
+            };
+            odom.header.frame_id = "odom".into();
+            odom.twist.twist.linear.x = speed;
+            odom.twist.twist.angular.z = msg.twist.twist.angular.z;
+            // Wheels that read nothing: the car stands, exactly.
+            odom.twist.covariance = twist_covariance(speed, speed_variance);
+            for i in [0, 7, 14, 21, 28, 35] {
+                odom.pose.covariance[i] = 1e3;
+            }
+            let stamp = msg.header.stamp.clone();
+            let faulty = odom_fault
+                .lock()
+                .ok()
+                .and_then(|mut f| f.apply(odom, seconds(&stamp), nan_odom));
+            let mut sent = Ok(());
+            if let Some(mut out) = faulty {
+                out.header.stamp = stamp.clone();
+                sent = odom_pub.publish(out);
+            }
 
-        let mut s = VehicleStatus {
-            mode: VehicleStatus::MODE_COMPUTER,
-            armed: true,
-            speed: speed as f32,
-            ..VehicleStatus::default()
-        };
-        s.header.stamp = stamp;
-        s.header.frame_id = "base_link".into();
-        if let Some(m) = odom_car.lock().ok().and_then(|c| c.state) {
-            s.steering_angle = m.steering as f32;
-            // The model's levels; with the model off there are none (NaN): say 0.
-            let level = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
-            s.throttle = level(m.throttle);
-            s.brake = level(m.brake);
-        }
-        if let Err(e) = sent.and(status_pub.publish(s)) {
-            log_warn!(&odom_logger, "the odometry: {e}");
-        }
-    })?;
+            let mut s = VehicleStatus {
+                mode: VehicleStatus::MODE_COMPUTER,
+                armed: true,
+                speed: speed as f32,
+                ..VehicleStatus::default()
+            };
+            s.header.stamp = stamp;
+            s.header.frame_id = "base_link".into();
+            if let Some(m) = odom_car.lock().ok().and_then(|c| c.state) {
+                s.steering_angle = m.steering as f32;
+                // The model's levels; with the model off there are none (NaN): say 0.
+                let level = |v: f64| if v.is_finite() { v as f32 } else { 0.0 };
+                s.throttle = level(m.throttle);
+                s.brake = level(m.brake);
+            }
+            if let Err(e) = sent.and(status_pub.publish(s)) {
+                log_warn!(&odom_logger, "the odometry: {e}");
+            }
+        }),
+    )?;
 
     let jacks_car = car.clone();
     let _jacks = node.create_subscription(
@@ -663,12 +682,12 @@ fn main() -> Result<()> {
             .keep_last(1)
             .reliable()
             .transient_local(),
-        move |msg: Bool| {
+        watch.sub("vehicle/sim/jacks", move |msg: Bool| {
             // Applied at the next tick, with the payload.
             if let Ok(mut c) = jacks_car.lock() {
                 c.on_stands = msg.data;
             }
-        },
+        }),
     )?;
 
     // The stands interlock, as the hardware beats it: true at 10 Hz while on stands.
@@ -677,15 +696,17 @@ fn main() -> Result<()> {
         .transpose()?;
     let stands_car = car.clone();
     let stands_logger = logger.clone();
-    let _stands =
-        node.create_timer_repeating(Duration::from_millis(100).node_time(), move || {
+    let _stands = node.create_timer_repeating(
+        Duration::from_millis(100).node_time(),
+        watch.timer("stands", Duration::from_millis(100), move || {
             let on = stands_car.lock().is_ok_and(|c| c.on_stands);
             if let (true, Some(p)) = (on, &stands_pub) {
                 if let Err(e) = p.publish(Bool { data: true }) {
                     log_warn!(&stands_logger, "the stands: {e}");
                 }
             }
-        })?;
+        }),
+    )?;
 
     spin(executor)
 }

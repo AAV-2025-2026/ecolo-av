@@ -5,6 +5,8 @@ Profile the whole stack on a fixed drive: which programs are overdoing it (0.7, 
     pixi run profile                  # the s-course once; the table, the top 3 printed
     pixi run profile s-course-walker  # another course of tools/courses
     pixi run profile --every 0.5      # a sample every half second (1 s)
+    pixi run profile --launch watch:=true   # a sim.launch.py switch for the run (watching
+                                            # ROS itself on: step 5 runs it on and off)
 
 It drives a course in the simulator as `pixi run course` does (`tools/course_run.py`,
 `tools/ros.sh --local`: this computer only, a free ROS domain of its own, its own process
@@ -87,6 +89,9 @@ def main(argv=None):
                         help='a course of tools/courses (s-course)')
     parser.add_argument('--every', type=float, default=1.0, help='s between samples (1)')
     parser.add_argument('--out', type=Path, default=OUT, help=f'the folder ({OUT})')
+    parser.add_argument('--launch', action='append', default=[], metavar='NAME:=VALUE',
+                        help='a sim.launch.py switch for the run, again for more '
+                             '(watch:=true: every Rust node watching itself)')
     args = parser.parse_args(argv)
     try:
         import psutil
@@ -97,11 +102,13 @@ def main(argv=None):
         print(f'profile: no course {args.course} in tools/courses', file=sys.stderr)
         return 2
 
-    folder = args.out / f'{time.strftime("%Y-%m-%d-%H%M%S")}-{args.course}'
+    switches = ''.join(f'-{s.replace(":=", "-")}' for s in args.launch)
+    folder = args.out / f'{time.strftime("%Y-%m-%d-%H%M%S")}-{args.course}{switches}'
     folder.mkdir(parents=True, exist_ok=True)
     say(f'{args.course} on {commit()}, a sample every {args.every:g} s, into {folder}')
     command = [str(ROOT / 'tools/ros.sh'), '--local', 'python3',
-               str(ROOT / 'tools/course_run.py'), args.course, '--out', str(folder / 'course')]
+               str(ROOT / 'tools/course_run.py'), args.course, '--out', str(folder / 'course'),
+               *[word for switch in args.launch for word in ('--launch', switch)]]
     usage = usage_maths.Usage()
     me = psutil.Process()
     skip = {me.pid} | {parent.pid for parent in me.parents()}
@@ -152,7 +159,8 @@ def main(argv=None):
         verdict = 'PASS' if found.get('passed') else f'FAIL ({found.get("why", "")})'
     lines = [f'# Profile: {args.course}', '',
              f'{time.strftime("%Y-%m-%d %H:%M")}, commit {commit()}, {wall:.0f} s, '
-             f'{usage.samples} samples, the course: {verdict}' + (f'; {note}' if note else ''),
+             f'{usage.samples} samples, the course: {verdict}' + (f'; {note}' if note else '')
+             + (f'; with {" ".join(args.launch)}' if args.launch else ''),
              '', usage_maths.table(usage), '']
     (folder / 'profile.md').write_text('\n'.join(lines))
     # The one store (0.9): the same record a backfill makes, with this run's load and time.

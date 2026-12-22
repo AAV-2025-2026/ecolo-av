@@ -40,6 +40,7 @@ use ros_env::nav_msgs::msg::Path;
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
 use serde_json::Value;
+use watch_rclrs::Watch;
 
 /// m between the poses of the BackUp recovery's straight line (as the planners' paths).
 const BACK_UP_SPACING: f64 = 0.05;
@@ -169,25 +170,37 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         last_end: String::new(),
         done: (0, 0),
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(core);
     let me = worker.clone();
     drop(worker.run(move |c: &mut Core| c.me = Some(me)));
-    let _tf = worker.create_subscription("/tf", |c: &mut Core, msg: TFMessage| c.on_tf(&msg))?;
-    let _goal_pose = worker.create_subscription(GOAL_TOPIC, |c: &mut Core, msg: PoseStamped| {
-        c.on_goal_pose(&msg)
-    })?;
+    let _tf = worker.create_subscription(
+        "/tf",
+        watch.worker_sub("/tf", |c: &mut Core, msg: TFMessage| c.on_tf(&msg)),
+    )?;
+    let _goal_pose = worker.create_subscription(
+        GOAL_TOPIC,
+        watch.worker_sub(GOAL_TOPIC, |c: &mut Core, msg: PoseStamped| {
+            c.on_goal_pose(&msg)
+        }),
+    )?;
     // TODO 26: a car the stop zone holds, with no way on forward, backs up first.
     let _stop_zone = worker.create_subscription(
         STOP_ZONE_TOPIC,
-        |c: &mut Core, msg: CollisionMonitorState| {
-            c.nav
-                .stop_zone(msg.action_type == CollisionMonitorState::STOP)
-        },
+        watch.worker_sub(
+            STOP_ZONE_TOPIC,
+            |c: &mut Core, msg: CollisionMonitorState| {
+                c.nav
+                    .stop_zone(msg.action_type == CollisionMonitorState::STOP)
+            },
+        ),
     )?;
-    let _tick = worker
-        .create_timer_repeating(Duration::from_secs_f64(TICK).node_time(), |c: &mut Core| {
+    let _tick = worker.create_timer_repeating(
+        Duration::from_secs_f64(TICK).node_time(),
+        watch.worker_timer("tick", Duration::from_secs_f64(TICK), |c: &mut Core| {
             c.tick()
-        })?;
+        }),
+    )?;
 
     let w = worker.clone();
     let _to_pose = node.create_action_server::<NavigateToPose, _>(
