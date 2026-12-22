@@ -97,12 +97,15 @@ const AAV_CSS: &str =
 const RAVEN: &str =
     include_str!("../../../../../../firmware/spine/boards/esp32-umod/web/raven.svg");
 const AAV_JS: &str = include_str!("../../../../../../firmware/spine/boards/esp32-umod/web/aav.js");
+/// The Tests tab's results sub-tabs (`results.rs`), a script of their own.
+const RESULTS_JS: &str = include_str!("../web/results.js");
 
 /// The page as served: the shared look in its three places.
 fn page() -> String {
     PAGE.replacen("/*AAV_CSS*/", AAV_CSS, 1)
         .replacen("<!--AAV_RAVEN-->", RAVEN.trim_end(), 1)
         .replacen("/*AAV_JS*/", AAV_JS, 1)
+        .replacen("/*RESULTS_JS*/", RESULTS_JS, 1)
 }
 /// The contract built in: `--contract` reads another.
 const CONTRACT: &str = include_str!("../../../../../../docs/interfaces.yaml");
@@ -2662,7 +2665,12 @@ mod tests {
             !page.contains("http://") && !page.contains("https://"),
             "the page loads from the internet"
         );
-        for marker in ["/*AAV_CSS*/", "<!--AAV_RAVEN-->", "/*AAV_JS*/"] {
+        for marker in [
+            "/*AAV_CSS*/",
+            "<!--AAV_RAVEN-->",
+            "/*AAV_JS*/",
+            "/*RESULTS_JS*/",
+        ] {
             assert!(!page.contains(marker), "{marker} left in");
         }
         assert!(page.contains("#E91C24") && page.contains("class=\"raven\""));

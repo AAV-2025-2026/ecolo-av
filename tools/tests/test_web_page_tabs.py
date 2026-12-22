@@ -37,7 +37,8 @@ def page_html():
     return (WEB.read_text()
             .replace('/*AAV_CSS*/', (LOOK / 'aav.css').read_text(), 1)
             .replace('<!--AAV_RAVEN-->', (LOOK / 'raven.svg').read_text().rstrip(), 1)
-            .replace('/*AAV_JS*/', (LOOK / 'aav.js').read_text(), 1))
+            .replace('/*AAV_JS*/', (LOOK / 'aav.js').read_text(), 1)
+            .replace('/*RESULTS_JS*/', (WEB.parent / 'results.js').read_text(), 1))
 
 
 @pytest.fixture(scope='module')
@@ -121,7 +122,8 @@ def test_every_tab_and_sub_tab_picks_exactly_one(browser):
         # The Places tab's own buttons agree.
         assert page.locator('#places .places button.on').all_inner_texts() == [
             page.locator(f'#places [data-place="{place}"]').inner_text()]
-    for group in ['hall', 'lot', 'bench']:
+    for group in ['hall', 'lot', 'scores', 'perception', 'safety', 'carfits', 'performance',
+                  'bench']:
         page.click('.side > button[data-top="tests"]')
         page.click(f'.side .sub [data-tgroup="{group}"]')
         p = picked(page)
