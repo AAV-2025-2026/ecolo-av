@@ -315,6 +315,7 @@ Every run is on Ravensim (aav_simulator, docs/own-simulator.md), with its camera
 /vehicle/sim/spawn_entity and delete_entity services. Under tools/software_gl.sh (no GPU)
 its clock waits for each picture (camera_lockstep:=auto): slower than real time, every
 camera at its full rate. --simulator ravensim is the only choice (own: its old name).
+--launch NAME:=VALUE (repeatable) adds a launch argument to every run (ghost_impl:=python).
 
 Times are Ravensim's, simulated; only the limits on waiting are wall-clock. Prints a table and
 exits 1 if anything failed. The launch logs go to /tmp/aav-sim-check.log (each extra run
@@ -4162,6 +4163,14 @@ def main():
             return 2
     # Always said: the checks place models and read logs the way this simulator wants.
     EVERY_RUN.append(f'simulator:={SIMULATOR}')
+    # --launch NAME:=VALUE (repeatable): into every run, as given (a Rust node against its
+    # Python one: --launch ghost_impl:=python).
+    for at, a in enumerate(args[:-1]):
+        if a == '--launch':
+            if ':=' not in args[at + 1]:
+                print(f'--launch: NAME:=VALUE, not {args[at + 1]!r}', file=sys.stderr)
+                return 2
+            EVERY_RUN.append(args[at + 1])
     global COSTMAP
     chosen = {}
     # --with name:=value (repeatable): any sim.launch.py argument, on every session.
