@@ -47,7 +47,7 @@ use panel_core::{
     gate::Gate,
     graphs::Freezer,
     measure::{Entry, Odometer},
-    state::{PanelState, Row},
+    state::{PanelState, Row, RowStatus},
     steering_limits::Mark,
 };
 use raylib::prelude::*;
@@ -569,7 +569,10 @@ impl Ui {
                 "twist_mux passes {:+.2} m/s, {:+.2} rad/s",
                 c.speed, c.yaw_rate
             ),
-            _ => "twist_mux passes nothing now".to_owned(),
+            _ => match state.status(Row::Mux, f.now).why() {
+                Some(why) => format!("twist_mux IDLE: {why}"),
+                None => "twist_mux passes nothing now".to_owned(),
+            },
         };
         self.text(d, &mux, MARGIN, 518.0, 16.0, t.dim);
 
@@ -589,17 +592,19 @@ impl Ui {
         let mut words = Vec::new();
         for row in Row::SENSORS {
             let health = state.health(row, f.now);
+            let status = state.status(row, f.now);
             self.text(d, row.label(), MARGIN, y, 19.0, t.text);
-            let (word, tone) = health_word(health);
+            let (word, tone) = status_word(status);
             let p = t.pill(tone);
             let pill = Rectangle::new(MARGIN + 110.0, y + 1.0, 80.0, 22.0);
             d.draw_rectangle_rounded(pill, t.style.corner(0.4), 6, p.fill.rl());
             let ww = self.font.measure(word, 15.0);
             let tx = pill.x + (pill.width - ww) / 2.0;
             self.text(d, word, tx, y + 4.0, 15.0, p.ink);
-            let detail = match health {
-                Health::Never => String::new(),
-                _ => state.detail(row, f.now, f.wheels_note),
+            let detail = match (status.why(), health) {
+                (Some(why), _) => why.to_owned(),
+                (None, Health::Never) => String::new(),
+                (None, _) => state.detail(row, f.now, f.wheels_note),
             };
             let detail = fit(&self.font, &detail, w - MARGIN - (MARGIN + 210.0), 18.0);
             let ink = if health.is_ok() { t.caption } else { t.dim };
@@ -729,12 +734,16 @@ impl Ui {
     }
 }
 
-fn health_word(h: Health) -> (&'static str, Tone) {
-    match h {
-        Health::Ok(_) => ("OK", Tone::Go),
-        Health::Stale(_) => ("STALE", Tone::Wait),
-        Health::Never => ("NEVER", Tone::Idle),
-    }
+/// A row's word and colour: panel-core's rule, the same as the web page's (a quiet
+/// twist_mux is IDLE, the simulator's missing battery NONE: grey, no fault).
+fn status_word(s: RowStatus) -> (&'static str, Tone) {
+    let tone = match s {
+        RowStatus::Heard(Health::Ok(_)) => Tone::Go,
+        RowStatus::Heard(Health::Stale(_)) => Tone::Wait,
+        RowStatus::Heard(Health::Never) => Tone::Idle,
+        RowStatus::Idle | RowStatus::NoBattery => Tone::Off,
+    };
+    (s.word(), tone)
 }
 
 /// `s` in lines that fit `width` at `size`, broken between words.

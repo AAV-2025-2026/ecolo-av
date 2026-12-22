@@ -155,6 +155,8 @@ until ros2-rust releases it.
 run `cargo metadata` in each, and add the release to `FIXED_RELEASES` in
 `test_rclrs_patch.py`. To move to another commit: change the rev in every block.
 
+The other open rclrs issues, and which touch us: [rclrs issues](rclrs-upstream.md).
+
 ## Launch overrides: `namespace='/'` on every Rust node
 
 **The trap (found 18 Nov).** rclrs 0.8 reads a parameter file's `/**` entries first, then

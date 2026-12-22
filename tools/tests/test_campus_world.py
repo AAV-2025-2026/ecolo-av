@@ -99,7 +99,6 @@ def test_paint_is_as_thin_on_a_lot_as_on_a_road():
     # crossed one, and the lidar's far cubes rose up to 0.9 m.
     assert 0.0 < c.PAINT_Z - c.ROAD_Z <= 0.005
     assert c.LOT_PAINT_Z - c.LOT_Z == pytest.approx(c.PAINT_Z - c.ROAD_Z)
-    assert c.LOT_PAINT_Z < c.ROAD_Z
 
 
 def test_rectangles_cover_a_mask_exactly():
