@@ -969,10 +969,10 @@ def generate_launch_description():
                                            "beside the car's line planned to the line (29 "
                                            'Nov)')),
         DeclareLaunchArgument('stop_box_check', default_value='true',
-                              description=('our planner keeps the stop zone\'s box clear of '
+                              description=("our planner keeps the stop zone's box clear of "
                                            'obstacles on every pose it plans (21 Dec), so it '
                                            'never plans what the stop zone would stop; '
-                                           'false: the car\'s outline only, to measure')),
+                                           "false: the car's outline only, to measure")),
         DeclareLaunchArgument('behaviour', default_value='false',
                               description='true: aav_behaviour, the behaviour states and a '
                                           'speed cap on Nav2 (a trial, docs/stopping.md)'),
