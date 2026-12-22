@@ -9,7 +9,9 @@ use std::fs;
 
 use behaviour_core::ego_core::stop_law::StopCurve;
 use behaviour_core::fence::Polygon;
-use behaviour_core::lanes::{from_yaml, lane_line, with_edges, SMOOTH};
+use behaviour_core::lanes::{
+    from_yaml, lane_line, left_of_lane, with_edges, LaneMap, PASS_LEFT, SMOOTH,
+};
 use behaviour_core::machine::{
     diagnostic, nav2_cap, Behaviour, Lock, Settings, Stop, StopReason, World,
 };
@@ -17,6 +19,8 @@ use behaviour_core::paths::{
     along_until, kerb_ahead, lane_ahead, moving_ahead, moving_near, path_left, Crossing, Lane,
     MovingFor, Nearby, Point, Seen, MOVING, REACH,
 };
+use behaviour_core::py_sum;
+use behaviour_core::road::resample;
 use behaviour_core::road::{build, capped, BuildOptions, Strip};
 use behaviour_core::stop_lines::{StopLineSettings, StopLines};
 use serde_json::Value;
@@ -425,9 +429,19 @@ fn the_road_ahead_and_the_lane_map_are_the_pythons() {
         let car = fs_(&l["car"]);
         let (spacing, length) = (f(&l["spacing"]), f(&l["length"]));
         let passing = l["passing"].as_bool().expect("passing");
-        let line = lane_line(
+        let route = points(&l["route"]);
+        let line = pythons_lane_line(&lanes, &route, (car[0], car[1]), spacing, length, passing);
+        let want = points(&l["line"]);
+        assert_eq!(line.len(), want.len(), "{at}: points");
+        for (j, (g, w)) in line.iter().zip(&want).enumerate() {
+            worst.check(g.0, w.0, || format!("{at}[{j}] x"));
+            worst.check(g.1, w.1, || format!("{at}[{j}] y"));
+        }
+        // Since 22 Dec ours differs only where the Python's window was one-sided (the
+        // line's first and last `k` points) or ran off every road: elsewhere the same.
+        let ours = lane_line(
             &lanes,
-            &points(&l["route"]),
+            &route,
             (car[0], car[1]),
             spacing,
             length,
@@ -435,11 +449,18 @@ fn the_road_ahead_and_the_lane_map_are_the_pythons() {
             passing,
         )
         .expect("line");
-        let want = points(&l["line"]);
-        assert_eq!(line.len(), want.len(), "{at}: points");
-        for (j, (g, w)) in line.iter().zip(&want).enumerate() {
-            worst.check(g.0, w.0, || format!("{at}[{j}] x"));
-            worst.check(g.1, w.1, || format!("{at}[{j}] y"));
+        assert_eq!(ours.len(), line.len(), "{at}: points");
+        let k = (SMOOTH / spacing).round_ties_even() as usize;
+        let n = ours.len();
+        for j in k.min(n)..n.saturating_sub(k) {
+            if line[j] != ours[j] {
+                let ahead =
+                    resample(&route, car[0], car[1], spacing, length + SMOOTH).expect("route");
+                let off_road = ahead[j - k..=j + k].iter().any(|&(x, y, h)| {
+                    left_of_lane(&lanes, x, y, h).is_none_or(|left| passing && left > PASS_LEFT)
+                });
+                assert!(off_road, "{at}[{j}]: differs from the Python on a road");
+            }
         }
         let o = BuildOptions {
             spacing,
@@ -525,4 +546,47 @@ fn the_stop_lines_are_the_pythons() {
     }
     assert!(ticks >= 6000 && stops > 500, "{ticks} {stops}");
     worst.report("StopLines");
+}
+
+/// The Python's lane line (`lane_map.py`, as the golden vectors hold it): each point
+/// averaged over `SMOOTH` m each side unless its whole window is on its own road, the
+/// window cut short at the line's ends. Ours keeps the route off every road and narrows
+/// the window evenly at the ends (`lanes::lane_line`, 22 Dec).
+fn pythons_lane_line(
+    lanes: &LaneMap,
+    route: &[Point],
+    car: Point,
+    spacing: f64,
+    length: f64,
+    passing: bool,
+) -> Vec<Point> {
+    let ahead = resample(route, car.0, car.1, spacing, length + SMOOTH).expect("route");
+    // (x, y, road): None off every road or passing.
+    let targets: Vec<(f64, f64, Option<String>)> = ahead
+        .iter()
+        .map(|&(x, y, h)| match lanes.lane_at(x, y, h) {
+            None => (x, y, None),
+            Some(_) if passing && left_of_lane(lanes, x, y, h).unwrap_or(0.0) > PASS_LEFT => {
+                (x, y, None)
+            }
+            Some(lane) => (lane.x, lane.y, Some(lane.road)),
+        })
+        .collect();
+    let k = (SMOOTH / spacing).round_ties_even() as usize;
+    targets
+        .iter()
+        .enumerate()
+        .map(|(i, (x, y, road))| {
+            let window = &targets[i.saturating_sub(k)..(i + k + 1).min(targets.len())];
+            if road.is_some() && window.iter().all(|w| w.2 == *road) {
+                (*x, *y)
+            } else {
+                let n = window.len() as f64;
+                (
+                    py_sum(window.iter().map(|w| w.0)) / n,
+                    py_sum(window.iter().map(|w| w.1)) / n,
+                )
+            }
+        })
+        .collect()
 }

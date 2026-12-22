@@ -24,6 +24,7 @@ its `sum()` is below). The Python stays, as the default.
 |---|---|---|
 | A stop sign with no TF at its picture's stamp | `lookup_transform` waits up to 0.1 s (blocking the node), then drops it | dropped at once, with the same warning: the TF can't arrive while the callback runs anyway |
 | A fence of 3+ corners under 1 m² | `Polygon` raises in the callback | logged, and no fence |
+| The lane line off every road, and at its ends (22 Dec) | averaged over 3 m each side, one-sided at the ends: a goal off every road came 1.5 m short | the route kept as it is off every road; the window as wide each side, so the line starts at the car and ends at the route's end. `tests/vectors.rs` checks a port of the Python's rule against the golden numbers |
 
 **20 Nov:** the Python (`aav_behaviour`) was removed (Ben, 16 Nov: "lets remove python were possible"; tag `save/python-behaviour`). `gen_vectors.py` went with it; `vectors.json` is a golden fixture now.
 
@@ -36,3 +37,5 @@ its `sum()` is below). The Python stays, as the default.
 **17 Dec 2026 (0.6 timing fixes):** ours, new: `paths.rs` `HoldPatience`: after `moving_patience` s of holds by something moving, only a gap on the road's first `moving_gap_ahead` m within `moving_gap_within` s holds the car (a pacing walker held it 50-110 s on `s-course-walker`); the node's four `moving_*` parameters.
 
 **19 Dec 2026 (0.8, cross traffic):** ours, new: `paths.rs` `Nearby::across` and the node's `person_hold_across` (0.785 rad): past `person_hold_ahead`, a thing whose path comes onto the road at 45° or more across it still holds the car. `sim-check --movers`' cross traffic (an unnamed box, so a person) had not held since 15 Dec; the gap rule leaves it off.
+
+**22 Dec 2026 (0.9, the lane layer the default):** `lanes.rs` `load_lanemap` leaves a lot's aisles out of the lanes, as the planner does (their stop lines stay); `lane_line` as in the table above. The s-course on the lane layer stopped 2.4 m short of its first gate before; it passes now.

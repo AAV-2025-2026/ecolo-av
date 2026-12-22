@@ -172,6 +172,12 @@ The same bit for bit: Python's own `hypot` (ego-core's) and its compensated `sum
 Not in the vectors, the node's own part: a sign dropped when TF has nothing at its
 picture's stamp (`PROVENANCE.md`, "Where it differs").
 
+Where it differs since (22 Dec): the lane line (`lane_line`) keeps the route as it is off
+every road, and narrows its smoothing evenly at the line's ends. The Python averaged
+there too, one-sided at the ends, which pulled a goal off every road 1.5 m back: the car
+stopped short of it (the s-course on the lane layer). `tests/vectors.rs` keeps a port of
+the Python's rule against the golden numbers, and checks ours matches it everywhere else.
+
 ## Measured
 
 Our simulator's road world, headless (`pixi run sim-check --with clock_hz:=100`, through

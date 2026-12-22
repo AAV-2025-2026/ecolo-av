@@ -529,7 +529,8 @@ enum Target {
 ///
 /// Each route point ahead (from the car's foot, every `spacing` m, `smooth` m past
 /// `length`) moves onto its lane's centre. Off every road it stays where the route is.
-/// Where the road changes, the points are averaged over `smooth` m each side. `passing`:
+/// Where the road changes, the points are averaged over `smooth` m each side (less near
+/// the line's ends, as much each side). `passing`:
 /// a point more than PASS_LEFT left of its lane's centre stays where the route is.
 ///
 /// # Errors
@@ -558,9 +559,12 @@ pub fn lane_line(
         .iter()
         .enumerate()
         .map(|(i, (x, y, road))| {
-            let window = &targets[i.saturating_sub(k)..(i + k + 1).min(targets.len())];
-            let one_road = matches!(road, Target::Road(_)) && window.iter().all(|w| w.2 == *road);
-            if one_road {
+            // As wide each side, so the line still starts at the car and ends at the
+            // route's end (22 Dec: one-sided at the end, it pulled a goal off every road
+            // 1.5 m back, and the car stopped short of it).
+            let half = k.min(i).min(targets.len() - 1 - i);
+            let window = &targets[i - half..=i + half];
+            if window.iter().all(|w| w.2 == *road) {
                 (*x, *y)
             } else {
                 let n = window.len() as f64;
@@ -866,6 +870,40 @@ mod tests {
         assert!(
             load_lanemap(&empty).is_err(),
             "a folder without the layer is refused"
+        );
+    }
+
+    #[test]
+    fn off_every_road_the_line_is_the_route_to_its_end() {
+        // 22 Dec: a goal 2.9 m ahead in a lot; averaged one-sided, the line's end came 1.5 m
+        // back and its start 1 m ahead of the car, and the car stopped short of the goal.
+        let lanes = from_yaml(TWO_WAY).unwrap();
+        let route = [(0.0, 50.0), (1.5, 50.5), (2.9, 51.0)];
+        let line = lane_line(&lanes, &route, (0.0, 50.0), 0.5, 40.0, SMOOTH, false).unwrap();
+        let ahead = resample(&route, 0.0, 50.0, 0.5, 40.0 + SMOOTH).unwrap();
+        assert_eq!(line.len(), ahead.len());
+        for (p, q) in line.iter().zip(&ahead) {
+            assert!(
+                (p.0 - q.0).abs() < 1e-12 && (p.1 - q.1).abs() < 1e-12,
+                "{p:?} {q:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn where_the_route_leaves_its_road_the_line_still_ends_at_the_routes_end() {
+        // East along the road's right lane, then off it to the north, ending there.
+        let lanes = from_yaml(TWO_WAY).unwrap();
+        let route = [(0.0, -1.0), (10.0, -1.0), (12.0, 10.0)];
+        let line = lane_line(&lanes, &route, (0.0, -1.0), 0.5, 40.0, SMOOTH, false).unwrap();
+        let (first, last) = (line[0], line[line.len() - 1]);
+        assert!(
+            (first.1 + 1.75).abs() < 1e-9,
+            "starts on the lane's centre: {first:?}"
+        );
+        assert!(
+            (last.0 - 12.0).abs() < 1e-9 && (last.1 - 10.0).abs() < 1e-9,
+            "{last:?}"
         );
     }
 
