@@ -1,6 +1,6 @@
 [package]
 name = "ghost-node"
-description = "ghost_obstacle: a pretend person in navigation's view, as a ROS 2 process (rclrs)"
+description = "ghost_obstacle: a pretend person in navigation's view, as a ROS 2 process (rclrs); and the ghost command that places it"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,11 @@ publish.workspace = true
 [[bin]]
 name = "ghost_obstacle"
 path = "src/main.rs"
+
+# The `ghost` command: sets ghost_obstacle's parameters (pixi run ghost ahead 10).
+[[bin]]
+name = "ghost"
+path = "src/ghost.rs"
 
 [dependencies]
 anyhow = "1"
