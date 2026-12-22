@@ -162,6 +162,12 @@ pub struct Tests {
 }
 
 impl Tests {
+    /// The repository the ladder is read from.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// The ladder of the repository at `root`.
     ///
     /// # Errors

@@ -40,6 +40,8 @@ serde-saphyr = "3"
 # The Tests tab (--ladder): the test ladder's types, its Run rules and its tool as a child.
 # No Bevy, no egui, no ROS.
 ladder-core = { path = "../../../../view/aav_dev_window/crates/ladder-core" }
+# The Tests tab's results: the one store of every test run (results.rs).
+results-core = { path = "../results-core" }
 # No raylib: the Orin runs no graphics.
 panel-core = { path = "../panel-core" }
 # The Lab page (Places tab): the room recorded in passes and baked, as the things node reads it.

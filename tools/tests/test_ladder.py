@@ -656,3 +656,12 @@ def test_the_session_status_keeps_the_load_and_its_line_says_busy(
     assert status['seconds'] >= 0.0
     page = ladder.write_session(lines, folder=str(tmp_path))
     assert 'FAIL (under load: peak 25.0)' in open(page).read()
+
+
+def test_a_recorded_result_goes_into_the_results_store_too(tmp_path, monkeypatch):
+    import results
+    monkeypatch.setenv('AAV_RESULTS_DIR', str(tmp_path / 'results'))
+    ladder.record('stands', 'sim', 'pass', path=str(tmp_path / 'ladder.yaml'),
+                  when='2026-12-21 10:00')
+    (kept,) = results.read()
+    assert (kept['tool'], kept['test'], kept['passed']) == ('ladder', 'stands-sim', True)

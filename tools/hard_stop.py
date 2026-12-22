@@ -55,6 +55,8 @@ import numpy as np
 import rclpy
 from rclpy.parameter import Parameter
 from rclpy.qos import QoSProfile, ReliabilityPolicy
+import results
+import results_import
 from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
 from std_msgs.msg import Bool
@@ -265,6 +267,7 @@ def main(argv=None):
     summary = pool(runs)
     with open(os.path.join(out, 'summary.json'), 'w') as f:
         json.dump(summary, f, indent=1)
+    results.keep(results_import.hard_stop_record, summary, out)
     print(json.dumps(summary, indent=1))
     print(f"hard stop: {summary['verdict']} ({out})")
     return 0 if summary['verdict'] == 'good' else 1

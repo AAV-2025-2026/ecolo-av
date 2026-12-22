@@ -268,6 +268,9 @@ def record(rung, place, result, path=None, report='', note='', override='', when
         f.write('# The test ladder so far (tools/ladder.py): a line a result, never rewritten.\n')
         yaml.safe_dump({'results': results}, f, sort_keys=False, allow_unicode=True)
     os.replace(path + '.new', path)
+    import results
+    import results_import
+    results.keep(results_import.ladder_record, entry)
     return entry
 
 

@@ -2,7 +2,8 @@
 # The hot paths timed with criterion (0.8; P4 in 0.7), so a slowdown shows the day it lands:
 # one voxel-map cloud, an NDT match, the costmap's updates, the planner's legs, an MPC tick.
 # criterion keeps each run in target/bench/criterion and says how far the next one moved
-# ("change: ... Performance has regressed" or "improved"). Run it on a quiet computer,
+# ("change: ... Performance has regressed" or "improved"); each run also goes into the one
+# store of results (tools/results.py), which keeps them all. Run it on a quiet computer,
 # alone: two at once time each other. No ROS.
 #
 # --flame (0.7, P3): each one's flame graph instead: its benchmarks run 10 s under samply,
@@ -69,7 +70,15 @@ for name in "${names[@]}"; do
   if $flame; then
     flame "$name" "$dir" "$package" "$@" || failed+=("$name")
   else
-    (cd "$dir" && cargo bench --locked -q -p "$package" -- "$@") || failed+=("$name")
+    since=$(date +%s)
+    if (cd "$dir" && cargo bench --locked -q -p "$package" -- "$@"); then
+      # Into the one store of results (0.9): criterion keeps only the last run, the store
+      # keeps them all. Never fails the benchmark.
+      python3 "$root/tools/results_import.py" criterion "$CARGO_TARGET_DIR/criterion" \
+        --package "$package" --since "$since" || echo "benchmark: $name not stored" >&2
+    else
+      failed+=("$name")
+    fi
   fi
 done
 if [[ ${#failed[@]} -gt 0 ]]; then

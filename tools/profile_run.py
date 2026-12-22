@@ -32,6 +32,8 @@ import sys
 import time
 
 import profile_usage as usage_maths
+import results
+import results_import
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = Path.home() / 'aav-tests' / 'profile'
@@ -104,6 +106,7 @@ def main(argv=None):
     me = psutil.Process()
     skip = {me.pid} | {parent.pid for parent in me.parents()}
     began = time.monotonic()
+    busy = results.load()
     note = ''
     with (folder / 'print.log').open('w') as log, \
             (folder / 'samples.csv').open('w', newline='') as samples:
@@ -152,6 +155,8 @@ def main(argv=None):
              f'{usage.samples} samples, the course: {verdict}' + (f'; {note}' if note else ''),
              '', usage_maths.table(usage), '']
     (folder / 'profile.md').write_text('\n'.join(lines))
+    # The one store (0.9): the same record a backfill makes, with this run's load and time.
+    results.keep(results_import.profile_folder, folder, busy=busy, wall_s=wall)
     say(f'the course: {verdict}, {wall:.0f} s{"; " + note if note else ""}')
     print(usage_maths.table(usage, top=TOP))
     say(f'every program: {folder / "profile.md"}')

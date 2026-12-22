@@ -63,6 +63,8 @@ import sys
 import time
 
 import courses
+import results
+import results_import
 
 RANGE = 20.0        # m: a thing counts while the car is this near it
 MATCH = 1.0         # m: a thing this near a placed thing's middle is it (a car: CAR_MATCH)
@@ -368,6 +370,8 @@ def main(argv=None):
             report += [f'## Run {n}: no run ({why})', '']
             continue
         placed, made_up, text = score_folder(course, out)
+        results.keep(results_import.perception_record, out / 'perception.md',
+                     passed=None if result is None else bool(result.ok))
         every += placed
         all_made_up += len(made_up)
         drove = 'the course passed' if result is not None and result.ok else \
