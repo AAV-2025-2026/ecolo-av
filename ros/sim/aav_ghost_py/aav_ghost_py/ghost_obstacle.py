@@ -12,7 +12,7 @@ Publishes   safety/ghost/scan    sensor_msgs/LaserScan, in base_link, at rate_hz
                                  the screens; DELETE when it goes
 Calls       TF: frame -> base_link (where the car is)
 
-Parameters (config/ghost_obstacle.yaml; change them live, or with `pixi run ghost`):
+Parameters (aav_ghost's config/ghost_obstacle.yaml; change them live, or with `pixi run ghost`):
   enabled  false: no ghost (the default). true: place it, as below
   ahead    m. 0 or more: the ghost's near edge this far in front of the car's front bumper,
            where the car is when the ghost is placed; then it stays there. Negative: at x, y
@@ -29,7 +29,7 @@ import math
 import signal
 
 from aav_description import vehicle
-from aav_ghost.ghost import ahead_of, Ghost, Pose, ranges, ScanShape
+from aav_ghost_py.ghost import ahead_of, Ghost, Pose, ranges, ScanShape
 import rclpy
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node

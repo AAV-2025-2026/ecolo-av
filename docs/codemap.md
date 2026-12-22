@@ -111,7 +111,8 @@ current): after adding, moving or removing a package, run
 | Package | Language | What | Logic | Node | Tests | Config |
 |---|---|---|---|---|---|---|
 | [aav_bench](../ros/sim/aav_bench/README.md) | Python | Bench mode's pretend sensors | `aav_bench/(4 modules)` | - | `test/` | `config/` |
-| [aav_ghost](../ros/sim/aav_ghost/README.md) | Python | Ghost obstacles | `aav_ghost/ghost.py` | `aav_ghost/ghost_cli.py`, `aav_ghost/ghost_obstacle.py` | `test/` | `config/` |
+| [aav_ghost](../ros/sim/aav_ghost/README.md) | Rust | Ghost obstacles | `crates/ghost-core` | `crates/ghost-node` | `test/` | `config/` |
+| [aav_ghost_py](../ros/sim/aav_ghost_py/README.md) | Python | ghost_obstacle in Python, kept as the fall-back (ghost_impl:=python) beside the Rust one (aav_ghost, the de... | `aav_ghost_py/ghost.py` | `aav_ghost_py/ghost_cli.py`, `aav_ghost_py/ghost_obstacle.py` | `test/` | - |
 | [aav_peer](../ros/sim/aav_peer/README.md) | Rust | The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md | `crates/peer-core` | `crates/peer-node` | `test/` | `launch/` |
 | [aav_sim_cameras](../ros/sim/aav_sim_cameras/README.md) | Rust | The simulator's cameras | `crates/camera-core`, `crates/sky-look`, `crates/world-look` | - | `tests/` | `config/` |
 | [aav_sim_models](../ros/sim/aav_sim_models/README.md) | Python | Ravensim's Python side (Ravensim | `aav_sim_models/(5 modules)` | `aav_sim_models/truth_localizer.py` | `test/` | `launch/` |

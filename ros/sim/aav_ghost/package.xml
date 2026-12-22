@@ -3,21 +3,30 @@
 <package format="3">
   <name>aav_ghost</name>
   <version>0.1.0</version>
-  <description>Ghost obstacles: a pretend person or post in navigation's view (its own costmap layer and stop zone source, so it only ever adds), to test stopping on the real car with nothing real to hit. ghost_obstacle publishes /safety/ghost/scan; the ghost command places it.</description>
+  <description>Ghost obstacles: a pretend person or post in navigation's view (its own costmap layer and stop zone source, so it only ever adds), to test stopping on the real car with nothing real to hit. ghost_obstacle in Rust (rclrs), the default since 22 Dec 2026: the same node name, parameters and topics as the Python one (aav_ghost_py, ghost_impl:=python). It publishes /safety/ghost/scan and /safety/ghost/marker; aav_ghost_py's ghost command places it. The maths is the ghost-core crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>visualization_msgs</exec_depend>
-  <exec_depend>tf2_ros</exec_depend>
-  <exec_depend>python3-numpy</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>tf2_msgs</depend>
+  <!-- vehicle.yaml: the front bumper's distance. -->
   <exec_depend>aav_description</exec_depend>
 
-  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <test_depend>launch_testing</test_depend>
   <test_depend>python3-pytest</test_depend>
+  <test_depend>aav_ghost_py</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

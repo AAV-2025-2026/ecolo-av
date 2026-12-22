@@ -3,8 +3,8 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
 
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
       [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
-      [camera_obstacles:=false] [ghost:=false] [voxels:=false] [voxels_impl:=rust]
-      [voxel_map:=false] [nav_group:=false]
+      [camera_obstacles:=false] [ghost:=false] [ghost_impl:=rust] [voxels:=false]
+      [voxels_impl:=rust] [voxel_map:=false] [nav_group:=false]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
       [lidar_group:=true] [radar_clusters:=false] [radar_eps:=0.8] [radar_minimum_points:=15]
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
@@ -147,6 +147,8 @@ Obstacles, from where the sensors are:
   ghost:=true             a pretend person (aav_ghost, docs/ghost-obstacles.md): its own
                           costmap layer and stop zone source, so it only adds. No ghost until
                           someone places one: pixi run ghost ahead 10
+  ghost_impl:=rust        ghost_obstacle in Rust (aav_ghost, the default since 22 Dec), or
+                          python (aav_ghost_py, the fall-back until a sim comparison)
 
 Reversing: nothing but the lidar senses behind the car, so it is off unless asked for:
   reversing:=true         Reeds-Shepp paths, the follower backs up to -max_reverse_speed, the
@@ -437,6 +439,7 @@ def nodes(context):
     voxel_map = flag(context, 'voxel_map')
     lidar_impl = vehicle.check_lidar_impl(LaunchConfiguration('lidar_impl').perform(context))
     things_impl = vehicle.check_things_impl(LaunchConfiguration('things_impl').perform(context))
+    ghost_impl = vehicle.check_ghost_impl(LaunchConfiguration('ghost_impl').perform(context))
     # The kerbs need the lidar; a world without one just runs without them.
     kerbs = flag(context, 'kerbs') and lidar
     if (voxels or screen_cubes or things or voxel_map) and not lidar:
@@ -655,9 +658,11 @@ def nodes(context):
                                   params, context)
     if ghost:
         # Its own file, then use_sim_time: the file doesn't set it, so the dict adds it.
+        # Both twins read aav_ghost's file (ghost_impl:=python: aav_ghost_py's node).
+        # namespace='/': rclrs then takes the dict over the file (docs/languages.md).
         config = FindPackageShare('aav_ghost').perform(context) + '/config/ghost_obstacle.yaml'
-        actions.append(Node(package='aav_ghost', executable='ghost_obstacle',
-                            name='ghost_obstacle', output='screen',
+        actions.append(Node(package=vehicle.GHOST_IMPLS[ghost_impl], executable='ghost_obstacle',
+                            name='ghost_obstacle', namespace='/', output='screen',
                             parameters=[config, {'use_sim_time': use_sim_time}]))
     # aav_costmap (Rust): our local and global costmaps, Nav2's layers ported, from the
     # tuned file's blocks (the same layers and sources). Not a lifecycle node.
@@ -835,6 +840,10 @@ def generate_launch_description():
                               description='true: a pretend person (aav_ghost), its own '
                                           'costmap layer and stop zone source; '
                                           'placed with pixi run ghost'),
+        DeclareLaunchArgument('ghost_impl', default_value=vehicle.DEFAULT_GHOST_IMPL,
+                              description='rust (aav_ghost, the default) or python '
+                                          '(aav_ghost_py, the fall-back): which '
+                                          'ghost_obstacle runs, with ghost:=true'),
         DeclareLaunchArgument('lidar_memory', default_value='0.0',
                               description='s the local lidar layer keeps a mark after the '
                                           'lidar loses it (0: the newest scan only; TODO 188)'),

@@ -15,7 +15,7 @@ Calls  /ghost_obstacle/set_parameters_atomically (rcl_interfaces): every value o
 import os
 import sys
 
-from aav_ghost.ghost import command
+from aav_ghost_py.ghost import command
 import rclpy
 from rclpy.parameter import Parameter
 from rclpy.parameter_client import AsyncParameterClient
