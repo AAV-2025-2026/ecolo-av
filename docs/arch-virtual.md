@@ -56,7 +56,7 @@ Services: `/vehicle/sim/spawn_entity`, `delete_entity`, `set_entity_state`, `set
 | `aav_sim_models` | Python | the worlds, `ravensim.launch.py`, the ESP32 stand-in |
 | `aav_spine_sim` | Rust | `spine_sim` and the virtual ESP32: the spine's logic without the board |
 | `aav_bench`, `aav_stands` | Python, Rust | bench mode's pretend sensors; the stands model |
-| `aav_ghost` | Rust | ghost obstacles ([Ghost obstacles](ghost-obstacles.md)); `aav_ghost_py`: the `ghost` command and the Python fall-back (`ghost_impl:=python`) |
+| `aav_ghost` | Rust | ghost obstacles ([Ghost obstacles](ghost-obstacles.md)): `ghost_obstacle` and the `ghost` command |
 | `aav_peer` | Rust | the world link, `sim_bodies`, `crowd`, virtual things |
 | `aav_turtlesim` | Python | the other stand-in: turtlesim |
 

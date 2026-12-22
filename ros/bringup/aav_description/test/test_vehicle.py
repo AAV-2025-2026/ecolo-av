@@ -1377,11 +1377,3 @@ def test_ndt_ekf_given_by_hand_wins():
     assert not vehicle.check_ndt_ekf('False', 'm.pcd', True, 'world:=test_lot')[0]
     with pytest.raises(ValueError, match='ndt_ekf:=maybe'):
         vehicle.check_ndt_ekf('maybe', 'm.pcd', True, 'world:=test_lot')
-
-
-def test_ghost_impl():
-    assert vehicle.DEFAULT_GHOST_IMPL == 'rust'
-    assert vehicle.check_ghost_impl(' Python ') == 'python'
-    assert vehicle.GHOST_IMPLS == {'rust': 'aav_ghost', 'python': 'aav_ghost_py'}
-    with pytest.raises(ValueError, match='ghost_impl'):
-        vehicle.check_ghost_impl('c')

@@ -17,8 +17,7 @@ topics as the real car, so everything upstream runs unchanged.
 | [aav_bench](./aav_bench/README.md) | bench | pretend sensors that match the real drivers' topics, types, frames and QoS |
 | [aav_sim_nodes](./aav_sim_nodes/README.md) | ravensim, bench | Ravensim's car and sensor nodes in Rust, one process each (`sim_*`), and the bench's battery (`mock_battery`): drop-ins for the Python ones (17 Dec) |
 | [aav_sim_cameras](./aav_sim_cameras/README.md) | ravensim | Ravensim's cameras: Bevy draws each car camera offscreen, on the car's camera topics; in lockstep with the clock when drawn in software. Its own Cargo workspace, not a colcon package |
-| [aav_ghost](./aav_ghost/README.md) | any | ghost obstacles: a pretend person only navigation sees, to test stopping (`/safety/ghost/scan`); `ghost_obstacle` in Rust (22 Dec) |
-| [aav_ghost_py](./aav_ghost_py/README.md) | any | the `ghost` command (`pixi run ghost`), and the Python `ghost_obstacle`, the fall-back (`ghost_impl:=python`) until a sim comparison |
+| [aav_ghost](./aav_ghost/README.md) | any | ghost obstacles: a pretend person only navigation sees, to test stopping (`/safety/ghost/scan`); `ghost_obstacle` and the `ghost` command (`pixi run ghost`), in Rust (22 Dec) |
 | [aav_peer](./aav_peer/README.md) | any | the peer-to-peer world: cars, crowds and watchers share their bodies on domain 101, nobody in the middle; virtual things that only add caution (all off by default) |
 | [aav_stands](./aav_stands/README.md) | stands | the stands model (the digital twin, step 7): the real car on its stands drives a twin on the campus; real lidar points near, the campus's far; all STANDS (`car.launch.py stands_twin:=true`, off by default) |
 

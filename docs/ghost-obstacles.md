@@ -27,12 +27,13 @@ real car, with nothing real to hit. plan.md item S4, built 16 Oct.
 The scan is what a perfect 2D lidar at `base_link` would see of the ghost: its near side,
 and `inf` everywhere else. With no ghost, the scan is all `inf`.
 
-| Node | Package | When |
+| Program | Package | Does |
 |---|---|---|
-| `ghost_obstacle` in Rust | `aav_ghost` | the default (22 Dec) |
-| `ghost_obstacle` in Python | `aav_ghost_py` | `ghost_impl:=python`, the fall-back until a sim comparison |
+| `ghost_obstacle` (Rust) | `aav_ghost` | the node: the scan and the marker |
+| `ghost` (Rust) | `aav_ghost` | the command: sets the node's parameters, all at once |
 
-The `ghost` command (`aav_ghost_py`) places either one.
+The Python twins went on 22 Dec, once the Rust node matched in Ravensim (tag
+`save/ghost-obstacle-py-2026-12-22`).
 
 ## Why it can't hide a real obstacle
 

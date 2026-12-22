@@ -106,7 +106,6 @@ The real car. One launch file for every machine; a machine file picks the parts.
       [joy_alive_impl:=rust] [stop_sign_impl:=rust] [drive_to_point_impl:=rust]
       [camera_stream_impl:=rust] [detector_impl:=rust]
       [geofence_impl:=rust] [stop_hold_impl:=rust] [goal_leash_impl:=rust]
-      [ghost_impl:=rust]
                           (Rust on the car since Ben, 16 Nov: aav_ego, aav_behaviour,
                            aav_watchdog, aav_localization_health; since 17 Nov
                            aav_lidar, aav_things, aav_io_mux (both muxes),
@@ -118,8 +117,6 @@ The real car. One launch file for every machine; a machine file picks the parts.
                            17 Dec aav_detector (the detector part: the Python camera
                            stream and detector removed, TODO 2a). rust is the only
                            language each has now: the switches stay as hooks.
-                           ghost_impl:=python, aav_ghost_py's ghost_obstacle, the
-                           Rust's fall-back since 22 Dec until a sim comparison.
                            docs/car-day.md)
       [ghost:=false]      (true: a pretend person only navigation sees, where it runs, for
                            stopping tests with nothing real to hit: pixi run ghost ahead 10)
@@ -892,11 +889,10 @@ def launch_setup(context):
              'geofence_impl': vehicle.check_geofence_impl(arg('geofence_impl')),
              'stop_hold_impl': vehicle.check_stop_hold_impl(arg('stop_hold_impl')),
              'goal_leash_impl': vehicle.check_goal_leash_impl(arg('goal_leash_impl')),
-             'lane_pose_impl': vehicle.check_lane_pose_impl(arg('lane_pose_impl')),
-             'ghost_impl': vehicle.check_ghost_impl(arg('ghost_impl'))}
+             'lane_pose_impl': vehicle.check_lane_pose_impl(arg('lane_pose_impl'))}
     get_logger('car.launch.py').info(
         'languages: ' + ' '.join(f'{k}:={v}' for k, v in impls.items())
-        + ' (rust: the default; only ghost_impl has a python fall-back)')
+        + ' (rust: the only language each has now)')
 
     # Who's who (the digital twin, step 1): with a car file, a real car only on domain 42.
     # Where ego runs (one announcer per car), also nobody else there, then car_announcer.
@@ -1227,7 +1223,6 @@ def launch_setup(context):
         actions.append(include('aav_navigation', 'navigation.launch.py',
                                map=arg('map') or empty_map, radar=on('radar'), planner=planner,
                                lidar=on('lidar'), ghost=flag('ghost'),
-                               ghost_impl=impls['ghost_impl'],
                                virtual_things=flag('virtual_things'),
                                voxels=bool(flag('voxels') and on('lidar')),
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
@@ -1500,10 +1495,6 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='true: a pretend person only navigation sees, placed '
                                           'with pixi run ghost ahead 10 (it only adds)'),
-        DeclareLaunchArgument('ghost_impl', default_value=vehicle.DEFAULT_GHOST_IMPL,
-                              description='rust (aav_ghost, the default) or python '
-                                          '(aav_ghost_py, the fall-back): which '
-                                          'ghost_obstacle runs, with ghost:=true'),
         # The car's fence until the test lot's polygon is surveyed (a TODO for the team):
         # 30 m round where it first stood still. Change it per test card, not in passing.
         DeclareLaunchArgument('geofence_radius', default_value='30.0',

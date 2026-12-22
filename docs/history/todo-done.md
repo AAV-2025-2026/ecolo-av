@@ -2266,3 +2266,11 @@ From TODO.md, as they were (Ben, 17 Dec: only what is left).
 | P1 | `pixi run profile`: drive a fixed route in the sim, sample every node's CPU % and memory each second, write one table (the top 3 heaviest programs) | ✅ 17 Dec: `pixi run profile`. The s-course: the simulator 45 % of a core, nav_group 11 %, aav_web 7 %; all 42 programs 132 %, 2.2 GB |
 | P2 | Latency chain: one lidar sweep's stamp through cubes → costmap → plan → command; where the delay builds up | ✅ 17 Dec: `pixi run latency`: a post 8 m ahead of the rolling car; lidar, cubes, costmap, plan, steering, the car, in sim time; 17 Dec, global costmap 4 Hz: plan 1.25 → 0.50, the car turning 2.29 → 1.41 s |
 | P4 | criterion benchmarks on the no-ROS cores (voxel-map-core, ndt-core, the MPC), so a slowdown shows the day it lands | ✅ 17 Dec: `pixi run benchmark` (all five; new: a voxel-map cloud 1.5 ms, an MPC tick 0.4 ms, 1.9 ms with a post beside it) |
+
+## Finished rows moved 22 Dec
+
+From TODO.md's "0.6: feature complete, or close to it", as it was.
+
+| # | What | Status |
+|---|---|---|
+| 5 | **The simulator's Python to Rust** | ✅ 17 Dec: `sim_adapter`, `sim_imu`, `sim_gps`, `sim_radar`, `sim_lidar_relay`, `sim_camera_relay`, `scripted_driver` and `mock_battery` in Rust, their Python removed (tags `save/*-py-2026-12-17`); the sim drives the same ([scores](../trials.md#the-simulators-nodes-in-rust-17-dec)); `sim_esp32` too (the Rust firmware's `virtual_esp32`, tag `save/sim-esp32-py-2026-12-17`). 22 Dec: the last Python node the sim launch ran, `ghost_obstacle` (`ghost:=true`), in Rust (`aav_ghost`); it matched in Ravensim (`sim-check --ghost`, 3 runs each, all PASS), so the Python went, the `ghost` command with it, now Rust in `aav_ghost` (tag `save/ghost-obstacle-py-2026-12-22`). Stays Python: the launch files and what they import (`faults.py`, `sources.py`, `worlds.py`), and `truth_localizer` (a test only, `truth_pose:=true`) |

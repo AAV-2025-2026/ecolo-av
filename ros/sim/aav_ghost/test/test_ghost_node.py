@@ -1,12 +1,12 @@
 """
-The ghost_obstacle process, both twins: the Rust one (the default) and the Python one.
+The ghost_obstacle process, and the ghost command that places it.
 
-Each test starts the built node on a ROS domain of its own, on this computer only, with
+The test starts the built node on a ROS domain of its own, on this computer only, with
 config/ghost_obstacle.yaml, plays TF (map -> odom -> base_link, the car at map x 5,
-facing +x), and places the ghost as `pixi run ghost` does: set_parameters_atomically.
-The scan (720 beams, inf with no ghost) and the marker must say the same in both: the
-ghost's near edge 10 m past the bumper, then a new size where it stands, then gone.
-Needs the workspace built and sourced: `colcon test` runs it.
+facing +x), and places the ghost with the built `ghost` command (`pixi run ghost`:
+set_parameters_atomically). The scan (720 beams, inf with no ghost) and the marker must
+show the ghost's near edge 10 m past the bumper, then a new size where it stands, then
+gone. Needs the workspace built and sourced: `colcon test` runs it.
 """
 
 import math
@@ -22,8 +22,6 @@ try:
     from aav_description import vehicle
     from geometry_msgs.msg import TransformStamped
     import rclpy
-    from rclpy.parameter import Parameter
-    from rclpy.parameter_client import AsyncParameterClient
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
     from sensor_msgs.msg import LaserScan
     from tf2_msgs.msg import TFMessage
@@ -33,7 +31,6 @@ except ImportError:
 
 pytestmark = pytest.mark.skipif(rclpy is None, reason='needs ROS sourced: colcon test')
 
-PACKAGES = {'rust': 'aav_ghost', 'python': 'aav_ghost_py'}
 CAR_X = 5.0             # m: the car in map, facing +x
 
 
@@ -57,14 +54,23 @@ def link(parent, child, x, stamp):
     return t
 
 
-@pytest.mark.parametrize('impl', ['rust', 'python'])
-def test_placed_resized_and_gone_as_the_ghost_command_does(impl):
-    domain = int(os.environ.get('AAV_TEST_DOMAIN')
-                 or 170 + (os.getpid() + (impl == 'python')) % 20)
+def executable(name):
+    return os.path.join(get_package_prefix('aav_ghost'), 'lib', 'aav_ghost', name)
+
+
+def test_a_bad_command_gives_the_usage_and_touches_nothing():
+    for words in ([], ['ahead', '-3'], ['size', '0', '1'], ['boo']):
+        done = subprocess.run([executable('ghost'), *words], capture_output=True, text=True,
+                              timeout=30)
+        assert done.returncode == 2, (words, done)
+        assert 'ghost ahead <m>' in done.stderr, words
+
+
+def test_placed_resized_and_gone_by_the_ghost_command():
+    domain = int(os.environ.get('AAV_TEST_DOMAIN') or 170 + os.getpid() % 20)
     env = dict(os.environ, ROS_DOMAIN_ID=str(domain), ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST')
     os.environ['ROS_AUTOMATIC_DISCOVERY_RANGE'] = 'LOCALHOST'
-    package = PACKAGES[impl]
-    exe = os.path.join(get_package_prefix(package), 'lib', package, 'ghost_obstacle')
+    exe = executable('ghost_obstacle')
     config = os.path.join(get_package_share_directory('aav_ghost'), 'config',
                           'ghost_obstacle.yaml')
     node = subprocess.Popen([exe, '--ros-args', '--params-file', config],
@@ -94,15 +100,20 @@ def test_placed_resized_and_gone_as_the_ghost_command_does(impl):
                 rclpy.spin_once(ros, timeout_sec=0.02)
                 if test():
                     return
-            raise AssertionError(f'{impl}: {what}')
+            raise AssertionError(what)
 
-        def set_atomically(**values):
-            client = AsyncParameterClient(ros, '/ghost_obstacle')
-            assert client.wait_for_services(timeout_sec=20.0), f'{impl}: no parameters'
-            future = client.set_parameters_atomically(
-                [Parameter(k, value=v) for k, v in values.items()])
-            rclpy.spin_until_future_complete(ros, future, timeout_sec=10.0)
-            assert future.result() is not None and future.result().result.successful, impl
+        def ghost(*words):
+            # The command spins on its own; keep ours turning (TF) while it runs.
+            command = subprocess.Popen([executable('ghost'), *words], env=env,
+                                       stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                       text=True, start_new_session=True)
+            try:
+                wait_for(lambda: command.poll() is not None, 30, f'ghost {words} to finish')
+            finally:
+                stop(command)
+            out, err = command.communicate()
+            assert command.returncode == 0, (words, out, err)
+            assert out.startswith('ghost: '), out
 
         # No ghost: 720 inf beams, the marker DELETE.
         wait_for(lambda: 'scan' in seen and 'marker' in seen, 20, 'the scan and marker')
@@ -116,7 +127,7 @@ def test_placed_resized_and_gone_as_the_ghost_command_does(impl):
         assert seen['marker'].action == Marker.DELETE
 
         # ghost ahead 10: the near edge 10 m past the bumper, straight ahead.
-        set_atomically(ahead=10.0, enabled=True)
+        ghost('ahead', '10')
         wait_for(lambda: seen['marker'].action == Marker.ADD, 5, 'the ghost placed')
         m = seen['marker']
         assert m.header.frame_id == 'map' and (m.ns, m.id) == ('ghost', 0)
@@ -126,21 +137,21 @@ def test_placed_resized_and_gone_as_the_ghost_command_does(impl):
         wait_for(lambda: math.isfinite(seen['scan'].ranges[360]), 5, 'the ghost in the scan')
         assert seen['scan'].ranges[360] == pytest.approx(front + 10.0, abs=1e-4)
         hits = sum(math.isfinite(r) for r in seen['scan'].ranges)
-        assert 5 <= hits <= 7, (impl, hits)
+        assert 5 <= hits <= 7, hits
         stamp = seen['scan'].header.stamp
-        assert stamp.sec > 0, f"{impl}: the scan has TF's stamp"
+        assert stamp.sec > 0, "the scan has TF's stamp"
 
         # ghost size 0.3 1.2: where it stands.
-        set_atomically(width=0.3, height=1.2)
+        ghost('size', '0.3', '1.2')
         wait_for(lambda: seen['marker'].scale.x == pytest.approx(0.3), 5, 'the new size')
         assert seen['marker'].pose.position.x == pytest.approx(CAR_X + front + 10.0 + 0.25)
 
         # ghost off: gone, and the scan clears.
-        set_atomically(enabled=False)
+        ghost('off')
         wait_for(lambda: seen['marker'].action == Marker.DELETE, 5, 'the ghost gone')
         wait_for(lambda: all(math.isinf(r) for r in seen['scan'].ranges), 5, 'a clear scan')
         ros.destroy_node()
     finally:
         rclpy.shutdown()
         code = stop(node)
-    assert code in (0, -signal.SIGINT, None), f'{impl}: exit {code}'
+    assert code in (0, -signal.SIGINT, None), f'exit {code}'

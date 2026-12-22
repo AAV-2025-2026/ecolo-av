@@ -1166,23 +1166,6 @@ def check_stop_sign_impl(impl):
     return name
 
 
-# Which ghost_obstacle runs, with ghost:=true (navigation.launch.py; sim.launch.py and
-# car.launch.py pass ghost_impl:= on): rust (aav_ghost, the default since 22 Dec, TODO 5
-# "the simulator's Python to Rust"), or python (aav_ghost_py, the fall-back until a sim
-# comparison; then it goes, tag save/ghost-obstacle-py-<date>). Both read aav_ghost's
-# config/ghost_obstacle.yaml; aav_ghost_py keeps the ghost command (pixi run ghost).
-GHOST_IMPLS = {'rust': 'aav_ghost', 'python': 'aav_ghost_py'}
-DEFAULT_GHOST_IMPL = 'rust'
-
-
-def check_ghost_impl(impl):
-    """Return ghost_obstacle's language (lower case), or raise ValueError: what to pick."""
-    name = str(impl).strip().lower()
-    if name not in GHOST_IMPLS:
-        raise ValueError(f'ghost_impl:={impl}: pick one of {", ".join(GHOST_IMPLS)}')
-    return name
-
-
 # Which localization_health runs (localization.launch.py, car.launch.py, sim.launch.py
 # localization_health_impl:=): rust (aav_localization_health, the default on the car and
 # in the simulator, Ben, 16 Nov: the same answers at 1.5 % of a core against 9.4 %). The

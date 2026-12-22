@@ -220,7 +220,7 @@ topics:
     type: sensor_msgs/msg/LaserScan
     pub: [ghost_obstacle]
     sub: [costmap, stop_zone]
-    note: A pretend person for stopping tests with nothing real to hit (aav_ghost ghost_obstacle, Rust; ghost_impl:=python runs aav_ghost_py's Python twin. navigation.launch.py ghost:=true - sim.launch.py and car.launch.py pass it; off by default). In base_link, 720 ranges all the way round, 10 Hz - the ghost's near side, inf everywhere else, all inf with no ghost. Read by the local costmap's ghost layer and as the stop zone's ghost source, so it is stopped for like a real one.
+    note: A pretend person for stopping tests with nothing real to hit (aav_ghost ghost_obstacle, Rust. navigation.launch.py ghost:=true - sim.launch.py and car.launch.py pass it; off by default). In base_link, 720 ranges all the way round, 10 Hz - the ghost's near side, inf everywhere else, all inf with no ghost. Read by the local costmap's ghost layer and as the stop zone's ghost source, so it is stopped for like a real one.
   /safety/ghost/marker:
     type: visualization_msgs/msg/Marker
     pub: [ghost_obstacle]
