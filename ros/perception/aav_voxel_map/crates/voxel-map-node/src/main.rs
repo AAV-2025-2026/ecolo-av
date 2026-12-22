@@ -100,14 +100,14 @@ fn main() -> Result<()> {
         ),
     )?;
     // The level body's frames, only when asked: /tf is busy.
-    let _tf = level_body
-        .then(|| {
-            worker.create_subscription(
-                tf_options(),
-                watch.worker_sub("/tf", |s: &mut VoxelMapNode, msg: TFMessage| s.on_tf(&msg)),
-            )
-        })
-        .transpose()?;
+    let _tf = if level_body {
+        Some(worker.create_subscription(
+            tf_options(),
+            watch.worker_sub("/tf", |s: &mut VoxelMapNode, msg: TFMessage| s.on_tf(&msg)),
+        )?)
+    } else {
+        None
+    };
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.
     let commands = Arc::clone(executor.commands());
     ctrlc::set_handler(move || commands.halt_spinning())?;
