@@ -10,7 +10,8 @@ Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out
       [reversing:=false] [max_speed:=] [planner:=own] [planner_search:=lattice]
       [plan_around:=true] [behaviour:=false] [behaviour_impl:=rust] [things:=false]
       [trajectory:=true] [reference:=trajectory]
-      [replan_hz:=1.0] [replan_from:=path] [goal_snap:=off] [tracker:=mpc]
+      [replan_hz:=1.0] [replan_from:=path] [goal_snap:=off] [stop_box_check:=true]
+      [tracker:=mpc]
       [map_correction:=slow] [speed_loop:=default]
       [amcl:=false] [amcl_impl:=rust] [amcl_x:=0.0] [amcl_y:=0.0] [amcl_yaw:=0.0]
       [amcl_map:=]
@@ -130,6 +131,9 @@ Switches:
                           cell beside the car's line to the point on that line, so the
                           lattice doesn't swerve near it (aav_planner's snap.rs). The
                           navigator still judges arrival against the asked goal
+  stop_box_check:=false   our planner checks the car's outline only; true, the default
+                          (21 Dec): also the stop zone's box ahead (behind, reversing)
+                          on every pose, so it never plans what the stop zone stops
 
 Obstacles, from where the sensors are:
   radar:=true             the local costmap's obstacle layer reads /sensors/radar/points
@@ -685,7 +689,9 @@ def nodes(context):
     # outline and the global costmap's inflation. Not a lifecycle node.
     settings = vehicle.planner_params(
         tuned, v, 'own', search, nav2,
-        goal_snap=vehicle.check_goal_snap(LaunchConfiguration('goal_snap').perform(context)))
+        goal_snap=vehicle.check_goal_snap(LaunchConfiguration('goal_snap').perform(context)),
+        stop_box=LaunchConfiguration('stop_box_check').perform(
+            context).strip().lower() != 'false')
     if lane_route:
         lane_graph = LaunchConfiguration('lane_graph').perform(context)
         settings['lanes'] = lane_map.planner_block(lane_route, lane_graph, lanemap)
@@ -962,6 +968,11 @@ def generate_launch_description():
                                            'line, a challenger: a goal less than one cell '
                                            "beside the car's line planned to the line (29 "
                                            'Nov)')),
+        DeclareLaunchArgument('stop_box_check', default_value='true',
+                              description=('our planner keeps the stop zone\'s box clear of '
+                                           'obstacles on every pose it plans (21 Dec), so it '
+                                           'never plans what the stop zone would stop; '
+                                           'false: the car\'s outline only, to measure')),
         DeclareLaunchArgument('behaviour', default_value='false',
                               description='true: aav_behaviour, the behaviour states and a '
                                           'speed cap on Nav2 (a trial, docs/stopping.md)'),
