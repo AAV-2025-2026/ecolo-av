@@ -1,6 +1,6 @@
 //! ghost_obstacle, in Rust: a pretend person in navigation's view, to test stopping with
-//! nothing real to hit. The same node as `aav_ghost_py`'s ghost_obstacle.py (the
-//! fall-back, `ghost_impl:=python`), topic for topic and parameter for parameter.
+//! nothing real to hit. Ported from the Python ghost_obstacle.py, topic for topic and
+//! parameter for parameter (removed 22 Dec; tag `save/ghost-obstacle-py-2026-12-22`).
 //!
 //! Subscribes  /tf, /tf_static      frame -> base_link: where the car is (as tf2's
 //!                                  listener: keep last 100; /tf_static latched)

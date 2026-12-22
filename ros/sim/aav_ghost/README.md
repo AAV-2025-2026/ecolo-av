@@ -5,20 +5,20 @@
 Ghost obstacles: a pretend person or post that only navigation sees. It tests stopping on the
 real car with nothing real to hit. The full guide is `docs/ghost-obstacles.md`.
 
-- `ghost_obstacle` (node, Rust, rclrs; the default since 22 Dec) publishes what a perfect 2D
-  lidar at `base_link` would see of the ghost. The local costmap's `ghost_layer` and the
-  stop zone's ghost source read it.
-- `ghost` (command, `aav_ghost_py`) places or removes it: `pixi run ghost ahead 10`.
-- `aav_ghost_py` keeps the Python `ghost_obstacle`, the fall-back (`ghost_impl:=python`),
-  until a sim comparison; then it goes (tag `save/ghost-obstacle-py-<date>`).
+- `ghost_obstacle` (node, Rust, rclrs) publishes what a perfect 2D lidar at `base_link`
+  would see of the ghost. The local costmap's `ghost_layer` and the stop zone's ghost
+  source read it.
+- `ghost` (command, Rust) places or removes it: `pixi run ghost ahead 10`.
+- The Python twins (`aav_ghost_py`) went on 22 Dec, once the Rust node matched in
+  Ravensim (tag `save/ghost-obstacle-py-2026-12-22`).
 
 `navigation.launch.py ghost:=true` starts the node; `sim.launch.py` and `car.launch.py`
-pass `ghost:=` and `ghost_impl:=` on. Off by default.
+pass `ghost:=` on. Off by default.
 
 | Crate | What | ROS? |
 |---|---|---|
-| `crates/ghost-core` | `Pose`, `Ghost`, `ScanShape`, `ahead_of`, `to_base`, `ranges`, `Placer` (placed, kept, resized, gone), the bumper from `vehicle.yaml` | no |
-| `crates/ghost-node` | the node, binary `ghost_obstacle` | yes |
+| `crates/ghost-core` | `Pose`, `Ghost`, `ScanShape`, `ahead_of`, `to_base`, `ranges`, `Placer` (placed, kept, resized, gone), the bumper from `vehicle.yaml`; `command`: the `ghost` command's words | no |
+| `crates/ghost-node` | binaries `ghost_obstacle` (the node) and `ghost` (the command) | yes |
 
 ```text
 pixi run ghost ahead 10 ──set_parameters_atomically──▶ ghost_obstacle
@@ -48,12 +48,25 @@ ghost_obstacle ──/safety/ghost/scan───▶ costmap ghost_layer, stop zo
 | `rate_hz` | 10 Hz | read only; keep well inside the stop zone's 1 s `source_timeout` |
 
 Setting `enabled`, `ahead`, `x`, `y` or `frame` places the ghost again (even to the same
-value). A new size keeps it where it stands. Defaults are in `config/ghost_obstacle.yaml`,
-which both twins read.
+value). A new size keeps it where it stands. Defaults are in `config/ghost_obstacle.yaml`.
+
+### Command `ghost` (`pixi run ghost ...`)
+
+| Words | Sets |
+|---|---|
+| `ahead <m>` (≥ 0) | `ahead`, `enabled` true |
+| `at <x> <y>` | `ahead` -1, `x`, `y`, `enabled` true |
+| `size <width> <height>` (above 0) | `width`, `height` (on or off as it was) |
+| `on`, `off` | `enabled` |
+| `--local ...` first | Ravensim or the bench on this computer: discovery `LOCALHOST` |
+
+It calls `/ghost_obstacle/set_parameters_atomically` (rcl_interfaces): every value at
+once. rclrs has no parameter client, so it is a plain service client. Exit 0 done, 1 no
+node or refused, 2 wrong words (it prints the usage).
 
 ## Invariants
 
-- `ghost-core` has no ROS, and its own tests (`ghost.py`'s cases).
+- `ghost-core` has no ROS, and its own tests (the Python `ghost.py`'s cases).
 - The ghost has its own costmap layer and its own stop zone source, so it only
   ever adds an obstacle. It never clears or hides a real one.
 - Silent for 1 s, the ghost source stops the car, like a silent radar.
@@ -72,6 +85,6 @@ cd ros/sim/aav_ghost && cargo test -p ghost-core      # the maths
 pixi run build && colcon test --packages-select aav_ghost && colcon test-result --verbose
 ```
 
-`colcon test` runs `test/test_ghost_node.py`: both twins, placed, resized and removed
-through `set_parameters_atomically`, must publish the same scan and marker. In Ravensim:
-`pixi run sim-check --ghost` (and `ghost_impl:=python` for the fall-back).
+`colcon test` runs `test/test_ghost_node.py`: the node, placed, resized and removed by
+the built `ghost` command, must publish the right scan and marker; wrong words exit 2.
+In Ravensim: `pixi run sim-check --ghost`.

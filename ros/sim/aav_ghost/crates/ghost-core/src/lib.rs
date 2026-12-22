@@ -1,6 +1,6 @@
 //! The ghost's maths, no ROS: where a pretend obstacle stands, and the scan navigation
-//! sees of it. The Rust twin of `aav_ghost`'s `ghost.py` (its `command` stays with the
-//! Python `ghost` command, a tool).
+//! sees of it, and the `ghost` command's words ([`command`]). Ported from the Python
+//! `aav_ghost_py`'s `ghost.py` (removed 22 Dec; tag `save/ghost-obstacle-py-2026-12-22`).
 //!
 //! The ghost is an upright cylinder standing on the road: a person is about 0.5 m wide
 //! and 1.7 m tall, a post narrower. It stays put in a fixed frame (map) once placed; the
@@ -15,6 +15,8 @@
 
 use std::f64::consts::PI;
 use std::fmt;
+
+pub mod command;
 
 /// The car's `base_link` in the fixed frame.
 #[derive(Debug, Clone, Copy, PartialEq)]

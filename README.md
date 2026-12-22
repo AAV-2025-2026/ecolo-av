@@ -221,7 +221,7 @@ pixi run virtualcar  ──▶  everything the car provides, no windows (Carleto
 | `pick` | a menu of the sim's switches (who steers, where-am-I, speed loop): prints the command, saves it, runs it; `pick last` runs it again ([Switches](docs/switches.md)) |
 | `keyboard` | drive from the keyboard, in a second terminal: `keyboard --local` with `turtle` or `bench`, `keyboard --sim` with `sim`. With no flag it drives whatever shares the ROS domain: on the car's network, the car |
 | `drive-to-point` | drive to one point and stop smoothly: `drive-to-point --sim --ahead 20` |
-| `ghost` | a pretend person only navigation sees, to test stopping: `ghost ahead 10` |
+| `ghost` | a pretend person only navigation sees, to test stopping: `ghost ahead 10`, `ghost off` ([Ghost obstacles](docs/ghost-obstacles.md)) |
 | `sim-fault` | make a simulated sensor fail on purpose: `sim-fault gps stop`, then `sim-fault gps ok` |
 | `jacks` | put Ravensim's car on stands or back on the ground, next to `pixi run virtualcar`: `jacks up --sim`, `jacks down --sim` (refused while the wheels spin), `jacks status --sim` ([docs](docs/actuator-tests.md#the-simulated-car-on-stands-pixi-run-jacks)) |
 | `drone` | RavenBody's sample drone (a URDF quad) alone in Ravensim from its vehicle file: takes off to 3 m, holds, flies 15 m, lands, PASS or FAIL; its body on the world domain; `--watch` opens the world sim to see it fly; `--mission 'takeoff 5; goto 10 10; land'`; `--hold` ([join the world](docs/join-the-world.md)) |

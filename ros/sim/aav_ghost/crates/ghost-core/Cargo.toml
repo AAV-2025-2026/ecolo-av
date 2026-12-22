@@ -1,6 +1,6 @@
 [package]
 name = "ghost-core"
-description = "The ghost's maths, no ROS: where a pretend obstacle stands and the scan navigation sees of it (aav_ghost_py's ghost.py, ported)"
+description = "The ghost's maths, no ROS: where a pretend obstacle stands, the scan navigation sees of it, and the ghost command's words (the Python ghost.py, ported)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

@@ -29,7 +29,7 @@ The whole stack in a simulator: same nodes and configs as the car, simulated har
       [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [legacy_impl:=rust]
       [bridge:=rust|python]
-      [ghost:=false] [ghost_impl:=rust]
+      [ghost:=false]
       [simulator:=ravensim] [camera_lockstep:=auto] [graphics:=auto]
       [season:=auto] [sun_time:=]
   pixi run virtualcar                                   the virtual car: setup:=car (below)
@@ -383,8 +383,7 @@ bench's argument names:
   ghost:=true        a pretend person only navigation sees (aav_ghost), for stopping tests
                       with nothing in the world: pixi run ghost ahead 10, pixi run ghost off.
                       Its own costmap layer and stop zone source: it only adds
-                      (docs/ghost-obstacles.md). ghost_impl:=rust (aav_ghost, the default
-                      since 22 Dec) or python (aav_ghost_py, the fall-back)
+                      (docs/ghost-obstacles.md)
   world_peer:=true   the peer-to-peer world (aav_peer; docs/designs/2026-12-14_p2p-world.md):
                       world_link sends this car's body to the world domain 101 and brings the
                       others' in; sim_bodies places them in this Ravensim. world_range:=SUBNET
@@ -1063,7 +1062,6 @@ def launch_setup(context):
                                voxels_impl=vehicle.check_voxels_impl(arg('voxels_impl')),
                                lidar_impl=vehicle.check_lidar_impl(arg('lidar_impl')),
                                things_impl=vehicle.check_things_impl(arg('things_impl')),
-                               ghost_impl=vehicle.check_ghost_impl(arg('ghost_impl')),
                                stop_hold_impl=vehicle.check_stop_hold_impl(
                                    arg('stop_hold_impl')),
                                cube_floor=(worlds.CAMPUS_CUBE_FLOOR
@@ -1735,10 +1733,6 @@ def generate_launch_description():
         DeclareLaunchArgument('ghost', default_value='false',
                               description='a pretend person only navigation sees (aav_ghost); '
                                           'place it with pixi run ghost ahead 10'),
-        DeclareLaunchArgument('ghost_impl', default_value=vehicle.DEFAULT_GHOST_IMPL,
-                              description='rust (aav_ghost, the default) or python '
-                                          '(aav_ghost_py, the fall-back): which '
-                                          'ghost_obstacle runs, with ghost:=true'),
         DeclareLaunchArgument('sim_speed', default_value='',
                               description='m/s, up to 5: a higher top speed for ego and the '
                                           "follower than the car's 1.0, simulators only"),

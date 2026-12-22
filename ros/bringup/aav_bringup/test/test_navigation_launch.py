@@ -150,12 +150,8 @@ def test_the_ghost_adds_its_own_layer_and_source_beside_the_real_sensors():
     assert local['obstacle_layer']['observation_sources'] == 'radar'
     assert local['lidar_layer']['observation_sources'] == 'lidar'
     assert len(ghost_nodes(ghost='true')) == 1
-    # Rust by default (22 Dec); the Python twin the fall-back; both read aav_ghost's file.
+    # Rust, the only one since 22 Dec (the Python one's tag: save/ghost-obstacle-py-2026-12-22).
     assert [n._Node__package for n in ghost_nodes(ghost='true')] == ['aav_ghost']
-    assert [n._Node__package for n in ghost_nodes(ghost='true', ghost_impl='python')
-            ] == ['aav_ghost_py']
-    with pytest.raises(ValueError, match='ghost_impl'):
-        ghost_nodes(ghost='true', ghost_impl='c')
 
 
 def test_the_ghost_alone_brings_the_stop_zone():
@@ -172,11 +168,8 @@ def test_who_may_have_a_ghost():
     assert sent_to_navigation(CAR, machine='all')['ghost'] == 'false'
     car = sent_to_navigation(CAR, machine='all', ghost='true')
     assert (car['ghost'], car['stop_zone']) == ('true', 'true')
-    # Which ghost_obstacle: Rust unless asked (22 Dec), in the simulator and on the car.
-    assert (sim['ghost_impl'], car['ghost_impl']) == ('rust', 'rust')
-    assert sent_to_navigation(SIM, ghost='true', ghost_impl='python')['ghost_impl'] == 'python'
-    assert sent_to_navigation(CAR, machine='all', ghost='true',
-                              ghost_impl='python')['ghost_impl'] == 'python'
+    # One ghost_obstacle (Rust): no switch to pass on.
+    assert 'ghost_impl' not in sim and 'ghost_impl' not in car
 
 
 def bench_lidar_parts(**args):

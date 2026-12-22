@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-# ghost-core: the ghost's maths, no ROS (aav_ghost_py's ghost.py, ported):
-#   cargo test -p ghost-core
-# ghost-node: the ROS node (rclrs), binary `ghost_obstacle`. colcon builds it through
-#   CMakeLists.txt.
+# ghost-core: the ghost's maths and the ghost command's words, no ROS (the Python
+#   ghost.py, ported): cargo test -p ghost-core
+# ghost-node: the ROS side (rclrs), binaries `ghost_obstacle` (the node) and `ghost` (the
+#   command). colcon builds them through CMakeLists.txt.
 members = ["crates/ghost-core", "crates/ghost-node"]
 
 [workspace.package]
