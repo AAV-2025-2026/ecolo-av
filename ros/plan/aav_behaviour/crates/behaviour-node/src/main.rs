@@ -86,6 +86,9 @@
 //!                                      on the last one's push; a cusp is a stop; backing up
 //!                                      along the line (a reverse leg) sends an empty one
 //!                                      (the message is forward only)
+//!             /system/behaviour/health  diagnostic_msgs/DiagnosticArray, 1 Hz, only with
+//!             watch:=true (aav_watch: each topic's rate, age and lost; each callback's
+//!             time); trace:=true also writes a trace. Both off by default.
 //! Parameters  behaviour_node.py's, the same names and defaults (README). vehicle_yaml '':
 //!             aav_description's vehicle.yaml, found on AMENT_PREFIX_PATH. map_stops '':
 //!             a lanes.yaml whose `stops` (the map's stop lines, each with its way) are
@@ -143,6 +146,7 @@ use ros_env::std_msgs::msg::{Bool, Header, String as Text};
 use ros_env::tf2_msgs::msg::TFMessage;
 
 use crate::params::Declarer;
+use watch_rclrs::Watch;
 
 /// s a sign point counts for.
 const SIGN_FRESH: f64 = 5.0;
@@ -646,20 +650,24 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         clock: node.get_clock(),
         logger,
     };
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = Vec::new();
 
     for lock in Lock::ALL {
         keep.push(Box::new(worker.create_subscription(
             lock.topic().keep_last(10),
-            move |s: &mut BehaviourNode, m: Bool| {
+            watch.worker_sub(lock.topic(), move |s: &mut BehaviourNode, m: Bool| {
                 s.locks.insert(lock, m.data);
-            },
+            }),
         )?));
     }
     keep.push(Box::new(worker.create_subscription(
         "/safety/geofence/state".keep_last(10),
-        |s: &mut BehaviourNode, m: Text| s.near = m.data.starts_with("NEAR"),
+        watch.worker_sub(
+            "/safety/geofence/state",
+            |s: &mut BehaviourNode, m: Text| s.near = m.data.starts_with("NEAR"),
+        ),
     )?));
     keep.push(Box::new(
         worker.create_subscription(
@@ -667,23 +675,29 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 .keep_last(1)
                 .reliable()
                 .transient_local(),
-            |s: &mut BehaviourNode, m: PolygonStamped| s.on_fence(&m),
+            watch.worker_sub(
+                "/safety/geofence/fence",
+                |s: &mut BehaviourNode, m: PolygonStamped| s.on_fence(&m),
+            ),
         )?,
     ));
     keep.push(Box::new(worker.create_subscription(
         "/plan".keep_last(10),
-        |s: &mut BehaviourNode, m: Path| {
+        watch.worker_sub("/plan", |s: &mut BehaviourNode, m: Path| {
             s.plan = path_points(&m);
             s.plan_time = s.now();
-        },
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/drivers/nav/planner/status".keep_last(10),
-        |s: &mut BehaviourNode, m: DiagnosticStatus| {
-            if let Some(how) = m.values.iter().find(|v| v.key == "how") {
-                s.passing = how.value == "pass";
-            }
-        },
+        watch.worker_sub(
+            "/drivers/nav/planner/status",
+            |s: &mut BehaviourNode, m: DiagnosticStatus| {
+                if let Some(how) = m.values.iter().find(|v| v.key == "how") {
+                    s.passing = how.value == "pass";
+                }
+            },
+        ),
     )?));
     keep.push(Box::new(
         worker.create_subscription(
@@ -691,100 +705,146 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 .keep_last(1)
                 .reliable()
                 .transient_local(),
-            |s: &mut BehaviourNode, m: Path| s.point_plan = path_points(&m),
+            watch.worker_sub("/drivers/point/plan", |s: &mut BehaviourNode, m: Path| {
+                s.point_plan = path_points(&m)
+            }),
         )?,
     ));
     keep.push(Box::new(worker.create_subscription(
         "/drivers/nav/planner/route_stops".keep_last(1),
-        |s: &mut BehaviourNode, m: PoseArray| {
-            s.stop_lines.set_lines(
-                m.poses
-                    .iter()
-                    .map(|p| (p.position.x, p.position.y))
-                    .collect(),
-            );
-        },
+        watch.worker_sub(
+            "/drivers/nav/planner/route_stops",
+            |s: &mut BehaviourNode, m: PoseArray| {
+                s.stop_lines.set_lines(
+                    m.poses
+                        .iter()
+                        .map(|p| (p.position.x, p.position.y))
+                        .collect(),
+                );
+            },
+        ),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/localization/odom/local".keep_last(10),
-        |s: &mut BehaviourNode, m: Odometry| s.on_local(&m),
+        watch.worker_sub(
+            "/localization/odom/local",
+            |s: &mut BehaviourNode, m: Odometry| s.on_local(&m),
+        ),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/localization/odom/global".keep_last(10),
-        |s: &mut BehaviourNode, m: Odometry| {
-            s.pose = Some((m.pose.pose.position.x, m.pose.pose.position.y));
-            let q = &m.pose.pose.orientation;
-            s.pose_yaw = (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
-        },
+        watch.worker_sub(
+            "/localization/odom/global",
+            |s: &mut BehaviourNode, m: Odometry| {
+                s.pose = Some((m.pose.pose.position.x, m.pose.pose.position.y));
+                let q = &m.pose.pose.orientation;
+                s.pose_yaw =
+                    (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
+            },
+        ),
     )?));
     if things {
         keep.push(Box::new(worker.create_subscription(
             "/world/things".keep_last(10),
-            |s: &mut BehaviourNode, m: Things| s.on_things(&m),
+            watch.worker_sub("/world/things", |s: &mut BehaviourNode, m: Things| {
+                s.on_things(&m)
+            }),
         )?));
     }
     if virtual_on {
         keep.push(Box::new(worker.create_subscription(
             "/world/virtual/things".keep_last(10),
-            |s: &mut BehaviourNode, m: Things| s.on_virtual_things(&m),
+            watch.worker_sub(
+                "/world/virtual/things",
+                |s: &mut BehaviourNode, m: Things| s.on_virtual_things(&m),
+            ),
         )?));
     }
     if kerbs {
         keep.push(Box::new(worker.create_subscription(
             "/perception/voxels/steps".sensor_data_qos(),
-            |s: &mut BehaviourNode, m: PointCloud2| s.on_steps(&m),
+            watch.worker_sub(
+                "/perception/voxels/steps",
+                |s: &mut BehaviourNode, m: PointCloud2| s.on_steps(&m),
+            ),
         )?));
     }
     if obstacles {
         keep.push(Box::new(worker.create_subscription(
             "/sensors/lidar/scan".sensor_data_qos(),
-            |s: &mut BehaviourNode, m: LaserScan| {
-                let ranges: Vec<f64> = m.ranges.iter().map(|&r| f64::from(r)).collect();
-                s.ahead = lane_ahead(
-                    &ranges,
-                    f64::from(m.angle_min),
-                    f64::from(m.angle_increment),
-                    s.p.front,
-                    s.p.half_width,
-                    REACH,
-                );
-            },
+            watch.worker_sub(
+                "/sensors/lidar/scan",
+                |s: &mut BehaviourNode, m: LaserScan| {
+                    let ranges: Vec<f64> = m.ranges.iter().map(|&r| f64::from(r)).collect();
+                    s.ahead = lane_ahead(
+                        &ranges,
+                        f64::from(m.angle_min),
+                        f64::from(m.angle_increment),
+                        s.p.front,
+                        s.p.half_width,
+                        REACH,
+                    );
+                },
+            ),
         )?));
     }
     keep.push(Box::new(worker.create_subscription(
         "/perception/stop_sign/distance".keep_last(10),
-        |s: &mut BehaviourNode, m: PointStamped| s.on_sign(&m),
+        watch.worker_sub(
+            "/perception/stop_sign/distance",
+            |s: &mut BehaviourNode, m: PointStamped| s.on_sign(&m),
+        ),
     )?));
     for topic in goal_topics {
         let key = topic.clone();
         keep.push(Box::new(worker.create_subscription(
             topic.as_str().keep_last(10),
-            move |s: &mut BehaviourNode, m: GoalStatusArray| s.on_status(&m, &key),
+            watch.worker_sub(
+                topic.as_str(),
+                move |s: &mut BehaviourNode, m: GoalStatusArray| s.on_status(&m, &key),
+            ),
         )?));
     }
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     keep.push(Box::new(worker.create_subscription(
         "/tf".keep_last(100).reliable(),
-        |s: &mut BehaviourNode, m: TFMessage| s.on_tf(&m, false),
+        watch.worker_sub("/tf", |s: &mut BehaviourNode, m: TFMessage| {
+            s.on_tf(&m, false)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        |s: &mut BehaviourNode, m: TFMessage| s.on_tf(&m, true),
+        watch.worker_sub("/tf_static", |s: &mut BehaviourNode, m: TFMessage| {
+            s.on_tf(&m, true)
+        }),
     )?));
 
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / rate_hz).node_time(),
-        |s: &mut BehaviourNode| s.tick(),
+        watch.worker_timer(
+            "tick",
+            Duration::from_secs_f64(1.0 / rate_hz),
+            |s: &mut BehaviourNode| s.tick(),
+        ),
     )?));
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / state_rate_hz).node_time(),
-        |s: &mut BehaviourNode| s.publish_state(),
+        watch.worker_timer(
+            "publish_state",
+            Duration::from_secs_f64(1.0 / state_rate_hz),
+            |s: &mut BehaviourNode| s.publish_state(),
+        ),
     )?));
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / road_rate_hz).node_time(),
-        |s: &mut BehaviourNode| s.publish_road(),
+        watch.worker_timer(
+            "publish_road",
+            Duration::from_secs_f64(1.0 / road_rate_hz),
+            |s: &mut BehaviourNode| s.publish_road(),
+        ),
     )?));
     keep.push(Box::new(worker));
+    keep.push(Box::new(watch));
     keep.extend(d.finish());
     Ok(keep)
 }

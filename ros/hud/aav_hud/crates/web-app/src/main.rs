@@ -28,6 +28,8 @@
 //! | serves | HTTP on `--bind`:`--port` (127.0.0.1:8780): `/` the page, `/api/snapshot` the JSON (`?tab=<tab>`: only the heavy parts that tab draws; `&heavy=0`: none, the page keeps its last); with `--drive`, `POST /api/drive?do=<name>` (`speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `go`, `up`, `estop`), from this page's own origin only; with `--parts`, `POST /api/parts?slot=<slot>&part=<part>`, the same |
 //! | sub | the Monitor (the Car tab), only while a browser has it open: node `web_monitor` ([`monitor_ros`]): the actuators, ego's speed, the local EKF, the IMU, wheels, GPS, battery, level body, lidar, radar, the cameras' info and, with its pictures on, the cameras; best-effort; publishes nothing |
 //! | serves | `GET /api/monitor?car=&window=&since=&pictures=` (the Monitor's JSON, [`monitor`]) and `GET /api/monitor/picture?car=&name=` (a camera's JPEG) |
+//! | sub | the Health tab: node `web_health` ([`health_ros`]): every `/system/<node>/health` on the graph (aav_watch), best-effort; publishes nothing |
+//! | serves | `GET /api/health` (each watched node's last report, [`health`]) |
 //! | sub | with `--views DIR`, node `web_views` (its own, [`views_ros`]): `/localization/odom/global`, `/localization/odom/local`, `/plan`, `/world/things`; while a browser is attached (the screens in the browser, step 4) also `/perception/voxels/cubes`, `/sensors/lidar/points` (best-effort, keep last 1), the cameras it asks for (a real car's `/perception/camera/<c>/preview/compressed`, a virtual car's `/sensors/camera/<c>/image_raw`) and the info pages' topics (feed-ros, `config/dev_window.yaml`'s, watch only); publishes nothing |
 //! | serves | with `--views DIR`: `GET /ws/car/<id>` (a WebSocket, from this page's own origin only: [`views`]' frames; it takes `attach`, `detach`, `cameras`, at most 10 a second, which change only what is subscribed), `/views/` the built views (`DIR`: the loader, `manifest.json` and a folder per build; their `.br` or `.gz` as made on the laptop, never compressed here; the hashed folders kept for good, the rest `no-cache`), `/views/assets/` the campus model's files (`--views-assets DIR`; a file's `.gz` as it is, else gzipped as it goes), `/views/assets/sizes.json` (their sizes on the wire, for the loading screen) |
 //! | serves | with `--ladder REPO`: `GET /api/ladder`, `GET /api/ladder/session?rung=<id>`, the Tests tab; with `--ladder-run` too (a laptop beside Ravensim, refused with `--profile car`), `POST /api/ladder/run` and `/stop`, from this page's own origin only ([`ladder`]) |
@@ -49,6 +51,9 @@ mod cars;
 mod cars_ros;
 mod contract;
 mod drive;
+mod health;
+#[cfg(feature = "ros")]
+mod health_ros;
 mod lab;
 mod lab_list;
 #[cfg(feature = "ros")]
@@ -99,6 +104,9 @@ const RAVEN: &str =
 const AAV_JS: &str = include_str!("../../../../../../firmware/spine/boards/esp32-umod/web/aav.js");
 /// The Tests tab's results sub-tabs (`results.rs`), a script of their own.
 const RESULTS_JS: &str = include_str!("../web/results.js");
+/// The Health tab (0.9 row 2, step 7), in files of its own: its section and its script.
+const HEALTH_HTML: &str = include_str!("../web/health.html");
+const HEALTH_JS: &str = include_str!("../web/health.js");
 
 /// The page as served: the shared look in its three places.
 fn page() -> String {
@@ -106,6 +114,8 @@ fn page() -> String {
         .replacen("<!--AAV_RAVEN-->", RAVEN.trim_end(), 1)
         .replacen("/*AAV_JS*/", AAV_JS, 1)
         .replacen("/*RESULTS_JS*/", RESULTS_JS, 1)
+        .replacen("<!--HEALTH_SECTION-->", HEALTH_HTML.trim_end(), 1)
+        .replacen("/*HEALTH_JS*/", HEALTH_JS, 1)
 }
 /// The contract built in: `--contract` reads another.
 const CONTRACT: &str = include_str!("../../../../../../docs/interfaces.yaml");
@@ -364,6 +374,10 @@ fn main() -> Result<()> {
     let own_monitor = monitor::Monitor::shared();
     #[cfg(feature = "ros")]
     let _monitor = monitor_ros::start_own(Arc::clone(&own_monitor), &stop, own)?;
+    // The Health tab: every watched node's /system/<node>/health (aav_watch).
+    let own_health = health::Health::shared();
+    #[cfg(feature = "ros")]
+    let _health = health_ros::start_own(Arc::clone(&own_health), &stop)?;
     let addr: SocketAddr = format!("{}:{}", opts.bind, opts.port)
         .parse()
         .context("--bind and --port")?;
@@ -436,6 +450,7 @@ fn main() -> Result<()> {
             cars,
             others: Arc::new(other_cars),
             own_monitor,
+            own_health,
         },
         latest,
         Arc::clone(&stop),
@@ -1559,6 +1574,8 @@ struct Served {
     others: Arc<Others>,
     /// The page's own car's Monitor (the Car tab); the others' are in `others`.
     own_monitor: monitor::Shared,
+    /// The Health tab's store (this car's nodes only).
+    own_health: health::Shared,
 }
 
 /// The web server, until `stop`: plain HTTP, and with [`Tls`] HTTPS beside it.
@@ -1577,6 +1594,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         cars,
         others,
         own_monitor,
+        own_health,
     } = served;
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
@@ -1863,6 +1881,19 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                                 "resolution": resolution, "frame": frame, "cells": cells}),
                             None => serde_json::Value::Null,
                         };
+                        ([(header::CACHE_CONTROL, "no-store")], axum::Json(body))
+                    }
+                }),
+            )
+            .route(
+                "/api/health",
+                get(move || {
+                    let health = Arc::clone(&own_health);
+                    async move {
+                        let body = health
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .json(Instant::now());
                         ([(header::CACHE_CONTROL, "no-store")], axum::Json(body))
                     }
                 }),
@@ -2670,6 +2701,8 @@ mod tests {
             "<!--AAV_RAVEN-->",
             "/*AAV_JS*/",
             "/*RESULTS_JS*/",
+            "<!--HEALTH_SECTION-->",
+            "/*HEALTH_JS*/",
         ] {
             assert!(!page.contains(marker), "{marker} left in");
         }
@@ -3494,6 +3527,22 @@ mod tests {
         assert_eq!(node.matches("create_subscription(").count(), 13);
         // Every one best-effort but a virtual car's raw pictures (as the views take them).
         assert_eq!(node.matches(".reliable()").count(), 1);
+    }
+
+    #[test]
+    fn the_health_tab_never_writes_to_ros() {
+        let node = include_str!("health_ros.rs");
+        for writes in [
+            "create_publisher",
+            "create_client",
+            "create_service",
+            "create_action",
+            "publish(",
+        ] {
+            assert!(!node.contains(writes), "health_ros.rs has {writes}");
+        }
+        assert_eq!(node.matches("create_subscription(").count(), 1);
+        assert!(!node.contains(".reliable()"));
     }
 
     #[test]

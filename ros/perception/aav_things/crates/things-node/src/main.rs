@@ -36,6 +36,8 @@
 //!                                         (`ahead`: the doubt growing)
 //!             /world/things/markers       visualization_msgs/MarkerArray, odom: a box in its
 //!                                         kind's colour, a speed arrow, and its words
+//!             /system/things/health       diagnostic_msgs/DiagnosticArray, 1 Hz, only with
+//!                                         watch:=true (aav_watch; trace:=true writes a trace)
 //! Parameters  aav_things' (config/things.yaml): size, gap, min_cubes, max_size,
 //!             beam_step, graze, max_reach (the gap along the line of sight); the
 //!             tracker's (gate ... small_slack, moving_chi2, mover_keep_ratio,

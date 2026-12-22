@@ -294,3 +294,7 @@ Used by `aav_mpc_data` only, which was removed on 13 Dec (Ben); its code is in t
 | Embassy; embedded-hal | MIT / Apache-2.0 | runs | the spine's firmware |
 | PlatformIO | Apache-2.0 | runs | building the 2025-26 boards' firmware |
 | The Elephant-Goldfish Model (EGM) | Apache-2.0 | runs | how we write and review designs |
+| **ros2_tracing** and **tracetools_analysis**: C. Bédard, I. Lütkebohle, M. Dagenais, "ros2_tracing: Multipurpose Low-Overhead Framework for Real-Time Tracing of ROS 2", RA-L 2022 | Apache-2.0 | idea | `aav_watch` ([watching ROS](designs/2026-12-21_watching-ros.md)): which events to record (publish, take, callback start and end), and linking a publish to its take by DDS's source timestamp. Only the tracepoint list read; no code copied |
+| **rclcpp topic statistics** (`libstatistics_collector`: message age, message period) | Apache-2.0 | idea | `aav_watch`'s per-topic rate and age, rebuilt from rclrs's `MessageInfo` |
+| **Perfetto** (Google; the UI at ui.perfetto.dev) and the **Chrome trace event format** | Apache-2.0 | runs, format | `aav_watch`'s trace files (Chrome JSON) open in Perfetto's UI |
+| **CARET** (TIER IV), **greenwave_monitor** (NVIDIA), Autoware's `topic_state_monitor` | Apache-2.0 | idea | looked at for `aav_watch`: chain latency (CARET), a per-topic rate and age monitor (the other two) |

@@ -57,6 +57,10 @@ listener does (`/tf` keep last 100, `/tf_static` latched); `tree.rs` answers the
 questions the node asks (is `base_link -> imu_link / gps_link` there; how old is
 `map -> base_link` at tf2's `Time()`).
 
+Watching itself ([aav_watch](../../bringup/aav_watch/README.md), 21 Dec): `watch:=true`
+adds `/system/localization_health/health` (each topic's rate, age and lost messages, each
+callback's time); `trace:=true` also writes a trace. Both off by default.
+
 ## Invariants
 
 - **The same answers as the Python**: `tests/vectors.rs` reads `vectors.json`, a
