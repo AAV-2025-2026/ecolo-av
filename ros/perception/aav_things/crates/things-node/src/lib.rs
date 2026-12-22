@@ -39,6 +39,7 @@ use things_core::{
     yaw_of, CubesFrom, GroupShape, MemoryShape, Outline, Pose2, Track, Tracker, TrackerShape,
 };
 use voxel_map_core::{Grid, Level, Still};
+use watch_rclrs::Watch;
 
 const ODOM: &str = "odom";
 const BASE: &str = "base_link";
@@ -268,56 +269,82 @@ pub fn build(node: &Node, sources: Sources) -> Result<Running> {
         clock: node.get_clock(),
         logger,
     };
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = Vec::new();
     let cubes_in_memory = sources.cubes == Source::InMemory && s.cubes_from.in_memory();
     if !cubes_in_memory {
         keep.push(Box::new(worker.create_subscription(
             s.cubes_from.topic().keep_last(1).reliable(),
-            |n: &mut ThingsNode, msg: PointCloud2| n.add_cubes(msg),
+            watch.worker_sub(
+                s.cubes_from.topic(),
+                |n: &mut ThingsNode, msg: PointCloud2| n.add_cubes(msg),
+            ),
         )?));
     }
     keep.push(Box::new(worker.create_subscription(
         "/localization/odom/local".keep_last(10),
-        |n: &mut ThingsNode, msg: Odometry| n.on_odom(&msg),
+        watch.worker_sub(
+            "/localization/odom/local",
+            |n: &mut ThingsNode, msg: Odometry| n.on_odom(&msg),
+        ),
     )?));
     if s.radar && sources.radar == Source::Topic {
         keep.push(Box::new(worker.create_subscription(
             "/perception/radar/clusters".sensor_data_qos(),
-            |n: &mut ThingsNode, msg: PointCloud2| n.add_radar(msg),
+            watch.worker_sub(
+                "/perception/radar/clusters",
+                |n: &mut ThingsNode, msg: PointCloud2| n.add_radar(msg),
+            ),
         )?));
     }
     if s.names {
         for topic in &s.camera_topics {
             keep.push(Box::new(worker.create_subscription(
                 topic.as_str().keep_last(10),
-                |n: &mut ThingsNode, msg: CameraInfo| n.on_camera_info(&msg),
+                watch.worker_sub(topic.as_str(), |n: &mut ThingsNode, msg: CameraInfo| {
+                    n.on_camera_info(&msg)
+                }),
             )?));
         }
         keep.push(Box::new(worker.create_subscription(
             "/perception/detections".keep_last(10),
-            |n: &mut ThingsNode, msg: Detection2DArray| n.on_detections(&msg),
+            watch.worker_sub(
+                "/perception/detections",
+                |n: &mut ThingsNode, msg: Detection2DArray| n.on_detections(&msg),
+            ),
         )?));
     }
     if use_map {
         keep.push(Box::new(worker.create_subscription(
             "/map".keep_last(1).reliable().transient_local(),
-            |n: &mut ThingsNode, msg: OccupancyGrid| n.on_map(&msg),
+            watch.worker_sub("/map", |n: &mut ThingsNode, msg: OccupancyGrid| {
+                n.on_map(&msg)
+            }),
         )?));
     }
     // As tf2's listener: /tf keep last 100; /tf_static latched.
     keep.push(Box::new(worker.create_subscription(
         "/tf".keep_last(100).reliable(),
-        |n: &mut ThingsNode, msg: TFMessage| n.on_tf(&msg, false),
+        watch.worker_sub("/tf", |n: &mut ThingsNode, msg: TFMessage| {
+            n.on_tf(&msg, false)
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "/tf_static".keep_last(100).reliable().transient_local(),
-        |n: &mut ThingsNode, msg: TFMessage| n.on_tf(&msg, true),
+        watch.worker_sub("/tf_static", |n: &mut ThingsNode, msg: TFMessage| {
+            n.on_tf(&msg, true)
+        }),
     )?));
     keep.push(Box::new(worker.create_timer_repeating(
         Duration::from_secs_f64(1.0 / s.rate).node_time(),
-        |n: &mut ThingsNode| n.publish(),
+        watch.worker_timer(
+            "publish",
+            Duration::from_secs_f64(1.0 / s.rate),
+            |n: &mut ThingsNode| n.publish(),
+        ),
     )?));
+    keep.push(Box::new(watch));
     keep.extend(d.finish());
     Ok(Running {
         worker,

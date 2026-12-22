@@ -394,13 +394,25 @@ topics:
   /system/localization_health/health:
     type: diagnostic_msgs/msg/DiagnosticArray
     pub: [localization_health]
-    sub: []
+    sub: [web_health]
     live: []  # only with watch:=true (off by default until measured, step 5)
     note: "The node watching itself (aav_watch watch-rclrs; docs/designs/2026-12-21_watching-ros.md) - 1 Hz on the steady clock, best effort, depth 1. One status per topic taken (count, hz, gap_max_ms, age_mean_ms and age_max_ms from DDS's send and receive stamps, lost from the publishers' sequence numbers), per callback (count, run_mean_ms, run_max_ms, budget_ms, overruns), per topic sent, and the process (cpu_pct, rss_mb). WARN when a message was lost or a timer overran its period that second. Every watched Rust node has its own, /system/<node>/health; trace:=true also writes a trace file for watch-trace and Perfetto."
+  /system/behaviour/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [behaviour]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "behaviour watching itself - as /system/localization_health/health: each topic it takes, its three timers (tick, publish_state, publish_road) against their periods, the process."
+  /system/things/health:
+    type: diagnostic_msgs/msg/DiagnosticArray
+    pub: [things]
+    sub: [web_health]
+    live: []  # only with watch:=true
+    note: "things (the tracker; its own program or inside the lidar group) watching itself - as /system/localization_health/health: the cubes, odometry, radar, cameras, TF it takes, its publish timer, the process."
   /system/run_info/health:
     type: diagnostic_msgs/msg/DiagnosticArray
     pub: [run_info]
-    sub: []
+    sub: [web_health]
     live: []  # only with watch:=true
     note: "run_info watching itself - as /system/localization_health/health: its timer's run time against its period, what it sent on /system/algorithms, the process."
   /system/car:

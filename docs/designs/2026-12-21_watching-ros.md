@@ -222,6 +222,9 @@ incompatible QoS, message lost), which rclrs has the handle for but never calls.
 | 3 | `watch-rclrs`, `watch-trace`; `/system/localization_health/health`, `/system/run_info/health` in the contract |
 | 4 | `run_info` (domain 213): its health seen, 10 runs a second at `period:=0.1`, 0.03 ms each. `localization_health` (domain 214, the IMU at 50 Hz from `ros2 topic pub`): 49.2 Hz, age 0.165 ms, lost 0, 0.022 ms a callback. `examples/ping.rs` (domain 215): 150 of 150 takes joined to their publish, 5 µs apart (median) |
 
+| 6 (part) | also wired: `behaviour` (20 callbacks; domain 217: its three timers 0.03 ms at most) and `things` (its program and the lidar group's) |
+| 7 | the web page's **System > Health** tab: `web_health` finds every `/system/<node>/health`, `GET /api/health`; tried with `run_info` and `localization_health` on domain 216 |
+
 Not yet run: `pixi run build` and `colcon test` for the three packages (built with cargo
 only, against the main checkout's install); steps 5-8.
 

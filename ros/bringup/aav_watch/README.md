@@ -72,6 +72,10 @@ Empty `~/aav-tests/trace` between runs: the merge reads every file in it.
 |---|---|
 | `localization_health` | its 8 subscriptions and its tick |
 | `run_info` | its republish timer, what it sends on `/system/algorithms` |
+| `behaviour` | its subscriptions (locks, fence, plan, odometry, things, TF...) and its three timers |
+| `things` | its subscriptions and its publish timer; the same inside the lidar group's program |
+
+The web page shows them all: **System > Health** (`GET /api/health`).
 
 The safety locks stay unwired until step 5's numbers (the design's W10).
 
