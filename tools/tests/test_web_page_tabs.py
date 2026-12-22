@@ -15,6 +15,7 @@ when aav_web is gone.
 
 import json
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -239,9 +240,15 @@ def open_monitor(browser, cameras=True):
             k = sum(1 for _, u in asked if '/api/monitor?' in u)
             route.fulfill(status=200, content_type='application/json',
                           body=json.dumps(monitor_view(k, cameras)))
-        elif url.endswith('/api/snapshot'):
-            route.fulfill(status=200, content_type='application/json',
-                          body=json.dumps(snapshot(cameras)))
+        elif '/api/snapshot' in url:
+            # As aav_web answers ?tab=: made for that tab; heavy=0, the heavy parts held.
+            snap = snapshot(cameras)
+            query = parse_qs(urlparse(url).query)
+            if 'tab' in query:
+                snap['trimmed_for'] = query['tab'][0]
+            if query.get('heavy') == ['0']:
+                snap['held'] = True
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(snap))
         else:
             route.fulfill(status=503, body='')
     page.route('**/*', serve)
@@ -307,6 +314,23 @@ def test_the_monitor_fills_every_section_and_updates(browser):
     assert all(m == 'GET' for m, _ in asked), [a for a in asked if a[0] != 'GET']
     assert errors == []
     page.evaluate('localStorage.removeItem("aav-monitor-compact")')
+    page.close()
+
+
+def test_the_snapshot_asks_for_the_tab_shown(browser):
+    page, errors, asked = open_monitor(browser)
+    page.wait_for_timeout(600)
+    page.click('.side > button[data-top="system"]')
+    page.click('#system-bar button[data-tab="hops"]')
+    page.wait_for_timeout(600)
+    snaps = [u for _, u in asked if '/api/snapshot' in u]
+    # Places first (the home), then Hops: aav_web sends only the heavy parts it draws,
+    # fresh once a second, held (heavy=0) between.
+    assert snaps[0].endswith('?tab=places'), snaps
+    assert any(u.endswith('?tab=places&heavy=0') for u in snaps), snaps
+    hops = [u for u in snaps if 'tab=hops' in u]
+    assert hops and hops[0].endswith('?tab=hops'), snaps
+    assert errors == []
     page.close()
 
 
