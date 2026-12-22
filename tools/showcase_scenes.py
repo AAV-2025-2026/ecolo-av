@@ -199,7 +199,7 @@ def blocked_words(detail: str) -> str:
 def lane_command(run: Run) -> List[str]:
     return [run.python, 'tools/controller_compare.py', '--trackers', 'mpc', '--tours',
             'university', '--legs', '2', '--domain', str(run.domain),
-            '--out', str(run.folder(SCENES[0])), '--launch', 'path:=lane_lanemap']
+            '--out', str(run.folder(SCENES[0])), '--launch', 'path:=lane']
 
 
 def lane_numbers(rows: Sequence[dict], lanes) -> Dict[str, float]:

@@ -250,23 +250,36 @@ def check_lane_source(name: str) -> str:
     return name
 
 
-def lanemap_for(given: str, graph: str, lanes_yaml: str = '') -> str:
+def lane_layer(given: str, graph: str, lanes_yaml: str = '') -> Tuple[str, str, str]:
     """
-    Return the tiles folder whose lane layer every lane part reads, or '' for lanes.yaml.
+    Return (the route level's map, the lane layer's tiles folder, why the layer is not read).
 
     The lane parts (the planner, behaviour, the costmap's lanes, the MPC's corridor, lane
-    pose) read the lane layer together: with lane_graph:=lanemap (the league's
-    path:=lane_lanemap), or a folder given by hand (lanemap:=). The folder as
-    lanemap_folder finds and checks it. lane_graph:=lanemap with no folder given and no
-    lane map to find one beside (a world without lanes): '', the lattice alone.
+    pose) read the lane layer together: with lane_graph:=lanemap (the default since 22 Dec,
+    the lane layer plan's step 9), or a folder given by hand (lanemap:=).
+    - lanemap:= given: that folder, checked as lanemap_folder (refused without a layer:
+      typed by hand, so a mistake).
+    - lane_graph:=lanemap, none given: the tiles beside the lane map (`<its folder>/chunks`).
+      None there (a world or a car whose tiles have no lane layer yet): lanes.yaml, with
+      the reason, never refused. No lane map at all (the test lot): none, the lattice alone.
+    - lane_graph:=lanes_yaml: none.
+    The map returned is 'lanes_yaml' whenever no folder is.
     """
-    if not (given or '').strip() and check_lane_graph(graph) != 'lanemap':
-        return ''
-    if not (given or '').strip() and not (lanes_yaml or '').strip():
-        # lane_graph:=lanemap where the world has no lanes (the test lot): nothing to
-        # route on, so the lattice alone, as lanes_yaml without a lane map (gate 2's lot).
-        return ''
-    return lanemap_folder(given, lanes_yaml)
+    given = (given or '').strip()
+    graph = check_lane_graph(graph)
+    if given:
+        return graph, lanemap_folder(given, lanes_yaml), ''
+    if graph != 'lanemap' or not (lanes_yaml or '').strip():
+        return 'lanes_yaml', '', ''
+    try:
+        return graph, lanemap_folder('', lanes_yaml), ''
+    except ValueError as e:
+        return 'lanes_yaml', '', f'the lane parts read lanes.yaml ({lanes_yaml}): {e}'
+
+
+def lanemap_for(given: str, graph: str, lanes_yaml: str = '') -> str:
+    """Return the tiles folder whose lane layer every lane part reads, or '' (lane_layer)."""
+    return lane_layer(given, graph, lanes_yaml)[1]
 
 
 def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE, lanemap: str = '') -> dict:
@@ -292,12 +305,13 @@ def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE, lanemap: str = '') -> 
     return dict(block, source=source, camera={'topic': LANE_GEOMETRY_TOPIC})
 
 
-# The route level's map for the lane-centre planner (lane_graph:=, TODO 175): lanes.yaml's
-# roads, or the lane layer in a tiles folder (lanemap/, the lane layer plan's step 3: a
-# challenger; lanelet-map in Rust: lanes, neighbours, stop lines). Lanelet2's .osm
-# (lanelet2) went on 18 Dec, the plan's step 10: lanemap-import reads it once instead.
+# The route level's map for the lane-centre planner (lane_graph:=, TODO 175): the lane
+# layer in a tiles folder (lanemap/; lanelet-map in Rust: lanes, neighbours, stop lines),
+# the default since 22 Dec (the lane layer plan's step 9, after gate 2 passed on 20 Dec),
+# or lanes.yaml's roads (the default before; kept until the plan's step 11). Lanelet2's
+# .osm (lanelet2) went on 18 Dec, the plan's step 10: lanemap-import reads it once instead.
 LANE_GRAPHS = ('lanes_yaml', 'lanemap')
-DEFAULT_LANE_GRAPH = 'lanes_yaml'
+DEFAULT_LANE_GRAPH = 'lanemap'
 
 
 def check_lane_graph(name: str) -> str:

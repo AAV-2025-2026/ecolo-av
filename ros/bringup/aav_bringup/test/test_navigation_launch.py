@@ -501,9 +501,10 @@ def test_our_planner_always_joins_the_lane_smoothly(tmp_path):
 
 
 def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
-    # The lane layer plan, step 3: lane_graph:=lanemap, a challenger: the planner reads a
-    # tiles folder's lanemap/ (lanemap:=, else the tiles beside the lane map); a folder
-    # without a lane layer is refused at the start, as the planner itself would.
+    # The lane layer plan, step 3: lane_graph:=lanemap (the default since step 9, 22 Dec):
+    # the planner reads a tiles folder's lanemap/ (lanemap:=, else the tiles beside the lane
+    # map). A folder typed by hand without a lane layer is refused at the start, as the
+    # planner itself would; the tiles beside without one: lanes.yaml's roads, said.
     folder = tmp_path / 'campus'
     (folder / 'chunks').mkdir(parents=True)
     (folder / 'chunks-1').mkdir()
@@ -519,7 +520,12 @@ def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
     assert block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'))['lanemap'] == str(
         folder / 'chunks-1')
     with pytest.raises(ValueError, match='no lane layer there'):
-        block(lane_graph='lanemap')
+        block(lane_graph='lanemap', lanemap=str(folder / 'chunks'))
+    assert block(lane_graph='lanemap')['roads'][0]['name'] == 'road'
+    assert block()['roads'][0]['name'] == 'road'
+    (folder / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    assert block()['lanemap'] == str(folder / 'chunks')
     # Lanelet2's .osm at run time went on 18 Dec (the lane layer plan's step 10).
     with pytest.raises(ValueError, match='lane_graph:=lanelet2: one of lanes_yaml, lanemap'):
         block(lane_graph='lanelet2')

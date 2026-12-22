@@ -1415,9 +1415,22 @@ def test_with_its_lane_map_the_lane_parts_run(tmp_path, monkeypatch):
     sent = included(started(CAR, machine='all', lane_map=str(lanes)))
     nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
     assert (nav['lane_route'], nav['lane_map'], nav['map_stops']) == (str(lanes),) * 3
+    # No lane layer beside it (tiles copied before the layer): lanes.yaml, never refused.
     assert nav['lane_graph'] == 'lanes_yaml' and nav['lane_costs'] == ''
     assert (loc['lane_pose'], loc['lane_map'], loc['lane_pose_impl']) == (
         'true', str(lanes), 'rust')
+    assert nav['lanemap'] == loc['lanemap'] == ''
+    # With the tiles' lane layer beside it (the default since 22 Dec, the lane layer
+    # plan's step 9): every lane part reads it, lane pose too.
+    (tmp_path / 'chunks').mkdir()
+    (tmp_path / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 1}\n')
+    sent = included(started(CAR, machine='all', lane_map=str(lanes)))
+    nav, loc = sent['navigation.launch.py'], sent['localization.launch.py']
+    assert nav['lane_graph'] == 'lanemap'
+    assert nav['lanemap'] == loc['lanemap'] == str(tmp_path / 'chunks')
+    assert included(started(CAR, machine='all', lane_map=str(lanes), lane_graph='lanes_yaml'))[
+        'navigation.launch.py']['lanemap'] == ''
     with pytest.raises(ValueError, match='lane_pose_impl'):     # the Python went 15 Dec
         started(CAR, machine='all', lane_map=str(lanes), lane_pose_impl='python')
     # The default place: where pixi run campus --to-orin copies it.

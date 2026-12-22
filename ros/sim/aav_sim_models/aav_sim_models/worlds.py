@@ -40,9 +40,10 @@ CAMPUS_NDT_CHUNKS = os.path.join('maps', 'campus', 'chunks', 'ndt')
 CAMPUS_CHUNKS = os.path.join('maps', 'campus', 'chunks')
 # The campus's lane map: its painted roads (aav_description lane_map.py's format).
 CAMPUS_LANES = os.path.join('maps', 'campus', 'lanes.yaml')
-# The campus's lane layer (the lane layer plan): in chunks-1/ beside chunks/ until gate 2
-# makes it the tiles every reader opens (pixi run campus writes it).
-CAMPUS_LANEMAP = os.path.join('maps', 'campus', 'chunks-1')
+# The campus's lane layer (the lane layer plan): in the tiles every reader opens, since
+# step 9 (22 Dec; pixi run campus writes it there). chunks-1/ was step 2's copy (18 Dec),
+# kept apart until gate 2: an old download, no longer read.
+CAMPUS_LANEMAP = CAMPUS_CHUNKS
 # NDT's poor-fit floor on the campus. ndt.yaml's 2.3 is the test lot's: walls close by. Here
 # (5 Nov, 60 s drive at P11's road) fits scored 1.73-1.94 on the guess and 2.00-2.31 on a
 # recorded map, and stayed within 0.12 m of the truth. Whether a WRONG pose can score this
@@ -158,7 +159,7 @@ def lanemap_folder(share: str, world: str, given: str) -> str:
     Return the tiles folder whose lane layer the lane parts read (sim.launch.py lanemap:=).
 
     given: '' (none), 'world' (this world's own: worlds/<world>.lanemap, the road world's
-    in git, or the campus's maps/campus/chunks-1), or a folder's path. A folder with no
+    in git, or the campus's maps/campus/chunks), or a folder's path. A folder with no
     lane layer is refused later, by aav_description's lane_map.lanemap_folder.
     """
     if not given:

@@ -67,17 +67,19 @@ levels:
       # goal to it; off it (the lot), the lattice alone, its smoother pulling harder
       # (plan_smoothing:=strong, w_data 0.02; TODO 168). Ours' pick
       # since 16 Nov: no worse on any column, 3 runs each of the university tour
-      # (docs/own-planner.md, "The lane-centre planner").
-      lane: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml}
+      # (docs/own-planner.md, "The lane-centre planner"). Its lanes from our own lane layer
+      # (the tiles' lanemap/) since 22 Dec: gate 2 passed 20 Dec (docs/trials.md), the lane
+      # layer plan's step 9; a world without one reads lanes.yaml.
+      lane: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanemap}
       # The lane-centre planner, a parked obstacle passed by a QP along the lane that holds
       # the lateral jerk (0.5 m/s³) at the car's top speed: Apollo's piecewise-jerk path
       # (TODO 214). A challenger (19 Nov), scored in stage 2.
-      lane_jerk: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml,
+      lane_jerk: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanemap,
                   lane_pass_shape: jerk}
-      # The lane-centre planner on our own lane layer (the tiles' lanemap/, the lane layer
-      # plan's step 3): the same lanes as Lanelet2's, in our format, one reader. A
-      # challenger (17 Dec); gate 1 in docs/trials.md, the default waits for gate 2.
-      lane_lanemap: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanemap}
+      # The lane-centre planner on lanes.yaml's roads: the default until 22 Dec, when the
+      # lane layer took its place (`lane`, gate 2 passed). Kept to compare until the lane
+      # layer plan's step 11 removes lanes.yaml.
+      lane_yaml: {planner: own, plan_smoothing: strong, lane_route: 'true', lane_graph: lanes_yaml}
     score: ''
   steer:
     what: follow the path and avoid (the path follower)

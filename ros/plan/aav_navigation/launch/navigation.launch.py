@@ -509,12 +509,15 @@ def nodes(context):
     # lane_route:=<lanes.yaml>: the lane-centre planner, inside ours (TODO 148, path:=lane).
     lane_route = LaunchConfiguration('lane_route').perform(context).strip()
     behaviour = flag(context, 'behaviour')
-    # lanemap:= or lane_graph:=lanemap: every lane part reads the lane layer (the lane layer
-    # plan, steps 3-6); '' for lanes.yaml. Checked here: a folder without one is refused.
-    lanemap = lane_map.lanemap_for(
+    # lanemap:= or lane_graph:=lanemap (the default since 22 Dec): every lane part reads the
+    # lane layer (the lane layer plan, steps 3-9); '' for lanes.yaml. A folder typed by hand
+    # without one is refused; the tiles beside the lane map without one: lanes.yaml, said.
+    lane_graph, lanemap, no_layer_why = lane_map.lane_layer(
         LaunchConfiguration('lanemap').perform(context),
         LaunchConfiguration('lane_graph').perform(context),
         lane_route or lane_costs or LaunchConfiguration('lane_map').perform(context).strip())
+    if no_layer_why:
+        print(f'[navigation.launch.py] no lane layer: {no_layer_why}', flush=True)
 
     # The map, latched on /map (aav_costmap's map_server, in Nav2's map_server's place).
     actions = [Node(package='aav_costmap', executable='map_server', name='map_server',
@@ -693,7 +696,6 @@ def nodes(context):
         stop_box=LaunchConfiguration('stop_box_check').perform(
             context).strip().lower() != 'false')
     if lane_route:
-        lane_graph = LaunchConfiguration('lane_graph').perform(context)
         settings['lanes'] = lane_map.planner_block(lane_route, lane_graph, lanemap)
         settings['lanes']['pass'] = LaunchConfiguration('lane_pass').perform(
             context).strip().lower() != 'false'
@@ -1015,16 +1017,16 @@ def generate_launch_description():
                                           'arc (circle arcs, the default) or clothoid '
                                           '(continuous curvature, TODO 211, a challenger)'),
         DeclareLaunchArgument('lane_graph', default_value=lane_map.DEFAULT_LANE_GRAPH,
-                              description='with lane_route: lanes_yaml (its roads) or '
-                                          'lanemap (the lane layer in lanemap:=, a '
-                                          'challenger)'),
+                              description='with lane_route: lanemap (the lane layer in '
+                                          'lanemap:=, the default since 22 Dec; none there: '
+                                          'lanes.yaml, said) or lanes_yaml (its roads)'),
         DeclareLaunchArgument('lanemap', default_value='',
                               description='a tiles folder whose lane layer (lanemap/) every '
                                           'lane part reads (the planner, behaviour, the '
-                                          "costmap's lanes): given, or with "
-                                          'lane_graph:=lanemap (a challenger, the lane layer '
-                                          'plan; empty: the tiles beside the lane map, '
-                                          '<its folder>/chunks). Refused without a lane layer'),
+                                          "costmap's lanes): given (refused without a lane "
+                                          'layer), or with lane_graph:=lanemap (the default) '
+                                          'the tiles beside the lane map, <its folder>/chunks '
+                                          '(none there: lanes.yaml, said)'),
         DeclareLaunchArgument('local_chunks', default_value='false',
                               description='with costmap_chunks: true, the local costmap'
                                           "'s static layer from the chunks round the car "
