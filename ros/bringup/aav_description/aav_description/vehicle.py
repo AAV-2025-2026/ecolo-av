@@ -1554,7 +1554,7 @@ OWN_HYBRID_KEYS = ('angle_quantization_bins', 'allow_primitive_interpolation',
 
 
 def planner_params(tuned, v, costmap='own', search='lattice', nav2=None,
-                   goal_snap=DEFAULT_GOAL_SNAP):
+                   goal_snap=DEFAULT_GOAL_SNAP, stop_box=True):
     """
     Return aav_planner's settings (planner:=own) as a dict, from the tuned nav2.yaml.
 
@@ -1567,7 +1567,9 @@ def planner_params(tuned, v, costmap='own', search='lattice', nav2=None,
     nav2_rewrites writes it for planner:=hybrid: the planning radius
     (plan_turning_radius), and REEDS_SHEPP when the lattice may reverse, else DUBIN; and
     the global costmap's cells, which its moves are made for. goal_snap (GOAL_SNAPS): off,
-    or line, the goal snap (check_goal_snap).
+    or line, the goal snap (check_goal_snap). stop_box (stop_box_check:=, 21 Dec): the
+    stop zone's boxes (stop_zone_points ahead, rear_stop_zone_points behind), so the
+    planner never plans a pose the stop zone would stop at; False: None, the car alone.
     """
     search = check_planner_search(search)
     goal_snap = check_goal_snap(goal_snap)
@@ -1588,6 +1590,8 @@ def planner_params(tuned, v, costmap='own', search='lattice', nav2=None,
     out['goal_snap'] = goal_snap
     out['footprint'] = footprint_points(v)
     out['footprint_padding'] = float(gc.get('footprint_padding', 0.01))
+    out['stop_box'] = ({'forward': stop_zone_points(v), 'backward': rear_stop_zone_points(v)}
+                       if stop_box else None)
     out['costmap_timeout'] = costmap_timeout(tuned['planner_server']['ros__parameters'], gc)
     out['inflation'] = None
     for plugin in gc['plugins']:

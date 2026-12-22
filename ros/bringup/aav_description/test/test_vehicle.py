@@ -814,6 +814,10 @@ def test_our_planner_reads_the_lattice_block_the_car_and_the_inflation():
                     'analytic_expansion_max_length', 'smooth_path'):
             assert p[key] == lattice[key], key
         assert p['footprint'] == vehicle.footprint_points(v)
+        # The stop zone's boxes (21 Dec), so the planner never plans what it would stop.
+        assert p['stop_box'] == {'forward': vehicle.stop_zone_points(v),
+                                 'backward': vehicle.rear_stop_zone_points(v)}
+        assert vehicle.planner_params(tuned, v, stop_box=False)['stop_box'] is None
         inflation = nav2['global_costmap']['global_costmap']['ros__parameters'][
             'inflation_layer']
         assert p['inflation'] == {'radius': inflation['inflation_radius'],

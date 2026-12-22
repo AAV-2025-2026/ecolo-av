@@ -606,6 +606,56 @@ fn point_at(line: &[Point], along: f64) -> (f64, f64, f64, f64) {
     found
 }
 
+/// Clouds a thing must have been seen in before its speed counts as settled (2 s at 10 Hz).
+pub const SETTLED_CLOUDS: u32 = 20;
+
+/// s a thing once counted as oncoming stays counted (`as_oncoming`'s `recent`).
+pub const ONCOMING_KEEP: f64 = 5.0;
+
+/// One thing as the oncoming check takes it (Ben, 19 Dec: "unsure = wait"), or none.
+///
+/// A pass must not begin before the car knows what the oncoming lane holds: the moving
+/// hold counts a thing only once it has moved `MovingFor`'s settle, and a box that starts
+/// towards the car is a few seconds above `Oncoming::moving` in the tracker's speed (21 Dec,
+/// Ravensim: a pass begun earlier was 1.38 m out before the hold). So:
+///
+/// | the thing | taken as |
+/// |---|---|
+/// | sure to be moving | itself |
+/// | coming towards the car faster than [`MOVING`], not yet sure | coming at `moving` at least |
+/// | seen in fewer than [`SETTLED_CLOUDS`] clouds (its speed not settled) | coming at `moving` |
+/// | counted in the last [`ONCOMING_KEEP`] s (`recent`) | coming at `moving` |
+/// | anything else (parked, going away) | none |
+///
+/// `recent` keeps a thing counted through a dip in the tracker's speed: one dip let the
+/// hold go for 3 s and the car crept 1.01 m out (21 Dec, Ravensim).
+/// `yaw`: the car's heading (odom), "towards" is against it. `seen`: the clouds it was in.
+#[must_use]
+pub fn as_oncoming(
+    t: &Seen,
+    sure: bool,
+    seen: u32,
+    recent: bool,
+    yaw: f64,
+    check: &Oncoming,
+) -> Option<Seen> {
+    if sure {
+        return Some(*t);
+    }
+    let (c, s) = (yaw.cos(), yaw.sin());
+    let towards = -(c * t.vx + s * t.vy);
+    if towards <= MOVING && seen >= SETTLED_CLOUDS && !recent {
+        return None;
+    }
+    // Coming at the slowest speed the check counts, or faster if it already is.
+    let speed = py_max(towards, check.moving);
+    Some(Seen {
+        vx: -c * speed,
+        vy: -s * speed,
+        ..*t
+    })
+}
+
 /// The metres to the nearest oncoming thing that a pass would meet, or infinity
 /// (`oncoming_near`).
 ///
@@ -1007,5 +1057,62 @@ mod tests {
             ..at(50.0, -5.0)
         };
         assert!(oncoming_near(&[right], car, &short, (8.0, 20.0), 0.0, check).is_infinite());
+    }
+
+    #[test]
+    fn what_the_oncoming_check_is_unsure_of_counts_as_coming() {
+        // The car heads +x; the oncoming lane's things come in -x.
+        let check = Oncoming::default();
+        let t = |vx: f64| Seen {
+            x: 37.0,
+            y: 3.5,
+            vx,
+            vy: 0.0,
+            length: 1.0,
+            width: 1.0,
+        };
+        // Sure to be moving: itself.
+        assert_eq!(
+            as_oncoming(&t(-0.5), true, 50, false, 0.0, &check),
+            Some(t(-0.5))
+        );
+        // Starting towards the car (0.5 m/s in the tracker, under `moving`), not yet
+        // sure: coming at `moving` (21 Dec, Ravensim: the box set off with the goal).
+        let starting = as_oncoming(&t(-0.5), false, 50, false, 0.0, &check).expect("counted");
+        assert!((starting.vx + check.moving).abs() < 1e-9, "{starting:?}");
+        // Already faster: its own speed.
+        let fast = as_oncoming(&t(-3.0), false, 50, false, 0.0, &check).expect("counted");
+        assert!((fast.vx + 3.0).abs() < 1e-9);
+        // Seen only briefly, standing: its speed not settled, so coming at `moving`.
+        let young = as_oncoming(&t(0.0), false, SETTLED_CLOUDS - 1, false, 0.0, &check);
+        assert!(young.is_some_and(|s| (s.vx + check.moving).abs() < 1e-9));
+        // Settled and standing, or going the car's way: none.
+        assert_eq!(
+            as_oncoming(&t(0.0), false, SETTLED_CLOUDS, false, 0.0, &check),
+            None
+        );
+        assert_eq!(as_oncoming(&t(2.0), false, 50, false, 0.0, &check), None);
+        // Counted a moment ago, its speed now dipped: still coming at `moving`.
+        let kept = as_oncoming(&t(0.0), false, 50, true, 0.0, &check);
+        assert!(kept.is_some_and(|s| (s.vx + check.moving).abs() < 1e-9));
+        // The car heading +y: "towards" is -y.
+        let turned = Seen {
+            vx: 0.0,
+            vy: -0.5,
+            ..t(0.0)
+        };
+        let s = as_oncoming(
+            &turned,
+            false,
+            50,
+            false,
+            std::f64::consts::FRAC_PI_2,
+            &check,
+        );
+        assert!(s.is_some_and(|s| (s.vy + check.moving).abs() < 1e-9 && s.vx.abs() < 1e-9));
+        // And the pass then waits: the starting box 37 m on meets a pass ending 28 m on.
+        let road: Vec<Point> = (0..=40).map(|i| (f64::from(i), 0.0)).collect();
+        let met = oncoming_near(&[starting], (0.0, 0.0, 0.0), &road, (8.0, 28.0), 0.0, check);
+        assert!(met.is_finite(), "{met}");
     }
 }

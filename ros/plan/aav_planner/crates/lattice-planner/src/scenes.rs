@@ -5,7 +5,7 @@
 use costmap::cost::{LETHAL, NO_INFORMATION};
 use costmap::{footprint, Grid, Inflation};
 
-use crate::{Hybrid, Lattice, Planner, Pose, Settings};
+use crate::{Hybrid, Lattice, Planner, Pose, Settings, StopBox};
 
 /// vehicle.yaml's body (2.0 m x 1.0 m, the rear axle 0.2 m from the back), as
 /// `vehicle.footprint_points` gives it.
@@ -40,6 +40,17 @@ pub fn outline() -> Vec<(f64, f64)> {
     footprint::padded(&CAR, PADDING)
 }
 
+/// The stop zone's boxes for our car, as `vehicle.stop_zone_points` and
+/// `vehicle.rear_stop_zone_points` give them: 1 m past each bumper, 0.2 m wider than the
+/// body each side.
+#[must_use]
+pub fn stop_box() -> StopBox {
+    StopBox {
+        forward: vec![(2.8, 0.7), (2.8, -0.7), (1.8, -0.7), (1.8, 0.7)],
+        backward: vec![(-0.2, 0.7), (-0.2, -0.7), (-1.2, -0.7), (-1.2, 0.7)],
+    }
+}
+
 /// nav2.yaml's global inflation, for our car.
 #[must_use]
 pub fn inflation() -> Inflation {
@@ -55,6 +66,7 @@ pub fn inflation() -> Inflation {
 pub fn planner(reversing: bool) -> Planner {
     let settings = Settings {
         allow_reverse: reversing,
+        stop_box: Some(stop_box()),
         ..Settings::default()
     };
     Planner::new(lattice(), settings, &outline(), Some(&inflation()))
@@ -70,6 +82,7 @@ pub fn planner(reversing: bool) -> Planner {
 pub fn hybrid_planner(reversing: bool) -> Planner {
     let settings = Settings {
         allow_reverse: reversing,
+        stop_box: Some(stop_box()),
         ..Settings::hybrid()
     };
     let spec = Hybrid::new(lattice().turning_radius);

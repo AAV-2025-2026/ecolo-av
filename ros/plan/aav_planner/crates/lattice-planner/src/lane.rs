@@ -1181,9 +1181,13 @@ impl LaneRouter {
         let mut passing = 0.0;
         if let (false, Some(settings)) = (self.settings.hold, &self.settings.pass) {
             let along = arc_lengths(&line);
-            // Off the grid nothing is known: the search's own check decides there.
+            // Off the grid nothing is known: the search's own check decides there. The
+            // stop zone's box ahead too (21 Dec): a pass that pulls out so late the box
+            // reaches what it passes is one the stop zone would stop.
+            let end = line.last().copied().unwrap_or(*goal);
             let fits = |p: &Pose| {
-                !steps::inside(grid, p.x, p.y, 0.0) || planner.fits(grid, p).unwrap_or(true)
+                !steps::inside(grid, p.x, p.y, 0.0)
+                    || planner.fits_driving(grid, p, &end).unwrap_or(true)
             };
             let half = planner.half_width();
             let room = |p: &Pose| self.room_left(p, half) + settings.shoulder;

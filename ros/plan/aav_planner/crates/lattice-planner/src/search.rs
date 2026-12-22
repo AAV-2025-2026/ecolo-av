@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use costmap::Grid;
 
-use crate::collision::{Checker, Fit};
+use crate::collision::{Checker, Fit, Gear};
 use crate::curves::{shortest, CurveKind};
 use crate::heuristic::{DistanceTable, Obstacles};
 use crate::lattice::{Lattice, Primitive};
@@ -81,6 +81,32 @@ pub enum Expansion {
         /// The obstacle estimate on 2 x 2 blocks (`downsample_obstacle_heuristic`).
         downsample_obstacle_heuristic: bool,
     },
+}
+
+/// May the car drive `gear` from (x, y, yaw) (cells) on a plan to `goal` (cells), as far as
+/// the stop zone goes? Its box that way is clear ([`Checker::box_clear`]), or the pose is
+/// within the box's reach (its length, 1 m, plus a cell) of the goal.
+///
+/// The goal, 21 Dec: the car stops there, so the last stretch into it may end close before
+/// an obstacle (a goal 0.5 m before a wall). Driving straight in, the box from a pose d m
+/// short of the goal reaches 1 - d m past the bumper's place at the goal: within 1 m of
+/// the goal it can only reach what lies past that bumper, which the car never drives
+/// into. So those poses skip the box; further back it holds as everywhere. The stop zone
+/// itself still sees such a wall in its box (it never changes): the car is slowing to 0
+/// there, and it stops a little short of the goal, within the navigator's tolerance.
+#[must_use]
+pub fn box_ok(
+    checker: &Checker,
+    grid: &Grid,
+    (x, y, yaw): (f64, f64, f64),
+    goal: (f64, f64),
+    gear: Gear,
+) -> bool {
+    let Some(reach) = checker.box_reach(gear) else {
+        return true;
+    };
+    let near = (x - goal.0).hypot(y - goal.1) * grid.resolution <= reach + grid.resolution;
+    near || checker.box_clear(grid, x, y, yaw, gear)
 }
 
 /// Which way a move turns, and whether it is driven backwards: Nav2's `TurnDirection`
@@ -326,14 +352,31 @@ impl Search<'_> {
     }
 
     /// The highest cost along a move from (x, y), or None if the car doesn't fit on it
-    /// (Nav2 checks the end, then a pose about every cell's diagonal along it).
-    /// `end`: the check where the move ends (its node's, `Node::fit`).
-    fn sweep(&self, grid: &Grid, x: f64, y: f64, by: (usize, usize, bool), end: Fit) -> Option<u8> {
+    /// (Nav2 checks the end, then a pose about every cell's diagonal along it), or the
+    /// stop zone's box the move drives into isn't clear at one of those poses (`box_ok`).
+    /// `end`: the check where the move ends (its node's, `Node::fit`); `goal`: in cells.
+    fn sweep(
+        &self,
+        grid: &Grid,
+        (x, y): (f64, f64),
+        by: (usize, usize, bool),
+        end: Fit,
+        goal: (f64, f64),
+    ) -> Option<u8> {
         let prim = self.primitive(by);
         let res = self.lattice.resolution;
         let Fit::Free(mut worst) = end else {
             return None;
         };
+        let gear = Gear::of(by.2);
+        let clear =
+            |px: f64, py: f64, yaw: f64| box_ok(self.checker, grid, (px, py, yaw), goal, gear);
+        let (ex, ey) = prim.end();
+        let end_yaw =
+            prim.poses.last().map_or(0.0, |p| p.2) + if by.2 { std::f64::consts::PI } else { 0.0 };
+        if !clear(x + ex / res, y + ey / res, end_yaw) {
+            return None;
+        }
         if matches!(self.expansion, Expansion::Hybrid { .. }) {
             // Hybrid-A*'s moves are about a cell's diagonal: the end is the whole check
             // (`NodeHybrid::isNodeValid`), and its cell's cost is the move's.
@@ -354,6 +397,9 @@ impl Search<'_> {
             match self.checker.fit(grid, x + px / res, y + py / res, yaw) {
                 Fit::Free(c) => worst = worst.max(c),
                 Fit::Blocked => return None,
+            }
+            if !clear(x + px / res, y + py / res, yaw) {
+                return None;
             }
         }
         Some(worst)
@@ -496,7 +542,8 @@ impl Search<'_> {
                     fit
                 }
             };
-            let Some(cost) = self.sweep(st.grid, x, y, by, end) else {
+            let goal = (st.goal.0, st.goal.1);
+            let Some(cost) = self.sweep(st.grid, (x, y), by, end, goal) else {
                 continue;
             };
             let new_g = g + self.travel(from, by, cost);
@@ -638,10 +685,15 @@ impl Search<'_> {
         let steps = (d / std::f64::consts::SQRT_2).floor() as usize;
         let mut out = Vec::with_capacity(steps);
         for i in 1..=steps {
-            let p = curve.sample(&from, i as f64 / steps as f64);
+            let t = i as f64 / steps as f64;
+            let p = curve.sample(&from, t);
             match self.checker.fit(st.grid, p.x, p.y, p.yaw) {
                 Fit::Free(c) => out.push((p, c)),
                 Fit::Blocked => return None,
+            }
+            let gear = Gear::of(curve.backwards_at(t));
+            if !box_ok(self.checker, st.grid, (p.x, p.y, p.yaw), (to.x, to.y), gear) {
+                return None;
             }
         }
         // Refuse a curve that leaves expensive ground and then goes back into it.
