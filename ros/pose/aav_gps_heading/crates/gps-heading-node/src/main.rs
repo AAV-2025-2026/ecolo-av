@@ -12,6 +12,8 @@
 //! Parameters  min_speed (0.3 m/s), max_speed_gap (0.3 m/s), floor_deg (2.0): the
 //!             gps-heading-core crate's CourseSettings. vehicle_yaml ('': aav_description's
 //!             vehicle.yaml, on AMENT_PREFIX_PATH): where the antenna sits (gps_link).
+//!             watch, trace, trace_dir: aav_watch's (all off by default; with watch:=true it
+//!             also publishes system/gps_heading/health, 1 Hz).
 //!
 //! Nothing is published while the car is slower than min_speed.
 
@@ -27,6 +29,7 @@ use ros_env::geometry_msgs::msg::{Quaternion, TwistWithCovarianceStamped};
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::Imu;
 use ros_env::std_msgs::msg::Header;
+use watch_rclrs::Watch;
 
 /// rad^2: roll and pitch, which this says nothing about (the EKF is 2D).
 const LOOSE: f64 = 1.0;
@@ -170,18 +173,23 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         out: node.create_publisher("localization/gps/heading")?,
         logger: node.logger().clone(),
     }));
+    let watch = Watch::new(node)?;
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "vehicle/odom",
-        move |msg: Odometry| {
+        watch.sub("vehicle/odom", move |msg: Odometry| {
             lock(&m).wheels = Some((msg.twist.twist.linear.x, msg.twist.twist.angular.z));
-        },
+        }),
     )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "sensors/gps/fix_velocity",
-        move |msg: TwistWithCovarianceStamped| lock(&m).on_velocity(msg),
+        watch.sub(
+            "sensors/gps/fix_velocity",
+            move |msg: TwistWithCovarianceStamped| lock(&m).on_velocity(msg),
+        ),
     )?));
     keep.push(Box::new(me));
+    keep.push(Box::new(watch));
     Ok(keep)
 }

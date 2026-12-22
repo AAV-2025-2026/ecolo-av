@@ -36,6 +36,9 @@
 //!
 //! Never TF. The maths is `ndt-core`, with no ROS; this file only turns messages into
 //! calls. The design: docs/designs/2026-10-29_ndt.md.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/ndt/health (DiagnosticArray, 1 Hz).
 
 use std::{
     fs::File,
@@ -59,6 +62,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::PointCloud2;
 use ros_env::std_msgs::msg::Header;
 use voxel_place::ChunkedVoxels;
+use watch_rclrs::Watch;
 
 /// How often a repeated warning may be logged.
 const WARN_EVERY: Duration = Duration::from_secs(2);
@@ -156,35 +160,48 @@ fn main() -> Result<()> {
         pose: node.create_publisher("localization/ndt/pose")?,
         status: node.create_publisher("localization/ndt/status")?,
     };
+    let watch = Watch::new(&node)?;
     let worker = node.create_worker(state);
     let _cloud = worker.create_subscription(
         "sensors/lidar/points".keep_last(1).reliable(),
-        |s: &mut State, cloud: PointCloud2| s.on_cloud(&cloud),
+        watch.worker_sub(
+            "sensors/lidar/points",
+            |s: &mut State, cloud: PointCloud2| s.on_cloud(&cloud),
+        ),
     )?;
     let _local = worker.create_subscription(
         "localization/odom/local",
-        |s: &mut State, odom: Odometry| {
-            s.localizer
-                .odom(duration(&odom.header.stamp), pose2(&odom.pose.pose));
-        },
+        watch.worker_sub(
+            "localization/odom/local",
+            |s: &mut State, odom: Odometry| {
+                s.localizer
+                    .odom(duration(&odom.header.stamp), pose2(&odom.pose.pose));
+            },
+        ),
     )?;
     let _global = worker.create_subscription(
         "localization/odom/global",
-        |s: &mut State, odom: Odometry| {
-            let pose = pose2(&odom.pose.pose);
-            s.near.get_or_insert((pose.x, pose.y));
-            s.localizer.global(duration(&odom.header.stamp), pose);
-        },
+        watch.worker_sub(
+            "localization/odom/global",
+            |s: &mut State, odom: Odometry| {
+                let pose = pose2(&odom.pose.pose);
+                s.near.get_or_insert((pose.x, pose.y));
+                s.localizer.global(duration(&odom.header.stamp), pose);
+            },
+        ),
     )?;
     let _initial = worker.create_subscription(
         "localization/ndt/initial_pose",
-        |s: &mut State, msg: PoseWithCovarianceStamped| {
-            let start = pose2(&msg.pose.pose);
-            log_info!(&s.logger, "starting again from {start:?}");
-            s.near = Some((start.x, start.y));
-            s.localizer
-                .set_start(start, Some(duration(&msg.header.stamp)));
-        },
+        watch.worker_sub(
+            "localization/ndt/initial_pose",
+            |s: &mut State, msg: PoseWithCovarianceStamped| {
+                let start = pose2(&msg.pose.pose);
+                log_info!(&s.logger, "starting again from {start:?}");
+                s.near = Some((start.x, start.y));
+                s.localizer
+                    .set_start(start, Some(duration(&msg.header.stamp)));
+            },
+        ),
     )?;
 
     // Ctrl-C, or launch stopping us: stop spinning, and exit cleanly.

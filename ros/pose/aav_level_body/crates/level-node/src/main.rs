@@ -22,6 +22,9 @@
 //!             odom_lag (-1: level-core's 0.08 s, the EKF's speed behind its stamp)
 //!
 //! Serves nothing; calls nothing. Stops cleanly on SIGINT, SIGTERM or SIGHUP.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/level_body/health (DiagnosticArray, 1 Hz).
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -39,6 +42,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::Imu;
 use ros_env::std_msgs::msg::Header;
 use ros_env::tf2_msgs::msg::TFMessage;
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     let context = Context::default_from_env()?;
@@ -202,11 +206,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
     keep.push(Box::new(odom_lag));
     let status: Publisher<DiagnosticStatus> =
         node.create_publisher("/localization/level_body/status".keep_last(10).reliable())?;
+    let watch = Watch::new(node)?;
 
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/localization/odom/local".keep_last(10),
-        move |msg: Odometry| {
+        watch.sub("/localization/odom/local", move |msg: Odometry| {
             let q = &msg.pose.pose.orientation;
             let yaw = (2.0 * (q.w * q.z + q.x * q.y)).atan2(1.0 - 2.0 * (q.y * q.y + q.z * q.z));
             lock(&m).body.on_odom(OdomSample {
@@ -215,12 +220,12 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
                 yaw_rate: msg.twist.twist.angular.z,
                 yaw,
             });
-        },
+        }),
     )?));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_subscription(
         "/sensors/imu/data".keep_last(50).best_effort(),
-        move |msg: Imu| {
+        watch.sub("/sensors/imu/data", move |msg: Imu| {
             let mut l = lock(&m);
             let stamp = seconds(&msg.header.stamp);
             let newest = l.body.newest_frame().map(|f| f.stamp);
@@ -238,7 +243,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
             if let Some(f) = l.body.newest_frame().filter(|f| Some(f.stamp) != newest) {
                 l.publish(&f);
             }
-        },
+        }),
     )?));
 
     // Stale or waiting: the frames still come, eased to level, stamped now.
@@ -246,20 +251,20 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
     let clock = node.get_clock();
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_millis(20).node_time(),
-        move || {
+        watch.timer("frames", Duration::from_millis(20), move || {
             let l = lock(&m);
             let now = clock.now().nsec as f64 * 1e-9;
             let (frame, state) = l.body.frame(now);
             if state != level_core::body::State::Level {
                 l.publish(&frame);
             }
-        },
+        }),
     )?));
     let m = Arc::clone(&me);
     let clock = node.get_clock();
     keep.push(Box::new(node.create_timer_repeating(
         Duration::from_millis(200).node_time(),
-        move || {
+        watch.timer("status", Duration::from_millis(200), move || {
             let l = lock(&m);
             let now = clock.now().nsec as f64 * 1e-9;
             let (level, message, values) = l.body.status_values(now);
@@ -280,8 +285,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn std::any::Any>>> {
             if let Err(e) = status.publish(msg) {
                 log_warn!(l.logger.throttle(Duration::from_secs(2)), "status: {e}");
             }
-        },
+        }),
     )?));
     keep.push(Box::new(me));
+    keep.push(Box::new(watch));
     Ok(keep)
 }
