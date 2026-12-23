@@ -86,13 +86,15 @@ The safety locks stay unwired until step 5's numbers (the design's W10):
 ## One switch for a whole run
 
 ```sh
-pixi run virtualcar watch:=true               # every watched node: /system/<node>/health
-ros2 launch aav_bringup car.launch.py machine:=orin watch:=true
-pixi run profile --launch watch:=true         # step 5: the s-course, measured, on
+pixi run virtualcar                           # watch is on: /system/<node>/health
+pixi run virtualcar watch:=false              # as before step 5: nothing set
+ros2 launch aav_bringup car.launch.py machine:=orin trace:=true
+pixi run profile --launch watch:=false        # step 5: the s-course, measured, off
 ```
 
-`sim.launch.py`, `car.launch.py` and `navigation.launch.py` take `watch:=` and `trace:=`
-(false). On, each becomes launch_ros's `SetParameter`: every node of the run gets it, the
+`sim.launch.py`, `car.launch.py` and `navigation.launch.py` take `watch:=` (true since
+23 Dec: step 5 measured about 2 % of one core for the whole stack, 3 runs each way) and
+`trace:=` (false). On, each becomes launch_ros's `SetParameter`: every node of the run gets it, the
 included files' too; the detector and the camera streams (processes) and the parts
 keeper's parts get it by hand (`aav_description/watching.py`). Off sets nothing.
 

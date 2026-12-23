@@ -1722,7 +1722,8 @@ def generate_launch_description():
                                           'the CAN bus is read for sensors only; can: the '
                                           'CAN spine drives. The same on every machine'),
         # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
-        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULTS[name],
+                                description=text)
           for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=launch_setup),
     ])

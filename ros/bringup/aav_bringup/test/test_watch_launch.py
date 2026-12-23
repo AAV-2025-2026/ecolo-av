@@ -5,9 +5,9 @@ docs/designs/2026-12-21_watching-ros.md: step 5 measures the same run on and off
 
 Each test opens the launch as `ros2 launch` would (launch_tree's walk, includes opened),
 carrying out every SetParameter on the way, and reads the node parameters each node would
-start with. Off (the default) nothing is set; on, every node gets watch:=true, those in
-the included files too, and the nodes started as processes or by the parts keeper get
-it by hand. Nothing starts: no ROS, no simulator.
+start with. On (watch's default since 23 Dec, step 5), every node gets watch:=true, those
+in the included files too, and the nodes started as processes or by the parts keeper get
+it by hand; watch:=false sets nothing. Nothing starts: no ROS, no simulator.
 """
 
 import importlib.util
@@ -91,8 +91,12 @@ def node_name(action):
     return action._Node__node_name if isinstance(action, Node) else None
 
 
-def test_off_by_default_nothing_is_set():
+def test_watch_on_by_default_and_off_sets_nothing():
     found, _ = opened(SIM, SIM.launch_setup)
+    nodes = {node_name(a): given for a, given in found if isinstance(a, Node)}
+    assert WATCHED_IN_SIM <= set(nodes)
+    assert all(global_switches(given) == {'watch': True} for given in nodes.values())
+    found, _ = opened(SIM, SIM.launch_setup, watch='false')
     assert found
     assert all(global_switches(given) == {} for _, given in found)
 
@@ -125,7 +129,7 @@ def test_navigation_alone_sets_it_for_its_own_nodes():
     found, _ = opened(NAV, NAV.nodes, watch='true', map=EMPTY_MAP)
     assert found
     assert all(global_switches(given) == {'watch': True} for _, given in found)
-    found, _ = opened(NAV, NAV.nodes, map=EMPTY_MAP)
+    found, _ = opened(NAV, NAV.nodes, watch='false', map=EMPTY_MAP)
     assert all(global_switches(given) == {} for _, given in found)
 
 
@@ -135,8 +139,10 @@ def test_the_car_sets_it_first_and_only_when_asked():
     assert isinstance(first, SetParameter)
     assert perform_substitutions(LaunchContext(), list(first.name)) == 'watch'
     assert first.value is True
-    off = CAR.launch_setup(context_for(CAR, machine='all'))
+    off = CAR.launch_setup(context_for(CAR, machine='all', watch='false'))
     assert not any(isinstance(a, SetParameter) for a in off)
+    default = CAR.launch_setup(context_for(CAR, machine='all'))
+    assert isinstance(default[0], SetParameter) and default[0].value is True
 
 
 def test_the_car_passes_its_switch_to_the_detector_and_the_streams_unchanged():
@@ -162,8 +168,8 @@ def test_the_detector_process_gets_it_on_its_command_line(monkeypatch, tmp_path)
         process = next(a for a in DETECTOR.detector(context) if isinstance(a, ExecuteProcess))
         return [perform_substitutions(context, part) for part in process.cmd]
 
-    assert 'watch:=true' not in command()
-    on = command(watch='true')
+    assert 'watch:=true' not in command(watch='false')
+    on = command()
     assert on[on.index('watch:=true') - 1] == '-p'
 
 
@@ -175,10 +181,11 @@ def test_the_parts_keeper_gives_each_part_it_holds_the_switch():
     held = {e.split(' ', 1)[0] for e in entries}
     assert held == {'gps', 'imu', 'follower'}
     assert {f'{slot} watch:=true' for slot in held} <= set(entries)
-    found, _ = opened(SIM, SIM.launch_setup, keeper='true')
+    found, _ = opened(SIM, SIM.launch_setup, keeper='true', watch='false')
     keeper = next(a for a, _ in found if node_name(a) == 'parts_keeper')
     entries = evaluate_parameters(LaunchContext(), keeper._Node__parameters)[0]['arguments']
-    assert not any('watch:=' in e for e in entries)
+    assert not any('watch:=true' in e for e in entries)
+    assert {f'{slot} watch:=false' for slot in held} <= set(entries)
 
 
 @pytest.mark.parametrize('part, setup', [(FOLLOWER, 'follower'), (GPS, 'gps_nodes'),
@@ -193,6 +200,7 @@ def test_a_part_launched_alone_by_the_keeper_takes_the_switch_as_an_argument(par
                 merged.update(p)
         return global_switches(merged)
 
-    assert given() == {}
+    assert given(watch='false') == {}
+    assert given() == {'watch': True}
     assert given(watch='true') == {'watch': True}
     assert given(watch='true', trace='true') == {'watch': True, 'trace': True}

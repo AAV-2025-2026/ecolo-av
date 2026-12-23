@@ -207,7 +207,7 @@ incompatible QoS, message lost), which rclrs has the handle for but never calls.
 | 2 | `watch-core`: stats, process, trace writer, merge with arrows | `cargo test -p watch-core`; the cost test |
 | 3 | `watch-rclrs`: `Watch`, the wrappers, the health topic; `/system/<node>/health` in `interfaces.yaml` | `cargo build`; `cargo clippy -D warnings` |
 | 4 | wired into `localization_health` and `run_info`, `watch:=false` | their tests unchanged; one node by hand on domain 210 with `watch:=true`, the topic seen. **Done 21 Dec** (see below) |
-| 5 | measured on Ravensim's s-course, on and off (`profile_run.py`) | under the budget; then on by default for `watch`, `trace` stays off |
+| 5 | measured on Ravensim's s-course, on and off (`profile_run.py`) | under the budget; then on by default for `watch`, `trace` stays off. **Done 23 Dec**: 3 runs each way on `next-09`, the whole stack 130.0 % of a core off, 132.3 % on (about +2 %; 22 Dec: no difference in 2 pairs); `watch` on by default, `trace` off; the parts keeper passes `watch:=false` in words |
 | 6 | every other Rust node, except the safety locks until 5's numbers are in | each package's tests. **Done 22 Dec** (see below) |
 | 7 | the Health page; into row 1's store | `web-app` tests |
 | 8 | TF age, QoS mismatches, chrony, GPU, IO, tegrastats | the bench, then the Orin |

@@ -2001,7 +2001,8 @@ def generate_launch_description():
                               description="the pretty pictures' sun: an Ottawa local time "
                                           "(2026-06-21T17:30); empty: the world's own"),
         # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
-        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULTS[name],
+                                description=text)
           for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=launch_setup),
     ])

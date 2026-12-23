@@ -4,13 +4,14 @@ from aav_description import watching
 import pytest
 
 
-def test_both_off_by_default():
-    assert watching.from_configurations({}) == []
+def test_watch_on_and_trace_off_by_default():
+    assert watching.from_configurations({}) == ['watch']
+    assert watching.from_configurations({'watch': 'false'}) == []
 
 
 def test_each_switch_on_by_itself_and_both_in_order():
     assert watching.from_configurations({'watch': 'true'}) == ['watch']
-    assert watching.from_configurations({'trace': 'True'}) == ['trace']
+    assert watching.from_configurations({'watch': 'false', 'trace': 'True'}) == ['trace']
     assert watching.from_configurations({'trace': 'true', 'watch': ' TRUE '}) == [
         'watch', 'trace']
 
@@ -34,5 +35,6 @@ def test_a_parameters_file_gets_them_as_booleans():
 
 def test_the_keeper_passes_them_to_every_part_it_holds():
     assert watching.keeper_entries(['gps', 'follower'], ['watch']) == [
-        'gps watch:=true', 'follower watch:=true']
-    assert watching.keeper_entries(['gps'], []) == []
+        'gps watch:=true', 'gps trace:=false', 'follower watch:=true', 'follower trace:=false']
+    # Off ones in words too: a part alone would take watch's default, on.
+    assert watching.keeper_entries(['gps'], []) == ['gps watch:=false', 'gps trace:=false']

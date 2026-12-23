@@ -1113,7 +1113,8 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='false'),
         DeclareLaunchArgument('autostart', default_value='true'),
         # Watching ROS itself (aav_watch; docs/designs/2026-12-21_watching-ros.md).
-        *[DeclareLaunchArgument(name, default_value=watching.DEFAULT, description=text)
+        *[DeclareLaunchArgument(name, default_value=watching.DEFAULTS[name],
+                                description=text)
           for name, text in watching.SWITCHES.items()],
         OpaqueFunction(function=nodes),
     ])
