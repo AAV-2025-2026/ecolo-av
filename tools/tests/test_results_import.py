@@ -154,8 +154,10 @@ def test_backfill_adds_once(tmp_path):
     (tests / 'nightly').mkdir(parents=True)
     (tests / 'nightly' / 'scores.csv').write_text(
         'date,commit,test,run,passed\n2026-12-19 02:00,b3f27d1,s-course,1,1\n')
-    # Only this test's folders: the checkout's own bags/ may hold real RUN ALL runs.
-    only = ['--tests', str(tests), '--bags', str(tmp_path / 'bags')]
+    # Only this test's folders: the checkout's own bags/ and target/bench/criterion may
+    # hold real runs (23 Dec: tonight's benchmarks made it 4).
+    only = ['--tests', str(tests), '--bags', str(tmp_path / 'bags'),
+            '--criterion', str(tmp_path / 'criterion')]
     assert imp.main(only) == 0
     assert imp.main(only) == 0
     assert len(results.read()) == 1

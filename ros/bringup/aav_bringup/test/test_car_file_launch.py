@@ -217,8 +217,9 @@ def part_parameters(launch_file, **args):
 
 def test_the_imu_part_has_todays_covariances_without_a_model_file():
     # Physics and sensor parts, step 1 (G9): no model file, sim_imu's own covariances.
+    # `watch`: the watcher, on by default since 23 Dec (aav_watch).
     plain = part_parameters(IMU)
-    assert set(plain) == {'imu_x', 'use_sim_time'}
+    assert set(plain) == {'imu_x', 'use_sim_time', 'watch'}
     model = car_file.sensor_models.config_path('imu_yahboom')
     measured = part_parameters(IMU, model_file=model, model_rate='200.0',
                                model_noise='{gyro_white: 0.01}')

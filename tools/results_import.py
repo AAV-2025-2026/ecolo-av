@@ -434,6 +434,8 @@ def main(argv=None):
     parser.add_argument('--tests', type=Path, default=TESTS, help=f'backfill: ({TESTS})')
     parser.add_argument('--bags', type=Path,
                         help="backfill: RUN ALL's bag folders (this checkout's bags/)")
+    parser.add_argument('--criterion', type=Path, default=CRITERION,
+                        help=f"backfill: criterion's benchmarks ({CRITERION})")
     parser.add_argument('--dry-run', action='store_true', help='print, add nothing')
     args = parser.parse_args(argv)
     if args.what == 'criterion':
@@ -441,7 +443,7 @@ def main(argv=None):
             parser.error('criterion: needs its folder and --package')
         found = [criterion_record(args.folder, args.package, args.since)]
     else:
-        found = backfill(args.tests, bags=args.bags)
+        found = backfill(args.tests, criterion=args.criterion, bags=args.bags)
     found = [r for r in found if r is not None]
     if args.dry_run:
         for r in found:
