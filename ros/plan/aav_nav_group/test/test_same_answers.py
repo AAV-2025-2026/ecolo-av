@@ -269,6 +269,28 @@ def shifted(stamp, a, g):
             or any(same(a[stamp], g[n]) for n in near(sorted(g))))
 
 
+def between(stamp, a, g):
+    """
+    Each run's command at `stamp` lies, part by part, in the other's two ticks each side.
+
+    Its own tick there is left out.
+
+    The smoother ramps on its own timer: a tick that slips catches it part way along a ramp
+    the other run passed through (22 Dec, under load: 1 of 111), so it equals neither
+    neighbour but sits between them, and so does the other run's. A different sum would
+    not, in general.
+    """
+    def inside(cmd, other):
+        keys = sorted(other)
+        if stamp not in other:
+            return False
+        i = keys.index(stamp)
+        near = [other[keys[j]] for j in range(max(0, i - 2), min(len(keys), i + 3)) if j != i]
+        return all(min(n[k] for n in near) - 1e-6 <= cmd[k] <= max(n[k] for n in near) + 1e-6
+                   for k in range(len(cmd)))
+    return inside(g[stamp], a) and inside(a[stamp], g)
+
+
 def aligned(a, g, most=40):
     """
     Return g re-keyed onto a's ticks by the whole-tick offset that matches most.
@@ -329,8 +351,9 @@ def test_the_group_answers_as_the_five_programs():
             # The smoother runs on its own timer, not the test's tick, so on a slow
             # computer (CI's ARM, 19 Dec) one of its ticks may fall either side of a new
             # command: a tick's answer then equals the other run's answer a tick before
-            # or after (two, under load). Only that is let through, and only now and then.
-            moved = [s for s in differ if shifted(s, a, g)]
+            # or after (two, under load), or lies between them (caught part way along a
+            # ramp). Only that is let through, and only now and then.
+            moved = [s for s in differ if shifted(s, a, g) or between(s, a, g)]
             assert len(moved) <= 0.05 * len(both), (
                 f'smoother: {len(moved)} of {len(both)} ticks a tick apart')
             differ = [s for s in differ if s not in moved]
@@ -346,3 +369,13 @@ def test_a_stream_starting_late_is_lined_up():
     lined, shift = aligned(a, g)
     assert shift == -21
     assert all(same(a[s], lined[s]) for s in lined)
+
+
+def test_a_smoother_tick_caught_part_way_along_a_ramp_lies_between():
+    """A slipped tick between the other run's neighbours passes; one outside them doesn't."""
+    a = {50 * i: (0.1 * i, 0.0, 0.0) for i in range(10)}
+    g = dict(a)
+    g[250] = (0.47, 0.0, 0.0)
+    assert not shifted(250, a, g) and between(250, a, g)
+    g[250] = (0.9, 0.0, 0.0)
+    assert not between(250, a, g)
