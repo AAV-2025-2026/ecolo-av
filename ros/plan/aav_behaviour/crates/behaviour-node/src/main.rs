@@ -1214,11 +1214,16 @@ impl BehaviourNode {
             .lanes
             .as_ref()
             .and_then(|lanes| lanes::pass_stretch(lanes, &ahead));
-        // Out of its lane now (going round): `left_of_lane` either way, or on no road.
-        let out = self.lanes.as_ref().is_some_and(|lanes| {
-            lanes::left_of_lane(lanes, gx, gy, self.pose_yaw)
-                .is_none_or(|off| off.abs() > OUT_OF_LANE)
-        });
+        // The car on a road of the lane map (in a lot it is on none).
+        let here = self
+            .lanes
+            .as_ref()
+            .and_then(|lanes| lanes::left_of_lane(lanes, gx, gy, self.pose_yaw));
+        // Out of its lane now (going round): on a road, `left_of_lane` either way. On no
+        // road (a lot) the lot's rules, as without a lane map (22 Dec: with the lane layer
+        // the default, a lot read as out of the lane, so a walker not yet known was gone
+        // round, not waited for, and walked into the car's side on s-course-walker).
+        let out = here.is_some_and(|off| off.abs() > OUT_OF_LANE);
         // Where the lane's line stops following the plan: where the plan leaves the lane;
         // or at once, while the car is still in its lane but the plan already runs out of
         // it (the pull-out begun: `leaves_lane` skips a stretch that starts out).
@@ -1308,7 +1313,7 @@ impl BehaviourNode {
         let road = traffic::Road {
             line: &line,
             marks: &marks,
-            lanes: lane.is_some(),
+            lanes: lane.is_some() && here.is_some(),
             out,
         };
         let body = traffic::Body {
