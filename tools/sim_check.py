@@ -1126,8 +1126,9 @@ def check_obstacle(probe, ahead=15.0, goal=30.0, model=OBSTACLE, depth=1.0, name
     backwards: the model and the goal are behind the car, which must back up to them, and
     the stop zone behind the rear bumper must stop it. across: the model turned a quarter
     turn (a wall across the road: nothing to go round). stop_zone_needed: False when only
-    the costmap can see it (a kerb: the roof lidar loses it about 4 m out), so a stop by the
-    controller passes too. steps: also say from how far the kerbs' step finder
+    the costmap can see it (a kerb: the roof lidar loses it about 4 m out), or when the
+    behaviour planner already stops the car at the zone's edge, so a stop by the controller
+    passes too. steps: also say from how far the kerbs' step finder
     (/perception/voxels/steps, kerbs:=true) first saw it, from the bumper.
     """
     body = vehicle.load()['vehicle']['body']
@@ -3911,8 +3912,12 @@ def check_behaviour(probe, sign=False):
     # A wall across the road (TODO 162): with room beside a box, the follower's own costmap
     # steers round it before the cap binds (at 1 m/s only in the last 2 m), and there is
     # no stop to score. A parked box to pass is --behaviour-things' leg.
+    # Behaviour aims the car at the stop zone's edge, and since the MPC follows the
+    # trajectory it often stands there by itself, 0.1-0.4 m short, before the zone fires: a
+    # coin flip (22 Dec: 5 of 11, TODO 5e). Either stop under 2 m passes here; the stop zone
+    # itself must still stop the car in --obstacle, with behaviour off.
     timer = probe.create_timer(0.05, watch)
-    check_obstacle(probe, model=WALL, depth=WALL_THICK, across=True,
+    check_obstacle(probe, model=WALL, depth=WALL_THICK, across=True, stop_zone_needed=False,
                    name='behaviour: obstacle (the stop zone)')
     probe.destroy_timer(timer)
     seen = behaviour_seen(probe, since)
