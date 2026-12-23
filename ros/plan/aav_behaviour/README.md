@@ -60,7 +60,7 @@ names and defaults. One addition:
 | `people` | the stop for people (29 Nov): `Who` (an enum: walker, cyclist), `Reach` (top speeds, reaction, braking), `Speed`, `Seconds`, `Braking` (unit types), `Person`, `meets` (where a reachable circle first meets the swept path), `safe_speed` → `SafeSpeed` (`Free`, `Slow`, `Stop`) | new: Mobileye RSS's reachable set |
 | `traffic` | pass or wait (TODO 0.8 5e): `Kind`, `Why`, `Verdict`, `Standing`, `Road`, `Body`, `verdict` (the table), `in_lane`, `decide` → `Answer` (`Wait`, the slow), `before_the_pass`, `Patience`, `People` (once person-shaped, a person), `TrafficSettings` | new |
 | `stop_lines` | `StopLines`: the route's stop lines and the map's (`MapStop`, heading-matched) as stops, served once stood at 2 s (TODO 220; the map's 26 Nov) | `behaviour.py`; the map's are new |
-| `lanes` | `LaneMap::lane_at`, `LaneMap::roads_at` (for `aav_lane_pose`), `lane_offset`, `load`, `from_yaml`, `load_lanemap` and `LaneMap::from_lanemap` (the lane layer), `lane_line`, `with_edges` | `lane_map.py` |
+| `lanes` | `LaneMap::lane_at`, `LaneMap::roads_at` (for `aav_lane_pose`), `LaneMap::two_way_at` (an oncoming lane beside, on either map), `lane_offset`, `load`, `from_yaml`, `load_lanemap` and `LaneMap::from_lanemap` (the lane layer; a lot's aisles left out), `lane_line`, `with_edges`, `pass_stretch`, `leaves_lane`, `off_every_road` (a lot's line) | `lane_map.py` |
 | `fence` | `Polygon::depth` | `aav_safety/geofence.py` |
 | `tf` | `Buffer`: each link's last 10 s, looked up at a stamp (interpolated, as tf2) or at the newest shared time | new |
 | `py_sum`, `py_max`, `py_min` | Python's compensated `sum()`, and its `max`/`min` (the first wins a tie or a NaN) | new |

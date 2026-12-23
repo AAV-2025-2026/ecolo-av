@@ -248,6 +248,20 @@ impl LaneMap {
         found
     }
 
+    /// Whether the car's lane at (x, y), driving at `heading`, has traffic beside it going
+    /// the other way: lanes.yaml's road `road` isn't one-way; on the lane layer, the lane
+    /// has an `opposite` (22 Dec: the layer has no roads list, so with it the pass never
+    /// found the oncoming lane, and the car pulled out without waiting for its gap).
+    #[must_use]
+    pub fn two_way_at(&self, x: f64, y: f64, heading: f64, road: &str) -> bool {
+        match &self.lanes {
+            Some(m) => m
+                .lane_at(x, y, heading, MAX_TURN, MARGIN)
+                .is_some_and(|l| m.sides(l.lanelet).opposite.is_some()),
+            None => self.roads.iter().any(|r| r.name == road && !r.oneway),
+        }
+    }
+
     /// The car's lane at (x, y), driving at `heading` (rad), or `None` off every road.
     ///
     /// The road is the nearest whose tarmac (plus MARGIN) holds the point and that runs
@@ -601,8 +615,7 @@ pub fn pass_stretch(lanes: &LaneMap, line: &[Point]) -> Option<(f64, f64)> {
         let (a, b) = (w[0], w[1]);
         let heading = (b.1 - a.1).atan2(b.0 - a.0);
         let out = lanes.lane_at(a.0, a.1, heading).is_some_and(|lane| {
-            let two_way = lanes.roads.iter().any(|r| r.name == lane.road && !r.oneway);
-            two_way && left_of(&lane, a.0, a.1) > PASS_LEFT
+            lanes.two_way_at(a.0, a.1, heading, &lane.road) && left_of(&lane, a.0, a.1) > PASS_LEFT
         });
         if out {
             stretch = Some(stretch.map_or((along, along), |(s0, _)| (s0, along)));
@@ -610,6 +623,26 @@ pub fn pass_stretch(lanes: &LaneMap, line: &[Point]) -> Option<(f64, f64)> {
         along += hypot(b.0 - a.0, b.1 - a.1);
     }
     stretch
+}
+
+/// Whether a line (the plan ahead, from the car) is on no road of the map for its first
+/// `upto` m: a lot's, not a road's, from where the car is (22 Dec). Each point's heading
+/// is the line's own there. An empty line is on none.
+#[must_use]
+pub fn off_every_road(lanes: &LaneMap, line: &[Point], upto: f64) -> bool {
+    let mut along = 0.0;
+    for w in line.windows(2) {
+        if along > upto {
+            break;
+        }
+        let (a, b) = (w[0], w[1]);
+        let heading = (b.1 - a.1).atan2(b.0 - a.0);
+        if lanes.lane_at(a.0, a.1, heading).is_some() {
+            return false;
+        }
+        along += hypot(b.0 - a.0, b.1 - a.1);
+    }
+    true
 }
 
 /// Where a line (the plan ahead, from the car) leaves its lane: (m along where it goes
@@ -908,6 +941,30 @@ mod tests {
     }
 
     #[test]
+    fn a_line_off_every_road_for_its_first_metres_is_a_lots() {
+        let lanes = from_yaml(TWO_WAY).unwrap();
+        // North of the road, from 40 m up: 20 m on no road.
+        let north: Vec<Point> = (0..=20).map(|i| (10.0, 40.0 - f64::from(i))).collect();
+        assert!(off_every_road(&lanes, &north, 10.0));
+        // From 6 m above the road, down at 30 degrees onto it, then east along it.
+        let (dx, dy) = (30f64.to_radians().cos(), -30f64.to_radians().sin());
+        let mut join: Vec<Point> = (0..=15)
+            .map(|i| (f64::from(i) * dx, 6.0 + f64::from(i) * dy))
+            .take_while(|p| p.1 >= -1.75)
+            .collect();
+        let (x0, _) = *join.last().unwrap();
+        join.extend((1..=10).map(|i| (x0 + f64::from(i), -1.75)));
+        // Not a lot's within 10 m: it reaches the road.
+        assert!(!off_every_road(&lanes, &join, 10.0));
+        // ... but it is, looking only 2 m on (the road's 8 m wide tarmac is 2 m down it).
+        assert!(off_every_road(&lanes, &join, 2.0));
+        // Along the road: on it.
+        let east: Vec<Point> = (0..20).map(|i| (f64::from(i), -1.75)).collect();
+        assert!(!off_every_road(&lanes, &east, 10.0));
+        assert!(off_every_road(&lanes, &[], 10.0));
+    }
+
+    #[test]
     fn a_lots_aisles_are_left_out_but_not_their_stops() {
         let dir = two_way_lanemap_kind("aisle", Some(lanelet_map::PARKING_AISLE));
         let (layer, stops, _) = load_lanemap(&dir).expect("the lane layer loads");
@@ -947,6 +1004,22 @@ mod tests {
         let s = with_edges(strip, &map, false);
         assert!((s.left_soft[0] - 1.75).abs() < 1e-12);
         assert!((s.left_hard[0] - 5.75).abs() < 1e-12 && (s.right_hard[0] - 2.25).abs() < 1e-12);
+    }
+
+    #[test]
+    fn the_lane_layer_finds_the_pass_into_the_oncoming_lane_too() {
+        let (layer, _, _) = load_lanemap(two_way_lanemap("pass")).unwrap();
+        // In east's lane (y -1.75), over into west's from 6 m to 10 m, back 20-24 m.
+        let line: Vec<Point> = (0..=30)
+            .map(|i| {
+                let x = f64::from(i);
+                let over = py_min(py_max(x - 6.0, 0.0), 4.0) - py_min(py_max(x - 20.0, 0.0), 4.0);
+                (x, -1.75 + 3.5 * over / 4.0)
+            })
+            .collect();
+        let (s0, s1) = pass_stretch(&layer, &line).expect("the pass, on the lane layer");
+        assert!(s0 > 6.0 && s0 < 9.0 && s1 > 20.0 && s1 < 26.0, "{s0} {s1}");
+        assert!(layer.two_way_at(10.0, -1.75, 0.0, ""));
     }
 
     #[test]

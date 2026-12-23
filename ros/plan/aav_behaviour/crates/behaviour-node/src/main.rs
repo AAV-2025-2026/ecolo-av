@@ -163,6 +163,9 @@ const WAY_AFTER: f64 = 5.0;
 const MAP_YAW_GAIN: f64 = 0.05;
 /// m from its lane's centre the plan is out of the lane (TODO 0.8 5e).
 const OUT_OF_LANE: f64 = 0.3;
+
+/// m of the plan ahead that must be on no road, with the car, for a lot (22 Dec).
+const LOT_AHEAD: f64 = 10.0;
 /// A goal running: accepted, executing or cancelling.
 const RUNNING: [i8; 3] = [
     GoalStatus::STATUS_ACCEPTED,
@@ -1214,16 +1217,20 @@ impl BehaviourNode {
             .lanes
             .as_ref()
             .and_then(|lanes| lanes::pass_stretch(lanes, &ahead));
-        // The car on a road of the lane map (in a lot it is on none).
-        let here = self
-            .lanes
-            .as_ref()
-            .and_then(|lanes| lanes::left_of_lane(lanes, gx, gy, self.pose_yaw));
-        // Out of its lane now (going round): on a road, `left_of_lane` either way. On no
-        // road (a lot) the lot's rules, as without a lane map (22 Dec: with the lane layer
-        // the default, a lot read as out of the lane, so a walker not yet known was gone
-        // round, not waited for, and walked into the car's side on s-course-walker).
-        let out = here.is_some_and(|off| off.abs() > OUT_OF_LANE);
+        // In a lot: the car on no road of the lane map, nor its plan for LOT_AHEAD m. There
+        // the lot's rules, as without a lane map (22 Dec: with the lane layer the default,
+        // a lot read as out of the lane, so a walker not yet known was gone round, not
+        // waited for, and walked into the car's side on s-course-walker).
+        let in_lot = self.lanes.as_ref().is_some_and(|lanes| {
+            lanes::left_of_lane(lanes, gx, gy, self.pose_yaw).is_none()
+                && lanes::off_every_road(lanes, &ahead, LOT_AHEAD)
+        });
+        // Out of its lane now (going round): `left_of_lane` either way, or on no road.
+        let out = !in_lot
+            && self.lanes.as_ref().is_some_and(|lanes| {
+                lanes::left_of_lane(lanes, gx, gy, self.pose_yaw)
+                    .is_none_or(|off| off.abs() > OUT_OF_LANE)
+            });
         // Where the lane's line stops following the plan: where the plan leaves the lane;
         // or at once, while the car is still in its lane but the plan already runs out of
         // it (the pull-out begun: `leaves_lane` skips a stretch that starts out).
@@ -1313,7 +1320,7 @@ impl BehaviourNode {
         let road = traffic::Road {
             line: &line,
             marks: &marks,
-            lanes: lane.is_some() && here.is_some(),
+            lanes: lane.is_some() && !in_lot,
             out,
         };
         let body = traffic::Body {
