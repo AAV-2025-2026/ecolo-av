@@ -9,11 +9,11 @@
 
 <div class="pitch"><p><b>Nothing new: finished, tested, ready for the car.</b> Rust on
 every computer of the car; the lane layer is the map's lanes; rclrs carries the upstream
-fixes we need. The simulator's checks found three behaviour bugs that 2,214 unit tests
+fixes we need. The simulator's checks found three behaviour bugs that 2,195 unit tests
 missed; all three are fixed. Next: the car, on stands first.</p></div>
 
 <div class="tiles">
-<div class="tile"><b>2,214</b><span>tests, 0 failures (`pixi run test`)</span></div>
+<div class="tile"><b>2,195</b><span>tests, 0 failures (`pixi run test`)</span></div>
 <div class="tile"><b>0</b><span>Python programs on the car</span></div>
 <div class="tile"><b>8</b><span>upstream rclrs fixes we build (#753 ours)</span></div>
 <div class="tile"><b>0</b><span>runs of the stack on the real car since 0.5</span></div>
@@ -50,7 +50,7 @@ under 6).
 
 | Check | Result |
 |---|---|
-| `pixi run test` | 2,214 tests, 0 failures, 7 skipped |
+| `pixi run test` | 23 Dec: 2,195 tests, 0 failures, 5 skipped (22 Dec's 2,214 counted a removed package's old results) |
 | `ladder all --sim`, `lab-sim`, `run-all`, `showcase` | pass; showcase 9 of 9 |
 | `sim-check` (the road world) | 9 of 9 |
 | pass or wait (`--pass-wait`, 6 cases × 3 runs) | 22 Dec: 18 of 18; long-blocked off the lane 0.20 m at most |
