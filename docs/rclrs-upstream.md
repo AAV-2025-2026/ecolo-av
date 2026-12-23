@@ -4,9 +4,9 @@ Every open issue (74) and pull request (36) in ros2-rust (rclrs), checked on 22 
 against the rclrs we built then: 0.8.0 plus our wait fix (rev `97588cf`, see
 [Languages](languages.md#rclrs-from-bens-fork)).
 
-**Since 22 Dec we build rev `15d1e8f`**: fork branch `aav/0.8-fixes` (= the test branch
-`audit/0.8-stack`), 0.8.0 with our wait fix and #753, #719, #751, #638, #726, #728 and
-#716. #652 and #660 are not in it yet (below).
+**Since 23 Dec we build rev `a3aedca`**: fork branch `aav/0.8-fixes`, 0.8.0 with our
+wait fix and #753, #719, #751, #638, #726, #728, #716 and #652 (22 Dec: `15d1e8f`,
+without #652). #660 is not in it (below).
 
 **Ben posts upstream himself.** Nothing here was posted. The test branches below are
 local, in `~/Code/ros2_rust`; only `aav/0.8-fixes` is pushed, to Ben's fork.
@@ -299,6 +299,7 @@ taken as tested here. The rest are not cheap or not ours.
 | Branch | Worktree | Holds | Tests |
 |---|---|---|---|
 | `audit/0.8-stack` (`15d1e8f`) | `~/Code/ros2_rust-wt/audit` | our rev + #753, #719, #751, #638, #726, #728, #716 | 134 pass; our crates compile |
+| `audit/0.8-stack-652` (`a3aedca`) | `~/Code/ros2_rust-wt/s652` | the above + #652 (= `aav/0.8-fixes` since 23 Dec) | 136 pass; the whole stack (23 Dec) |
 | `audit/0.8-pr652` (`7d7b6b5`) | `~/Code/ros2_rust-wt/a652` | our rev + #753 + #652 + the #725 test | 126 pass |
 | `audit/0.8-pr660` (`d830789`) | `~/Code/ros2_rust-wt/a660` | our rev + #660 + both #613 tests | old #613 test fails (it expects an error, now a panic); new passes; **our crates don't compile** |
 | `audit/0.8-pr660-no-bound` (`721d39c`) | `~/Code/ros2_rust-wt/a660nb` | #660 without its `UnwindSafe` commit | the same; our crates compile |
@@ -316,13 +317,14 @@ reuses the last build and tests the wrong code), a `ROS_DOMAIN_ID` of your own a
 
 1. **Move our rev to a fork branch with #753 + #652 + #719 + #726** (+ #728, #716,
    #638, #751): one `[patch.crates-io]` change in 57 workspaces. Run `pixi run test`.
-   ✅ 22 Dec without #652: `aav/0.8-fixes` (`15d1e8f`), in all 59. #652 next, on its
-   own: it changes the same wait-set code as #719, so it gets its own test round.
+   ✅ 22 Dec without #652: `aav/0.8-fixes` (`15d1e8f`), in all 59. ✅ 23 Dec with #652
+   (`a3aedca`), after its own test round: it changes the same wait-set code as #719.
 2. **#742:** offer `fix/wait-timeout-retry` to its author, or as a review answer.
 3. **#660:** comment that the `UnwindSafe` bound breaks real code (a node timer holding
    a `Clock` and a `Publisher`), and suggest `AssertUnwindSafe` inside rclrs.
 4. **#652:** say it fixes #725 too, with our test; it has had no review in 6 months.
 5. **#719 and #726:** a short "tested on 0.8 and main, our nodes need this".
-6. **Ours:** `panic = "abort"` in release (#613), and keep the 25 parameter handles (#720).
+6. **Ours:** `panic = "abort"` in release (#613): ✅ 23 Dec, the car's workspaces. Keep the
+   25 parameter handles (#720).
 7. **0.9.0:** before moving, check every timer under `use_sim_time` (#735).
 8. Later: the parameter derive stack and serialized topics, once released.

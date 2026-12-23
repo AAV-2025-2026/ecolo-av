@@ -36,3 +36,9 @@ unused_self = "warn"
 
 [lints]
 workspace = true
+
+# A panic ends the program at once, loudly (its message on stderr): the watchdogs see it
+# gone and stop the car (navigation's nodes respawn). Never a node living on with a dead
+# thread (Ben, 22 Dec; rclrs #613).
+[profile.release]
+panic = "abort"

@@ -1823,7 +1823,7 @@ dependencies = [
 [[package]]
 name = "rclrs"
 version = "0.8.0"
-source = "git+https://github.com/zander1976/ros2_rust?rev=15d1e8f8b8f4889c665f177f49a991ce3b5f80e0#15d1e8f8b8f4889c665f177f49a991ce3b5f80e0"
+source = "git+https://github.com/zander1976/ros2_rust?rev=a3aedca26f26486b571657f0537dbc8712952c11#a3aedca26f26486b571657f0537dbc8712952c11"
 dependencies = [
  "ament_rs",
  "async-std",
