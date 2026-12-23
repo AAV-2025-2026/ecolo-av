@@ -2,7 +2,8 @@
 
 The one-page version, with pictures: [Status in pictures](status-pictures.md).
 
-Where things stand on 15 December 2026: release 0.5, [what's in it](release-0.5.md) (the
+Where things stand on 23 December 2026: 0.9, the release candidate for car day,
+[what's in it](release-0.9.md), on Ben's fork, branch `next-09`, waiting for review (the
 next car day: [Before the live car test](before-the-car.md)). Read [How it fits](how-it-fits.md)
 and the parts first; this page says how far each part has got. Each row carries the date
 of its last run.
@@ -24,8 +25,8 @@ and November, many of them run in Gazebo before it went on 16 Nov) are in
 |---|---|---|
 | [RavenPerception](arch-perception.md) | the lidar group, cubes, kerbs, things, stop signs and the detector, in Ravensim and on the bench | the real VLP-16, radar and camera Pi together; cameras name a parked car 3 times in 4 |
 | [RavenPose](arch-pose.md) | the two EKFs on the turtle and the bench; NDT's wide gate in Ravensim; the lane pose | the real IMU, GPS and wheels together; a lidar map of anywhere real |
-| [RavenWorld](arch-world.md) | the campus from OpenStreetMap; maps from Ravensim drives; the Lab and Hall bakes | the map joiner and the lane layer (designs); a real lidar drive |
-| [RavenPlan](arch-plan.md) | route, behaviour, lattice and lane paths; replan round a parked car in 1-2 s; 5 of 5 gates on a course | a goal on the real car |
+| [RavenWorld](arch-world.md) | the campus from OpenStreetMap; maps from Ravensim drives; the Lab and Hall bakes; the lane layer the default (22 Dec); the map joiner, steps 1-7 | a real lidar drive; the cameras' lane paint in the layer (TODO 4b) |
+| [RavenPlan](arch-plan.md) | route, behaviour, lattice and lane paths; replan round a parked car in 1-2 s; pass or wait behind what stands in the lane: 18 of 18 (22 Dec) | a goal on the real car |
 | [RavenControl](arch-control.md) | the MPC, the default since 13 Dec: 30 of 30 legs; the only follower (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`); ego on the bench | the MPC on the car at walking pace |
 | [RavenSafety](arch-safety.md) | every lock in its tests, in Ravensim (`sim-check --faults`) and on the bench | the whole chain timed on stands |
 | [RavenSpine](arch-spine.md) | the Rust ESP32 drives the car (28 Nov); the firmware's tests; QEMU brakes in 111-120 ms | the ESP32's stop timed on stands; the CAN spine board |
@@ -49,6 +50,16 @@ and November, many of them run in Gazebo before it went on 16 Nov) are in
 
 So every row below is [[untested]] on the car unless it says otherwise. What goes on the
 car, in what order: [Rolling out](history/rollout.md).
+
+## Since 15 December (0.6 to 0.9)
+
+| Box | Status |
+|---|---|
+| Python off the car: every node the car starts is Rust | [[works]] in Ravensim and the launch tests. [[untested]] on the car |
+| The lane layer the default (`lane_graph:=lanemap`) | [[works]] in Ravensim: s-course, the walker, the parked car 3 of 3 each (22 Dec) |
+| rclrs from our fork's `aav/0.8-fixes` (8 upstream fixes) | [[works]]: rclrs's own tests, then the whole stack (23 Dec) |
+| The ROS watcher in every Rust node, on by default | [[works]]: about 2 % of a core more (23 Dec) |
+| A panic ends a program at once (`panic = "abort"`) | [[works]] in the build and tests (23 Dec) |
 
 ## Since 13 December
 
@@ -105,7 +116,7 @@ Ravensim on a Mac unless the row says so; none of it on the car yet.
 | Check | Result |
 |---|---|
 | `colcon build`, Jazzy | [[works]] on Linux and the Mac: 37 packages on 25 Oct; 51 on 13 Nov; 72 on 18 Nov (counted by `package.xml`), plus two Bevy crates outside colcon |
-| `pixi run test`: build, tests, lint, `colcon test` | [[works]] 12 Dec (0.5, the fork's `checks`): 2,374 tests, 0 failures, 8 skipped, 81 packages. 25 Oct: 1110 tests, 0 failures, 4 skipped, 37 packages. 3 Nov (0.2): 1575 tests, 0 failures. 15 Nov: 1934 tests, 0 failures, 6 skipped, 54 packages. CI runs it on Linux (x86_64 and 64-bit ARM) for every pull request and every push to `main` |
+| `pixi run test`: build, tests, lint, `colcon test` | [[works]] 22 Dec (0.9, `next-09`): 2,214 tests, 0 failures, 7 skipped (fewer than 0.5: the Python twins went). 12 Dec (0.5, the fork's `checks`): 2,374 tests, 0 failures, 8 skipped, 81 packages. 25 Oct: 1110 tests, 0 failures, 4 skipped, 37 packages. 3 Nov (0.2): 1575 tests, 0 failures. 15 Nov: 1934 tests, 0 failures, 6 skipped, 54 packages. CI runs it on Linux (x86_64 and 64-bit ARM) for every pull request and every push to `main` |
 | Live graph vs `docs/interfaces.yaml`: turtle, sim, road, replay and bench | [[works]] 0 failures each (sim and road again on 15 Oct, after the topic renaming) |
 | `pixi run bench-check` (`--perception`, `--lane`, `--obstacle`) | [[works]] on `main`, 11 Oct: the default checks, the stop sign, lane keeping and the obstacle |
 | Sim, headless: drive commands (the keyboard's topic) and goals | [[works]] (Ravensim) |
@@ -126,14 +137,14 @@ are in `docs/history/audit-2026-10-10-*.md`.
 
 ## Next
 
-The work list is [TODO.md](../TODO.md); what 0.5 still needs is in
-[Release 0.5](release-0.5.md#before-05-is-done). The "Next" of 30 Nov (the clean slate's
-phases 0-3, all done) and of 18 Nov are in [the status log](history/status-log.md).
+The work list is [TODO.md](../TODO.md); what 0.9 still needs is in
+[Release 0.9](release-0.9.md#before-09-is-done). Older "Next" lists are in
+[the status log](history/status-log.md).
 
 | # | Next |
 |---|---|
-| 1 | #79, then the fork's `checks`, `imports` and `night-fixes` as pull requests |
-| 2 | Gate 3, closed loop (18 Dec): steering, wheel speed and brake read back |
-| 3 | The GPS retune for the NEO-M9N, and the EKF against a drifting GPS ([world systems](designs/2026-12-12_world-systems.md), step 1) |
-| 4 | The browser takes the last local windows' jobs; each window deleted once its twin works |
-| 5 | The car: the Orin on JetPack 7.2, then the ladder rung by rung |
+| 1 | #86 (0.5 to 0.8) reviewed and merged, then `next-09` as its own pull request |
+| 2 | The car: the car kit on the Orin and the Motor Pi, then the ladder on stands |
+| 3 | The safety questions for the hardware lead (B3, B4, Q3, Q6) |
+| 4 | Gate 3, closed loop: steering, wheel speed and brake read back |
+| 5 | The GPS retune for the NEO-M9N ([world systems](designs/2026-12-12_world-systems.md), step 1) |

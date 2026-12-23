@@ -165,3 +165,13 @@ The work list is [TODO.md](../../TODO.md): first the plan "A clean slate, then o
 | 3 | The trajectory, `replan_from:=path` and the smooth lane join the defaults; the one MPC built | Phase 3 |
 | 4 | One map: our lane format in the tiles; the Pi reads them from its own disk | Phase 4 |
 | waits | The car: the Orin on JetPack 7.2, then the ladder rung by rung | Phase 5 |
+
+## Next, as it was on 15 Dec (moved 23 Dec)
+
+| # | Next |
+|---|---|
+| 1 | #79, then the fork's `checks`, `imports` and `night-fixes` as pull requests |
+| 2 | Gate 3, closed loop (18 Dec): steering, wheel speed and brake read back |
+| 3 | The GPS retune for the NEO-M9N, and the EKF against a drifting GPS ([world systems](../designs/2026-12-12_world-systems.md), step 1) |
+| 4 | The browser takes the last local windows' jobs; each window deleted once its twin works |
+| 5 | The car: the Orin on JetPack 7.2, then the ladder rung by rung |

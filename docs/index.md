@@ -25,7 +25,7 @@ moves the car.**
 |---|---|
 | new to the stack | [How it fits](how-it-fits.md), then the nine parts (from [RavenPerception](arch-perception.md) to [RavenView](arch-view.md)), then [Status](status.md) |
 | after what we built, on one page to share | [What we built](what-we-built.md) |
-| after the current release: what's new, how to run it, what's left | [Release 0.5](release-0.5.md) |
+| after the current release: what's new, how to run it, what's left | [Release 0.9](release-0.9.md) (the one before: [0.5](release-0.5.md)) |
 | after what works today, and what's next | [Status](status.md); the work list is `TODO.md` |
 | after where it's heading | [the digital twin](designs/2026-12-03_digital-twin.md) (built), [world systems](designs/2026-12-12_world-systems.md) (proposed) |
 | after the older releases | [0.4-rc1](history/release-0.4-rc1.md), [0.2 and 0.3](history/release-notes.md) |

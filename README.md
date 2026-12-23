@@ -6,7 +6,7 @@ Goal for Gate 4 (26 Feb 2027): drive from GPS point A to B at 1 m/s and stop wit
 **One stack, real or virtual:** the same software drives the real car and virtual cars in
 a twin of Carleton's campus. ROS 2 Jazzy on the car's computers (the Jetson AGX Orin and
 the Raspberry Pis); Pixi on Macs and other Linux machines. The current release is
-[0.5](docs/release-0.5.md).
+[0.9](docs/release-0.9.md), the candidate for car day.
 
 **New here? Start with [docs/first-day.md](docs/first-day.md).**
 **Making a change? Read [CONTRIBUTING.md](CONTRIBUTING.md): fork, branch, pull request, merge queue.**
@@ -70,7 +70,7 @@ Every page is in [`docs/`](docs/). The ones people ask for most:
 | Page | What it's for |
 |---|---|
 | [Team tasks](docs/team-tasks.md) | tracks to own and task cards for everyone: what hasn't been tested yet, how to test it, the exact steps |
-| [Release 0.5](docs/release-0.5.md) | the current release: what's new since 0.4-rc1, how to run it, what has run on the car, what's left ([0.4-rc1](docs/history/release-0.4-rc1.md), the last one) |
+| [Release 0.9](docs/release-0.9.md) | the current release, the candidate for car day: what's new since 0.5, the tests, what's left ([0.5](docs/release-0.5.md), the last one) |
 | [Status](docs/status.md) | what works, where and when it last ran, and what's next |
 | [The plan](docs/plan.md) | what's left to build, in order, by the gates |
 | [Features](docs/features.md) | what the software does, why, and who built it |

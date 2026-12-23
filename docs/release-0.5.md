@@ -1,7 +1,9 @@
-# 0.5: the current release
+# 0.5: the release before 0.9
 
 <p class="release-line">The AAV 2026–27 autonomy stack · 12 December 2026</p>
 
+> **The newest is [0.9](release-0.9.md)** (23 Dec).
+>
 > **0.5 is a phase, not a tag** (Ben, 17 Nov: the numbers are "just for me to make sense of
 > the phases"). It began when [0.4-rc1](history/release-0.4-rc1.md) went to the car on
 > 18 Nov. What is true right now: [Status](status.md) and [Features](features.md).

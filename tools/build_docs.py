@@ -73,8 +73,10 @@ PAGES = [
      'One page: the nine parts coloured, what ran on the car, what is next'),
     ('what-we-built.md', 'What we built',
      'The whole stack on one page, to share: each area, its numbers, what is next'),
+    ('release-0.9.md', 'Release 0.9',
+     "The release candidate for car day: what's new since 0.5, the tests, what's left"),
     ('release-0.5.md', 'Release 0.5',
-     "The current release: what's new since 0.4-rc1, how to run it, what's left"),
+     "The release before: what's new since 0.4-rc1, how to run it, what was left"),
     ('first-day.md', 'Your first day', 'Install, the turtle, rqt_graph, Ravensim, a goal'),
     ('mac.md', 'Your Mac', 'Set up the Mac, join the car, drive and watch'),
     ('try-the-car.md', 'Try the car',
@@ -261,6 +263,7 @@ ROOT_PAGES = {}
 ROOT_LINKS = {'../' + file: name for name, file in ROOT_PAGES.items()}
 # Pages also printed on their own, with a cover, to share: page -> (PDF, footer words).
 SHARED = {'what-we-built.md': ('aav-what-we-built.pdf', 'what we built'),
+          'release-0.9.md': ('aav-0.9.pdf', 'release 0.9'),
           'release-0.5.md': ('aav-0.5.pdf', 'release 0.5'),
           'testing-plan.md': ('aav-testing-plan.pdf', 'the testing plan'),
           'control-explained.md': ('aav-control-explained.pdf', 'control, explained'),
