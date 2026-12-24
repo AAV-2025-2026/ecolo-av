@@ -17,7 +17,8 @@
 //! over: when twist_mux passes another command for 0.3 s, or on the e-stop, the goal ends
 //! at once; when a hold_distance goal loses its odometry, runs past twice its ideal time
 //! (and 3 s), or asks for 0.3 m/s or more for 3 s while the odometry moves under 0.1 m
-//! (24 Dec, the audit's 9 gate 5), it slows down and ends. A cancel
+//! (24 Dec, the audit's 9 gate 5), it slows down and ends. Both count only while twist_mux
+//! passes its commands: a lock holding it is not a car that won't move. A cancel
 //! slows down and stops. The profile steps by the node clock's real time between ticks
 //! (at most 0.5 s), so a busy computer or a slow simulator doesn't stretch it.
 //!
@@ -62,6 +63,8 @@ struct Active {
     moving: Moving,
     /// The speed sent last tick (m/s).
     sent: f64,
+    /// The time (s) twist_mux has passed this goal's commands: what the limit counts.
+    driven: f64,
     curvature: f64,
     needs_odom: bool,
     start: f64,
@@ -94,6 +97,9 @@ struct Core {
     estop: bool,
     ours: VecDeque<(f64, f64)>,
     other_since: Option<f64>,
+    /// When twist_mux last passed one of our own moving commands (s): a lock holding us
+    /// is not a car that won't move.
+    passed_at: Option<f64>,
     active: Option<Active>,
     cmd: Publisher<TwistStamped>,
     clock: Clock,
@@ -122,6 +128,13 @@ impl Core {
 
     fn on_mux(&mut self, msg: &TwistStamped) {
         let theirs = (msg.twist.linear.x, msg.twist.angular.z);
+        if self.busy
+            && theirs.0 != 0.0
+            && !self.ours.is_empty()
+            && !taken_over(self.ours.iter().copied(), theirs)
+        {
+            self.passed_at = Some(self.seconds());
+        }
         if !self.busy || self.ours.is_empty() || !taken_over(self.ours.iter().copied(), theirs) {
             self.other_since = None;
         } else if self.other_since.is_none() {
@@ -203,6 +216,7 @@ impl Core {
             limit: profile.time_limit(),
             moving: Moving::default(),
             sent: 0.0,
+            driven: 0.0,
             profile,
             curvature: f64::from(g.curvature),
             needs_odom: g.hold_distance > 0.0,
@@ -225,6 +239,8 @@ impl Core {
         let estop = self.estop;
         let taken = self.is_taken_over();
         let fresh = self.odom_fresh();
+        // Only while twist_mux passes our commands does a still car mean frozen wheels.
+        let passing = self.passed_at.is_some_and(|t| now - t < 0.3);
         let (distance, measured) = (self.distance, self.speed);
         let Some(a) = self.active.as_mut() else {
             return;
@@ -244,10 +260,10 @@ impl Core {
         }
         let travelled = distance - a.start;
         let why = stop_reason(estop, taken, a.needs_odom, fresh)
-            .or_else(|| (now - a.t0 > a.limit).then_some(StopReason::TooLong))
+            .or_else(|| (a.driven > a.limit).then_some(StopReason::TooLong))
             .or_else(|| {
                 a.moving
-                    .stuck(now, a.sent, travelled)
+                    .stuck(now, if passing { a.sent } else { 0.0 }, travelled)
                     .then_some(StopReason::NotMoving)
             });
         if let (Some(w), None) = (why, a.why) {
@@ -266,6 +282,9 @@ impl Core {
         // capped so a long stall doesn't jump the profile.
         let dt = (now - a.last).clamp(0.0, MOST_STEP);
         a.last = now;
+        if passing {
+            a.driven += dt;
+        }
         let v = a.profile.step(dt, travelled);
         a.sent = v;
         if a.tick % 5 == 0 {
@@ -388,6 +407,7 @@ fn start(node: &Node) -> Result<Handles> {
         estop: false,
         ours: VecDeque::with_capacity(OURS),
         other_since: None,
+        passed_at: None,
         active: None,
         cmd: node.create_publisher("drivers/scripted/cmd_vel")?,
         clock: node.get_clock(),

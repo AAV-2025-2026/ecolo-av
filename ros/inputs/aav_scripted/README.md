@@ -77,7 +77,9 @@ Parameters (`config/scripted.yaml`; `max_speed` from the launch file):
 - A goal slows down and ends (aborted, its message saying why) when it runs past twice its
   ideal time and 3 s (`SpeedProfile::time_limit`), or asks for 0.3 m/s or more for 3 s
   while the odometry travels under 0.1 m (`Moving`: frozen wheel sensors, a held car)
-  (24 Dec, the audit's 9 gate 5). Rust only: `speed_profile.py` has neither.
+  (24 Dec, the audit's 9 gate 5). Both count only while twist_mux passes the driver's own
+  commands: a lock holding it (the stack settling, the geofence) is not a car that won't
+  move. Rust only: `speed_profile.py` has neither.
 - Each goal ends with 5 zero commands, so twist_mux sees the stop.
 - Each step uses the time that really passed on the node's clock (the simulator's in a
   simulator), capped at 0.5 s, not a fixed `1 / rate_hz` (bench, 10 Oct: a fixed step
