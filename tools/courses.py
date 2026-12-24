@@ -456,9 +456,9 @@ class Score:
 
     @property
     def ok(self):
-        """Return True if the course is passed."""
+        """Return True if the course is passed: no cone, person or wall touched (23 Dec)."""
         return (self.arrived and len(self.passed) == self.gates and not self.touched
-                and not self.left_area and not self.people_hit)
+                and not self.left_area and not self.people_hit and not self.walls)
 
     def hit_line(self):
         """Return the big red line for a person hit, or '' if none was."""

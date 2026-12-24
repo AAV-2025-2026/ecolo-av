@@ -44,7 +44,7 @@ so add `--local`: `pixi run tools/ros.sh --local python3 tools/<script>.py`.
 | `release_charts/` | the 0.4 guide's charts (`charts.py <out dir>`) and its screenshot crops (`crop.py`); run by hand with matplotlib and Pillow | by hand |
 | `check_graph.py` | the running graph against `docs/interfaces.yaml`; then `/localization/health`'s line (warn only) | `check <profile>` |
 | `bench_check.py` | starts bench mode, tests the whole graph: contract, drive, e-stops | `bench-check` |
-| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes; `--tight-turn`: ego slows for a tight turn, T5.4; `--contract-only`: start-up and the contract, no drive, CI's per-PR check; the pass-or-wait cases and the movers end with `nothing touched`: FAIL on any contact Ravensim reports) | `sim-check` |
+| `sim_check.py` | Ravensim's road world headless, the whole graph, a drive (`--voxels`: the costmap on the lidar's cubes; `--tight-turn`: ego slows for a tight turn, T5.4; `--contract-only`: start-up and the contract, no drive, CI's per-PR check; every session ends with `nothing touched`: FAIL on any contact Ravensim reports, since 23 Dec; the dead brake's run alone has it off) | `sim-check` |
 | `drop_in_check.py`, `drop_in.py` | is what's running a true drop-in: each stream's rate and frame against the contract's `drop_in` rules (`drop_in.py`: the logic, no ROS) | `drop-in` |
 | `ci_annotate.py` | a failed test log into GitHub annotations | (CI) |
 | `ci_docs_only.py` | does a pull request change the docs only (Markdown, `docs/img/`; `docs/html/` is built, never a doc)? Then CI skips the build and the tests | (CI) |

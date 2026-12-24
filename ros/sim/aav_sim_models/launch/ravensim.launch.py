@@ -368,6 +368,12 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                              'speed_wheels': LaunchConfiguration('speed_wheels').perform(
                                  context),
                              'wheelbase': float(v['wheelbase']), 'track': float(v['track']),
+                             # The outline it collides with: vehicle.yaml's body, not the
+                             # node's 2.0 x 1.0 m with a 0.20 m overhang (audit 23 Dec:
+                             # reversing, the real bumper is 0.20 m further back).
+                             'body_length': float(v['body']['length']),
+                             'body_width': float(v['body']['width']),
+                             'rear_overhang': float(v['body']['rear_overhang']),
                              'wheel_radius': float(v['wheel_diameter']) / 2.0,
                              'max_steering': float(v['max_steering_angle']),
                              'imu_xyz': mount('imu_link', 'xyz'),

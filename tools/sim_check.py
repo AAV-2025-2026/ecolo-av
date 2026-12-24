@@ -3994,12 +3994,14 @@ def touched(contacts):
 
 
 def session(launch_args, checks, log_path, label='', ignore=(), radar=True, spine=False,
-            world='road', no_touch=False):
+            world='road', no_touch=True):
     """
     Start sim.launch.py's world with these arguments, run the checks, and stop it.
 
     no_touch: after the checks, a `nothing touched` line: FAIL on any contact Ravensim
-    reports (/vehicle/sim/contacts), the true bodies touching.
+    reports (/vehicle/sim/contacts), the true bodies touching. On for every session since
+    23 Dec (the audit: a run could pass after the car hit something); off only where
+    rolling into something is the point (the dead brake's run).
 
     spine: the spine is in the loop (spine:=true): its status must come, and it must arm.
     world: road (the camera and radar must run, the road profile) or empty (only the truth
@@ -4283,7 +4285,7 @@ def main():
         stem, ext = os.path.splitext(log)
         logs.append(f'{stem}-actuator-faults{ext}')
         session(['lidar:=false', 'radar:=false'], [check_actuator_faults], logs[-1],
-                'actuator faults', world='empty')
+                'actuator faults', world='empty', no_touch=False)
     if '--faults' in args:
         # Its own run: a fault spoils the car's software for a while, and the camera's
         # picture and the lidar's cloud go through their relays (faults:=true). With the

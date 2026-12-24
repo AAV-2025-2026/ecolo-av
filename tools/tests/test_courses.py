@@ -322,11 +322,11 @@ def test_a_cone_the_car_pushed_is_touched_and_says_how_far(course):
     assert course_run.result(course, score, 'mpc', '')['cones_pushed_m'] == {3: 1.0}
 
 
-def test_a_wall_stopped_at_is_listed_not_failed(course):
+def test_a_wall_stopped_at_is_listed_and_fails_the_run(course):
     poses = along(course, ROUND)
     wall = courses.Hit('world', 'wall', poses[5][0], 0.8)
     score = courses.score(course, poses, arrived=True, outline=CAR, contacts=[wall])
-    assert score.ok and score.walls == [wall]
+    assert not score.ok and score.walls == [wall]
     assert course_run.result(course, score, 'mpc', '')['stopped_against'] == ['world']
 
 
