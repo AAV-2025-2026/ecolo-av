@@ -77,7 +77,7 @@ def generate_launch_description():
                               description='target stands only: the one node trusted on '
                                           '/safety/stands (empty: none, the gate waits)'),
         DeclareLaunchArgument('latch_file', default_value='',
-                              description="where the output mux keeps a latched STOP "
+                              description='where the output mux keeps a latched STOP '
                                           "across a restart (empty: not kept; the car's: "
                                           '~/.local/state/aav/output-mux-latch)'),
         DeclareLaunchArgument('io_mux_impl', default_value=vehicle.DEFAULT_IO_MUX_IMPL,

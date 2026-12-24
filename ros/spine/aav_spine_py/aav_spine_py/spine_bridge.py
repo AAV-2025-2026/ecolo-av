@@ -63,9 +63,9 @@ from aav_interfaces.msg import ActuatorState, DataSource, SensorSource, VehicleS
 from aav_interfaces.msg import WheelSpeeds
 from aav_spine_py import bridges
 from aav_spine_py import can_codec as cc
-from aav_spine_py.estop_view import EstopView
 from aav_spine_py import output_gate
 from aav_spine_py import wheel_speed as ws
+from aav_spine_py.estop_view import EstopView
 from ackermann_msgs.msg import AckermannDriveStamped
 from can_msgs.msg import Frame
 from diagnostic_msgs.msg import DiagnosticStatus
