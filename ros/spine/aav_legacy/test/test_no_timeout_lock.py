@@ -23,7 +23,8 @@ from conftest import ros_nodes, RustNode
 import pytest
 
 try:
-    from ament_index_python.packages import get_package_prefix, get_package_share_directory
+    from ament_index_python.packages import (
+        get_package_prefix, get_package_share_directory, PackageNotFoundError)
     from geometry_msgs.msg import TwistStamped
     import rclpy
     from rclpy.executors import SingleThreadedExecutor
@@ -32,6 +33,27 @@ except ImportError:
     HAVE_ROS = False
 
 pytestmark = pytest.mark.skipif(not HAVE_ROS, reason='needs ROS 2 and the built workspace')
+
+
+def keeper_command(own):
+    """
+    Return the command that starts estop_keeper (aav_safety) in the whole workspace's setup.
+
+    This package can't depend on aav_safety (aav_safety already depends on aav_legacy: a
+    cycle), so under colcon test neither the index nor the libraries the Rust binary links
+    are this test's: it starts through the install folder's setup.bash, colcon's layout.
+    """
+    install = os.path.dirname(get_package_prefix(own))
+    try:
+        prefix = get_package_prefix('aav_safety')
+    except PackageNotFoundError:
+        prefix = os.path.join(install, 'aav_safety')
+    keeper = os.path.join(prefix, 'lib', 'aav_safety', 'estop_keeper')
+    setup = os.path.join(install, 'setup.bash')
+    if not os.path.exists(setup):
+        return [keeper]
+    return ['bash', '-c', f'source "{setup}" && exec "{keeper}"']
+
 
 # Each driver's speed, so the mux's output says who it passed on.
 SPEED = {'joy': 0.1, 'tests': 0.2, 'scripted': 0.3, 'nav': 0.5}
@@ -76,10 +98,9 @@ class Run:
             env=env, start_new_session=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         # The e-stop's owner, as beside every twist_mux: its silence locks everyone.
-        keeper = os.path.join(get_package_prefix('aav_safety'), 'lib', 'aav_safety',
-                              'estop_keeper')
+        command = keeper_command('aav_legacy')
         self.keeper = subprocess.Popen(
-            [keeper], env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+            command, env=env, start_new_session=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
 
     def spin(self, seconds, *drivers):
@@ -113,7 +134,10 @@ class Run:
         for proc in (self.mux, self.keeper):
             if proc is None:
                 continue
-            os.killpg(proc.pid, signal.SIGINT)
+            try:
+                os.killpg(proc.pid, signal.SIGINT)
+            except (ProcessLookupError, PermissionError):
+                continue    # it had already ended
             try:
                 proc.wait(5)
             except subprocess.TimeoutExpired:
@@ -129,11 +153,17 @@ class Run:
 
 def started(version, allow=False):
     r = Run(version, allow)
-    r.spin(1.0)          # the bridge's latched lock goes out before the mux exists
-    r.start_mux()
-    # The joystick shows the mux is up: then a silence below is the lock, not a slow start.
-    assert r.until_mux_passes('joy'), 'twist_mux never passed the joystick'
-    r.spin(0.7)          # the joystick times out (0.5 s)
+    try:
+        r.spin(1.0)          # the bridge's latched lock goes out before the mux exists
+        r.start_mux()
+        # The joystick shows the mux is up: a silence below is the lock, not a slow start.
+        assert r.until_mux_passes('joy'), 'twist_mux never passed the joystick'
+        r.spin(0.7)          # the joystick times out (0.5 s)
+    except BaseException:
+        # A failed start must not leave the bridge and twist_mux running for the next
+        # test to find (24 Dec: they did).
+        r.close()
+        raise
     return r
 
 

@@ -986,7 +986,8 @@ def test_the_stop_zone_reads_the_collision_monitor_block():
     assert [b['name'] for b in p['bands']] == ['forward', 'backward']
     assert p['bands'][0]['points'] == vehicle.stop_zone_points(car['vehicle'])
     assert p['bands'][0]['speed'] == [0.0, 10.0]
-    assert (p['min_points'], p['source_timeout'], p['stop_pub_timeout']) == (3, 1.0, 2.0)
+    # source_timeout 0.5 s since 24 Dec (the audit's 1.11: the time budget).
+    assert (p['min_points'], p['source_timeout'], p['stop_pub_timeout']) == (3, 0.5, 2.0)
     names = [src['name'] for src in p['sources']]
     assert names == ['radar', 'lidar']
     radar = p['sources'][0]

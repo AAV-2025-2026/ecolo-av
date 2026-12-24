@@ -8,7 +8,8 @@ import time
 import pytest
 
 try:
-    from ament_index_python.packages import get_package_prefix, get_package_share_directory
+    from ament_index_python.packages import (
+        get_package_prefix, get_package_share_directory, PackageNotFoundError)
     from diagnostic_msgs.msg import DiagnosticStatus
     from geometry_msgs.msg import TwistStamped
     import rclpy
@@ -21,6 +22,27 @@ except ImportError:
 
 pytestmark = pytest.mark.skipif(
     not HAVE_ROS, reason='needs ROS 2 and the built workspace')
+
+
+def keeper_command(own):
+    """
+    Return the command that starts estop_keeper (aav_safety) in the whole workspace's setup.
+
+    This package can't depend on aav_safety (aav_safety already depends on aav_legacy: a
+    cycle), so under colcon test neither the index nor the libraries the Rust binary links
+    are this test's: it starts through the install folder's setup.bash, colcon's layout.
+    """
+    install = os.path.dirname(get_package_prefix(own))
+    try:
+        prefix = get_package_prefix('aav_safety')
+    except PackageNotFoundError:
+        prefix = os.path.join(install, 'aav_safety')
+    keeper = os.path.join(prefix, 'lib', 'aav_safety', 'estop_keeper')
+    setup = os.path.join(install, 'setup.bash')
+    if not os.path.exists(setup):
+        return [keeper]
+    return ['bash', '-c', f'source "{setup}" && exec "{keeper}"']
+
 
 SPEED = {
     'joy': 0.10,
@@ -94,11 +116,10 @@ class Run:
 
     def start_keeper(self):
         """Start estop_keeper (aav_safety): the e-stop's owner, whose silence locks."""
-        exe = os.path.join(get_package_prefix('aav_safety'),
-                           'lib', 'aav_safety', 'estop_keeper')
+        command = keeper_command('aav_command_mux')
         env = dict(os.environ, ROS_DOMAIN_ID=str(self.domain))
         self.keeper = subprocess.Popen(
-            [exe], env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+            command, env=env, start_new_session=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
 
     def stop_keeper(self):
