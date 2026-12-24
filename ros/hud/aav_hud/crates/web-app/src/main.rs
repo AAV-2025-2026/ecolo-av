@@ -2740,7 +2740,11 @@ mod tests {
         // E-STOP's retries (pressEstop: only those three routes' do=estop).
         assert_eq!(page.matches("method: \"POST\"").count(), 7);
         assert_eq!(page.matches("pressEstop(\"/api/").count(), 3);
-        for url in ["/api/drive?do=estop", "/api/lab?do=estop", "/api/places?do=estop"] {
+        for url in [
+            "/api/drive?do=estop",
+            "/api/lab?do=estop",
+            "/api/places?do=estop",
+        ] {
             assert!(page.contains(&format!("pressEstop(\"{url}\"")), "{url}");
         }
         assert!(page.contains("\"/api/lab?do=\""));
