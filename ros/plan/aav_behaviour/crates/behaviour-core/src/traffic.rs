@@ -82,6 +82,8 @@ pub enum Why {
     Animal,
     /// Followed too short a time to tell.
     Unsure,
+    /// Standing in the lane, and going round is off (`go_round: false`): wait behind it.
+    NoPass,
 }
 
 impl Why {
@@ -94,6 +96,7 @@ impl Why {
             Why::Person => "a person standing in the lane",
             Why::Animal => "an animal in the lane",
             Why::Unsure => "something not yet known",
+            Why::NoPass => "something standing in the lane (passing is off)",
         }
     }
 
@@ -151,6 +154,11 @@ pub struct TrafficSettings {
     /// m past the bumper: out in the other lane, a person standing this close is passed
     /// slowly, not stood beside.
     pub out_reach: f64,
+    /// Go round what stands in a lane (the planner's pass into the other lane). False: wait
+    /// behind it instead, and say so (the real car, Ben 23 Dec: the pass pulls out on
+    /// "nothing seen within 30 m" and has no abort; audit 23 Dec, section 9). Where there
+    /// is no lane map (a lot), going round is always allowed: there is no other lane.
+    pub go_round: bool,
     /// rad: how far the lane's line may be turned (the map's heading): the margin shrinks
     /// by this much a metre ahead, to none (the car's own half width and the thing's).
     pub yaw_doubt: f64,
@@ -193,6 +201,7 @@ impl Default for TrafficSettings {
             lot_slow: 1.0,
             slow_before: 8.0,
             hold_margin: 1.0,
+            go_round: true,
         }
     }
 }
@@ -526,6 +535,21 @@ pub fn in_lane(things: &[Standing], road: &Road, body: &Body, s: &TrafficSetting
             }
             v => v,
         };
+    }
+    // Going round off on a road with lanes: wait behind what would be gone round.
+    if !s.go_round && road.lanes {
+        for ((t, ..), v) in found.iter().zip(verdicts.iter_mut()) {
+            *v = match (*v, t.seen_as(s)) {
+                (Verdict::GoRound | Verdict::GoRoundSlowly, Kind::Person) => {
+                    Verdict::Wait(Why::Person)
+                }
+                (Verdict::GoRound | Verdict::GoRoundSlowly, Kind::Animal) => {
+                    Verdict::Wait(Why::Animal)
+                }
+                (Verdict::GoRound | Verdict::GoRoundSlowly, _) => Verdict::Wait(Why::NoPass),
+                (v, _) => v,
+            };
+        }
     }
     let queues = |v: &Verdict| matches!(v, Verdict::Wait(Why::Traffic | Why::Queue));
     let mut start = 0;
@@ -873,6 +897,48 @@ mod tests {
         ];
         let lane = in_lane(&cars, &road(&line, &[]), &BODY, &s);
         assert_eq!(lane[0].verdict, Verdict::GoRound);
+    }
+
+    #[test]
+    fn with_going_round_off_a_road_waits_behind_what_it_would_pass() {
+        let line = straight();
+        let on = TrafficSettings::default();
+        let off = TrafficSettings {
+            go_round: false,
+            ..on
+        };
+        let cone = [thing(1, "traffic cone", 15.0, false, 30.0)];
+        let person = [thing(2, "person", 15.0, false, 40.0)];
+        let lanes = road(&line, &[]);
+        assert_eq!(
+            in_lane(&cone, &lanes, &BODY, &on)[0].verdict,
+            Verdict::GoRound
+        );
+        assert_eq!(
+            in_lane(&cone, &lanes, &BODY, &off)[0].verdict,
+            Verdict::Wait(Why::NoPass)
+        );
+        assert_eq!(
+            in_lane(&person, &lanes, &BODY, &on)[0].verdict,
+            Verdict::GoRoundSlowly
+        );
+        assert_eq!(
+            in_lane(&person, &lanes, &BODY, &off)[0].verdict,
+            Verdict::Wait(Why::Person)
+        );
+        let a = decide(&cone, &lanes, &BODY, &off);
+        assert_eq!(a.wait.map(|w| (w.id, w.why)), Some((1, Why::NoPass)));
+        assert!(a.slow.is_none());
+        assert!(!Why::NoPass.is_traffic());
+        // No lane map (a lot): going round is still allowed.
+        let lot = Road {
+            lanes: false,
+            ..road(&line, &[])
+        };
+        assert_eq!(
+            in_lane(&cone, &lot, &BODY, &off)[0].verdict,
+            Verdict::GoRound
+        );
     }
 
     #[test]

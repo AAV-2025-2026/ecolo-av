@@ -1139,6 +1139,13 @@ def test_the_behaviour_planner_is_on_by_default_and_ego_waits_only_for_one_that_
     assert sent(machine='motor_pi_alone') == (None, None, 'false')
 
 
+def test_the_real_car_waits_behind_what_stands_in_a_lane_and_never_passes():
+    # Ben, 23 Dec: the pass into the oncoming lane trusts 30 m of sight and has no abort,
+    # so the real car waits behind instead (the audit, docs/history/audit-2026-12-23-...).
+    assert included(started(CAR, machine='orin'))['navigation.launch.py']['go_round'] == \
+        'false'
+
+
 def test_the_trajectory_reaches_navigation_on_by_default():
     # 3 Dec (Ben, 2 Dec), untested on the car; trajectory:=false, the fallback.
     assert included(started(CAR, machine='orin'))['navigation.launch.py']['trajectory'] == \

@@ -286,6 +286,9 @@ pub enum Reason {
     Oncoming,
     /// The virtual things went silent (`virtual silent`): held until they speak.
     VirtualSilent,
+    /// The things went silent (`things silent`): with `things` on, held until they speak.
+    /// Silence is never "nothing there" (audit 23 Dec, section 1 row 6).
+    ThingsSilent,
     /// Words: the locks on, the e-stop, an aborted goal, a long hold.
     Said(String),
 }
@@ -296,7 +299,7 @@ impl Reason {
     pub fn is_hold(&self) -> bool {
         matches!(
             self,
-            Reason::Moving | Reason::Oncoming | Reason::VirtualSilent
+            Reason::Moving | Reason::Oncoming | Reason::VirtualSilent | Reason::ThingsSilent
         )
     }
 
@@ -312,7 +315,11 @@ impl Reason {
     pub fn is_empty(&self) -> bool {
         match self {
             Reason::Nothing => true,
-            Reason::Stop(_) | Reason::Moving | Reason::Oncoming | Reason::VirtualSilent => false,
+            Reason::Stop(_)
+            | Reason::Moving
+            | Reason::Oncoming
+            | Reason::VirtualSilent
+            | Reason::ThingsSilent => false,
             Reason::Said(s) => s.is_empty(),
         }
     }
@@ -326,6 +333,7 @@ impl fmt::Display for Reason {
             Reason::Moving => f.write_str(StopReason::Moving.as_str()),
             Reason::Oncoming => f.write_str("oncoming lane"),
             Reason::VirtualSilent => f.write_str("virtual silent"),
+            Reason::ThingsSilent => f.write_str("things silent"),
             Reason::Said(s) => f.write_str(s),
         }
     }
@@ -439,6 +447,8 @@ pub struct World {
     pub oncoming: bool,
     /// The virtual things are on but silent (`virtual_things::join`): hold.
     pub virtual_silent: bool,
+    /// The things are on but silent (older than `things_timeout`): hold.
+    pub things_silent: bool,
 }
 
 impl World {
@@ -457,6 +467,7 @@ impl World {
             goal_aborted: false,
             moving: false,
             virtual_silent: false,
+            things_silent: false,
             oncoming: false,
         }
     }
@@ -649,19 +660,21 @@ impl Behaviour {
         let stop = self.binding(&stops).copied();
         let mut left = stop.map_or(f64::INFINITY, |x| x.left);
         // Something moving near, or gone or still for under release_hold s: hold.
-        if w.moving || w.oncoming || w.virtual_silent {
+        let silent = w.virtual_silent || w.things_silent;
+        if w.moving || w.oncoming || silent {
             self.moving_seen = w.now;
             // Something moving near outranks the gap: it is the nearer.
             self.hold_why = if w.moving {
                 Reason::Moving
+            } else if w.things_silent {
+                Reason::ThingsSilent
             } else if w.virtual_silent {
                 Reason::VirtualSilent
             } else {
                 Reason::Oncoming
             };
         }
-        let held =
-            w.moving || w.oncoming || w.virtual_silent || w.now - self.moving_seen < s.release_hold;
+        let held = w.moving || w.oncoming || silent || w.now - self.moving_seen < s.release_hold;
         let why = self.hold_why.clone();
 
         // Any state: the e-stop and an aborted goal.
@@ -966,6 +979,10 @@ mod tests {
         }
         fn oncoming(mut self) -> Self {
             self.0.oncoming = true;
+            self
+        }
+        fn things_silent(mut self) -> Self {
+            self.0.things_silent = true;
             self
         }
     }
@@ -1419,5 +1436,26 @@ mod tests {
         let d = step(&mut b, world(1.3).speed(0.0));
         assert_eq!(d.state, State::Go);
         assert!(!b.holding());
+    }
+
+    #[test]
+    fn quiet_things_hold_the_car_until_they_speak_and_never_read_as_nothing_there() {
+        let mut b = fresh();
+        step(&mut b, world(0.0));
+        let d = step(&mut b, world(0.05).things_silent());
+        assert_eq!((d.state, &d.reason), (State::Wait, &Reason::ThingsSilent));
+        assert_eq!(d.reason.to_string(), "things silent");
+        assert!(d.reason.is_hold());
+        assert!(b.holding());
+        // Still quiet a second on: still held.
+        let d = step(&mut b, world(1.05).speed(0.0).things_silent());
+        assert_eq!((d.state, d.reason), (State::Wait, Reason::ThingsSilent));
+        // Something moving near is the nearer reason.
+        let d = step(&mut b, world(1.1).speed(0.0).things_silent().moving());
+        assert_eq!(d.reason, Reason::Moving);
+        // Speaking again: GO once release_hold has passed.
+        step(&mut b, world(1.2).speed(0.0));
+        let d = step(&mut b, world(2.5).speed(0.0));
+        assert_eq!(d.state, State::Go);
     }
 }

@@ -1259,6 +1259,10 @@ def launch_setup(context):
                                # one typed by hand winning; the lane parts' files above.
                                behaviour=str(flag('behaviour')).lower(),
                                things=str(things).lower(),
+                               # The real car waits behind what stands in a lane, never
+                               # passes into the other lane: the pass trusts 30 m of sight
+                               # and has no abort (Ben, 23 Dec; the audit's section 9).
+                               go_round='false',
                                things_scene=lab_scene(arg('lab')),
                                # AMCL beside NDT, a check only (the Hall page, 14 Dec).
                                amcl=str(flag('amcl') and on('lidar')).lower(),

@@ -161,6 +161,7 @@ fn the_machine_gives_the_pythons_every_tick() {
                 moving: w["moving"].as_bool().expect("moving"),
                 oncoming: false,
                 virtual_silent: false,
+                things_silent: false,
             };
             let d = b.step(&world);
             let at = || format!("{name}, tick {i}");

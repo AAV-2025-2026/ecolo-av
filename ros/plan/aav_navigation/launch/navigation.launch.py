@@ -552,6 +552,9 @@ def nodes(context):
                          # With things, the stop for people (29 Nov): a person who could
                          # reach the car's path before it stops (Mobileye RSS's set).
                          'people': flag(context, 'people'),
+                         # go_round:=false (the real car): wait behind what stands in a
+                         # lane, never pass into the other lane (Ben, 23 Dec).
+                         'go_round': flag(context, 'go_round'),
                          # The kerbs (TODO 219): one on the road ahead slows the car as
                          # an obstacle does, before the stop zone acts.
                          'kerbs': kerbs,
@@ -1036,6 +1039,10 @@ def generate_launch_description():
                               description='with costmap_chunks: true, the local costmap'
                                           "'s static layer from the chunks round the car "
                                           'too, not /map (TODO 175)'),
+        DeclareLaunchArgument('go_round', default_value='true',
+                              description='with behaviour and things: go round what stands '
+                                          'in a lane (the pass into the other lane); false: '
+                                          'wait behind it, as on the real car (Ben, 23 Dec)'),
         DeclareLaunchArgument('people', default_value='true',
                               description='with behaviour and things: the stop for people, a '
                                           "person's reachable circle against the car's path "

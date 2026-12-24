@@ -56,6 +56,8 @@
 //!                                      (traffic), is a person or animal, is not yet
 //!                                      known, or queues at a stop line or junction:
 //!                                      a stop behind it (reason traffic or standing),
+//!                                      and with go_round false (the real car) behind
+//!                                      anything in a lane, never gone round,
 //!                                      never past where the planner's pass pulls out
 //!                                      beside it; going round a long-still person, or
 //!                                      anything without a lane map, slowly (reason
@@ -438,6 +440,8 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         long_wait: d.number("traffic_long_wait", t.long_wait)?,
         slow: d.number("traffic_slow", t.slow)?,
         lot_slow: d.number("traffic_lot_slow", t.lot_slow)?,
+        // go_round false (the real car, car.launch.py): wait behind what stands in a lane.
+        go_round: d.flag("go_round", t.go_round)?,
         ..t
     };
     let p = Params {
@@ -1555,6 +1559,8 @@ impl BehaviourNode {
             moving: self.moving_holds(now),
             oncoming: self.oncoming_holds(now),
             virtual_silent: false,
+            // The things on but quiet: a hold, never "nothing there" (audit 23 Dec).
+            things_silent: self.p.things && !(now - self.things_time <= self.p.things_timeout),
         };
         // The virtual things' hold OR'd in, their silence a hold of its own.
         let mut world = world;
