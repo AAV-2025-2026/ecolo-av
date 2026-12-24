@@ -71,6 +71,12 @@ T0=$(date +%s)
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "WARNING: uncommitted changes aren't in the kit: only commits are" >&2
 fi
+# Only a folder that is absent, empty, or an old kit (its KIT.txt) is replaced: a typo such as
+# `tools/car_kit.sh ~/Documents` must never delete it (audit 23 Dec).
+if [[ -e "$OUT" && ! -f "$OUT/KIT.txt" && -n "$(ls -A "$OUT" 2>/dev/null)" ]]; then
+  echo "refused: $OUT is not empty and isn't a car kit (no KIT.txt); pick another folder" >&2
+  exit 1
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT/bin"
 

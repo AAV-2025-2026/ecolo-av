@@ -193,6 +193,9 @@ def launch_setup(context):
         # Perception, later: the out-of-box cfg, which publishes x forward, y left.
         actions.append(Node(
             package='aav_radar_ti', executable='pcl_pub', name='radar', namespace='/',
+            # It exits on 5 s of silence or bad frames so that this brings it back (its
+            # README); until 23 Dec nothing did, and one USB glitch ended it for the day.
+            respawn=True, respawn_delay=2.0,
             parameters=[{
                 'cfg_path': os.path.join(get_package_share_directory('aav_radar_ti'),
                                          'cfg', 'base.cfg'),
