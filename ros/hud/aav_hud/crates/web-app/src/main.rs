@@ -2736,8 +2736,13 @@ mod tests {
         assert!(page.contains("/api/snapshot"));
         // Its writes: the Drive tab to /api/drive, the Parts tab to /api/parts, the Tests tab to
         // /api/ladder/run and stop, the Places tab's Lab to /api/lab, its Hall, Lot and Campus to
-        // /api/places, and the ESP32's echoes into the Lab's record (/api/lab/esp32).
-        assert_eq!(page.matches("method: \"POST\"").count(), 6);
+        // /api/places, the ESP32's echoes into the Lab's record (/api/lab/esp32), and the
+        // E-STOP's retries (pressEstop: only those three routes' do=estop).
+        assert_eq!(page.matches("method: \"POST\"").count(), 7);
+        assert_eq!(page.matches("pressEstop(\"/api/").count(), 3);
+        for url in ["/api/drive?do=estop", "/api/lab?do=estop", "/api/places?do=estop"] {
+            assert!(page.contains(&format!("pressEstop(\"{url}\"")), "{url}");
+        }
         assert!(page.contains("\"/api/lab?do=\""));
         assert!(page.contains("\"/api/places?do=\""));
         assert!(page.contains("\"/api/lab/esp32\""));
