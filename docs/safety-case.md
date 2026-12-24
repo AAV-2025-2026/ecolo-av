@@ -144,7 +144,7 @@ goes no faster than told (TODO 163).
 
 | Layer | What | Where |
 |---|---|---|
-| Software | the joystick's button, `pixi run estop`, the HUD: `/safety/estop`. twist_mux locks every driver (255); ego and the bridge brake on it directly | `aav_command_mux`, `aav_ego` |
+| Software | the joystick's button, `pixi run estop`, the HUD: `/safety/estop`. twist_mux locks every driver (255), so the commands stop and ego stops the car on its own 0.3 s timeout; ego also drops the pedal drivers on it (it doesn't brake on it directly); the bridge brakes on it directly | `aav_command_mux`, `aav_ego` |
 | Firmware | the e-stop flag: full brake on the next frame, latched | `spine-core`, `esp32-umod` |
 | Hardware | the Kar-Tech wireless stop and the red mushroom button cut power | the car's wiring |
 
@@ -357,7 +357,7 @@ the car passes can look like it moves.
 | Gap | Hazards | TODO |
 |---|---|---|
 | **Nothing measured on the car** | all | 157, 158 |
-| Today's ESP32 has no command timeout; the Rust one is unflashed | 6 | 45, 158 |
+| The Rust ESP32 (on the car since 28 Nov): its on-car safety tests not signed off | 6 | 45, 158 |
 | What the Kar-Tech and the red button cut | 4 | S1, S2 |
 | The steering's centre, and the brake's limits | 7, 8 | 67, A7 |
 | A steering actuator that doesn't follow is noticed in the sim only (no feedback on the car yet); nothing but the e-stop and the drag stops a dead brake (the watchdog's OVERSPEED only notices it, in the sim) | 7, 8 | 159, 207 |

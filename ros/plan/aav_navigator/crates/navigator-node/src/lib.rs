@@ -1028,7 +1028,8 @@ impl Core {
     }
 
     /// BackUp with no behaviour server: the follower backs along a straight line behind
-    /// the car (`straight_back`), checking the costmap as it goes. No car pose: it fails,
+    /// the car (`straight_back`). Nothing checks that line against the costmap (the MPC
+    /// reads none). No car pose: it fails,
     /// and the next recovery is another kind.
     fn back_up_following(&mut self, token: Token, distance: f64) {
         let path = self

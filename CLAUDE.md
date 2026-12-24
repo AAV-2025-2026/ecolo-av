@@ -75,8 +75,9 @@ These are the conventions decided so far. They apply to people and to Claude ses
   - Rust (rclrs) for new ROS nodes (Ben, 16 Nov: "lets remove python were possible. I
     trust rust more then python"). Still Python: ML on the GPU (train in PyTorch;
     inference later via ONNX), launch files, tools and tests. The Rust twins of ego,
-    behaviour, the sensor watchdog and localization_health are the defaults on the car
-    too; `*_impl:=python` falls back;
+    behaviour, the sensor watchdog and localization_health are the only ones now: the
+    Python nodes went in December (`*_impl:=` takes only `rust`; `bridge:=python` is the
+    one fall-back left);
   - Rust (`no_std`, Embassy) for all firmware and hardware drivers, not C or C++ (Ben,
     10 Oct): the spine first. The 2025-26 C++ boards keep running until each one's Rust
     version replaces it. Logic goes in crates like `spine-core` and `aav-inputs` (tested

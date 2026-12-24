@@ -70,7 +70,7 @@ it has run on the car yet: [car day A15](car-day.md#a15-car-equals-ours).
 |---|---|---|
 | The car runs ours' picks | `car.launch.py stack:=car` (the default); `stacks.yaml`'s car stack copies ours' | [[works]] in the launch tests: the car's defaults equal ours' picks, each can be turned back by hand, `stack:=best` gives the car as before. [[untested]] on the car |
 | The car's lane map | `car.launch.py lane_map:=` (empty: `~/aav/maps/campus/lanes.yaml`, from `pixi run campus --to-orin`) | [[works]] in the launch tests: with the file the lane pose, the lane route and the road ahead's lane run; without it each falls back and one log line says so. [[untested]] on the Orin |
-| The lane pose in Rust | `aav_lane_pose` (`lane_pose_impl:=python` falls back) | [[works]] against `lane_fix.py`'s answers on shared vectors (every gate), and a process test. [[untested]] in a Ravensim drive and on the car |
+| The lane pose in Rust | `aav_lane_pose` (the Python went 15 Dec) | [[works]] against `lane_fix.py`'s answers on shared vectors (every gate), and a process test. [[untested]] in a Ravensim drive and on the car |
 
 ## Since 20 November
 

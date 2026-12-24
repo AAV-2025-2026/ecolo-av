@@ -58,7 +58,7 @@ repo yet: fill them in from the vault.
 | CAM1-PI, **the front cameras**, Pi 5 | .108 (also seen at .102: C1) | `camera_pi` | ☐ | `aav-cam1` | MediaMTX, RTSP on 8554. Pi OS | Pi OS, updated |
 | CAM2-PI, Pi 5 | .118 | `camera_pi` | ☐ | `aav-cam2` | MediaMTX with a USB camera. Pi OS | Pi OS, updated |
 | `.211`, a Pi: the voltage meter's? (Ben, 21 Nov) | .211 | none | ☐ | ☐ | Ubuntu 22.04; one ROS program in domain 0 (21 Nov). No login known | ask the hardware lead first |
-| the ESP32 | .132 (WiFi) | none | none | none | the 2025-26 C++ firmware (seen 6 Nov; no record of a flash since): **no command timeout** | the Rust firmware (Day A, A8) |
+| the ESP32 | .132 (WiFi) | none | none | none | the Rust firmware since 28 Nov (`docs/firmware.md`): brakes 100 ms after the commands stop; its on-car safety tests not signed off yet | the safety tests signed off (Day A, A8) |
 | the Velodyne | .201 | none | none | none | sends to the Orin | |
 | **the lab's Ubuntu desktop** (x86, NVIDIA; stays in the lab) | ☐ | `lab_desktop` | ☐ | ☐ | - | **frozen** until the Orin's reflash is done (Day B) |
 

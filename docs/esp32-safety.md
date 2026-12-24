@@ -131,7 +131,7 @@ lost RC is a hard stop there as well: [the rules](firmware.md#the-rc-transmitter
 | Wrong version (13-byte frames into this build) | ignored | never drives | | `frame_version: 2` |
 | A value outside -1..1 | that frame | throttle 0, the rest kept | no | |
 | RC lost (silent 100 ms, or CH6 out of range), on RC via ROS or RC direct | 100 ms (QEMU: 117-119 ms) | brake full, fault 256 | yes | computer: stop, drive. RC direct: stick zero + gear on brake |
-| RC lost, switch on Computer | | **nothing** | | |
+| RC lost, switch on Computer | | **full brake, latched** (`rc_fitted: true`) | | |
 | Wheel speed lost (300 ms) | only once a frame has sent one | brake full, fault 64 | yes | |
 | Over 1.25 m/s (0.75 back) | at once | throttle 0, brake 0.5 until under 1.0 | no | by itself |
 | Still over the limit 2 s later | 2 s | brake full, fault 512 | yes | |
@@ -192,7 +192,7 @@ Works with **no Pi and no Orin**. The ESP32 reads the receiver itself.
 
 | Risk (Arsh, PR #23) | What the code does |
 |---|---|
-| The transmitter turned off while its switch is on Computer | nothing: a lost RC on Computer changes nothing. It **can't stop autonomy** |
+| The transmitter turned off while its switch is on Computer | full brake, latched, when `rc_fitted: true` (corrected 23 Dec: this page said nothing happens). Still never count on it: the Kar-Tech stop is the stop |
 | The Orin or Pi goes quiet during RC direct | RC keeps driving: its own input is fine. The computer latches and must re-arm later |
 | Once the wheel speed is sent: a 0.3 s network gap | a hard stop and latch, even in RC direct |
 
@@ -276,7 +276,7 @@ joystick is for stands only.
 | 1 | ✅ **Fixed 7 Nov:** RC direct drove again at once after an e-stop or a driver fault cleared, with the stick still pushed. Now any stop holds it (`rc_hold`) until the stick is at zero and the gear on brake. Test `rc_direct_waits_for_a_person_after_an_estop_or_a_driver_fault_clears` | Arsh to review | done |
 | 2 | ✅ **Fixed 7 Nov, by the same change:** the board starts with its e-stop input on, so after power-up or a reset RC direct waits for the stick at zero and the gear on brake | Arsh to review | done |
 | 3 | What does the receiver send when the transmitter is off (its failsafe, Q7)? If it keeps sending, the ESP32 never sees a lost RC | hardware lead | test bench check 11; set the failsafe to throttle zero and gear on brake |
-| 4 | The transmitter off on Computer can't stop the car | Ben | the Kar-Tech stop is the stop; never count on the transmitter |
+| 4 | The transmitter off on Computer brakes only if it sends its failsafe (not yet seen on the bench) | Ben | the Kar-Tech stop is the stop; never count on the transmitter |
 | 5 | No wheel speed to the ESP32, so no overspeed check | Arsh | the bridge can send version 4 frames since 1 Dec (the front wheels' speed, TODO 325); a rear-wheel speed is still TODO 49b; keep `max_speed:=0.3` until the Rust firmware runs version 4 on the car |
 | 6 | `IDLE_BRAKE`: 1.0 (held) or 0.0 (released) | Ben | keep 1.0 until the e-stop input is wired (Q6) |
 | 7 | What the Kar-Tech and the red button cut, and what the brake does with no power (S1, S2) | hardware lead | press each on stands, write it down |

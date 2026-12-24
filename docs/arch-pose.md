@@ -49,7 +49,7 @@ Services: `/fromLL`, `/toLL`, `/datum` (`navsat_transform`), `/ekf_*/set_pose`.
 | Package | Language | Does |
 |---|---|---|
 | `aav_localization` | launch, config | the two stock robot_localization EKFs and `navsat_transform` |
-| `aav_gps_guard` | Rust | holds back a GPS fix that jumps |
+| `aav_gps_guard` | Rust | holds back navsat_transform's placeholder fix (0, 0); a real jump goes through, to the EKF's own check |
 | `aav_gps_heading` | Rust | the heading from the GPS's velocity, into `ekf_global` |
 | `aav_lane_pose` (`_py` the fall-back) | Rust | a sideways fix from the lane lines |
 | `aav_ndt` | Rust | NDT on a saved lidar map |
