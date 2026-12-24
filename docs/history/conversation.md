@@ -2159,10 +2159,35 @@ with it on, the same for both IMUs). Simulated only: no claim about the car.
 | 7 | The EKF check is the simulated replay, both GPS models shown; the drift-on runs are not T6.3's test |
 | 8 | T6.5 stays 🔧 (95 %) until the team says which file is "the IMU's parameter file" |
 
+## 23 December: the audit, and the car's pass
+
+**Q:** The audit asked whether the real car should reverse at all, with no rear sensor
+checked on the car. Keep it?
+
+**A:** Ben: "We need reverse on the car becasue it has terrible turning". `reversing:=true`
+stays on the car. Its guard is the lidar behind and the 0.5 m/s cap; the navigator's
+back-up line is not checked against the costmap (TODO, Audit 23 Dec).
+
+**Q:** On a road, the behaviour planner passes a box, a parked car or a person standing in
+the lane. On the real car, pass or wait behind?
+
+**A:** Wait behind (Ben's pick). `go_round:=false` on the car: a person or an animal waits as
+such, anything else as "something standing in the lane (passing is off)". On a lot, with
+no lanes, it still goes round. The simulator keeps passing (`go_round:=true`) so the pass is
+still scored.
+
+**Q:** The things tracker going silent read as "nothing there". Should it?
+
+**A:** No (the audit): silent things now hold the car ("things silent") until they speak,
+as a silent virtual sensor already did.
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
 
+- **The audit (23 Dec):** the small fixes in 0.9; the rest in `TODO.md`'s "Audit, 23 Dec".
+  Open: the e-stop as a state, the joystick in the watchdog, the MPC's fallback, the
+  RC failsafe on the bench.
 - **The P2P world (13-15 Dec):** steps 0-5 and 7 built; two virtual cars see each other on
   one laptop. Open: two computers, the real car (step 6, switches off), the HUD's VIRTUAL bar on
   screen, clocks and latency between peers, discovery over Mac WiFi.

@@ -102,6 +102,104 @@ Ben, 19 Dec: "The debbugin can go in 0.9".
 | 1 | **Results on the debug website** (Ben, 19 Dec: "maybe we can make the results of all of this be on the debug website"; "run everything on my computer and if we see changes then we can start asking questions like why"): one store of every run (date, commit, computer, how busy; nightly, perception, sim-check, hard-stop, run-all, benchmark, profile, latency), the Tests tab grown into Ladder, Scores, Perception, Safety, Car fits and **Performance**. Performance: the last N runs overall, CPU and memory stacked by program (a new module shows as a new band), what changed since the last run (new programs, biggest moves, the commits between); then drill down package ▸ file ▸ function (benchmarks, and every hot function from the profiler's samples), each with its graph over time, commits marked. Read only; scores, not gates. Design first (EGM) | 🟡 21 Dec: design written ([results website](docs/designs/2026-12-21_results-website.md)); steps 1-6 built: the one store (`tools/results.py`, `~/aav-tests/results/<computer>.jsonl`), each tool's files read into it (`pixi run results-import`), every test tool adds its run at its end, `results-core` (Rust) reads it, `aav_web`'s `/api/results/*` and the Tests tab's Scores, Perception, Safety, Car fits and Performance (checked in headless Chromium on made-up answers); the nightly runs the benchmarks every night and the profile on Sundays. Not yet seen: a real tool's run landing in the store and on the page. Left: step 7, samply's hot functions |
 | 2 | **Watching ROS itself** (Ben, 19 Dec: "we want to build a full functioning like all the ros2 messaging stuff ... the delay on or waiting queue or just how much of the network is being used by each"): per topic its rate, jitter, message age, size and bandwidth, drops (queue overflow, sequence gaps), QoS mismatches; per node each callback's time against its period, executor overruns; TF's age; the clocks between computers; per program CPU, memory growth, GPU, disk IO, network; on the Orin temperature, throttling, power. A small crate in every Rust node reporting its own numbers at 1 Hz; a Health page on the debug website; into 1's store. **ros2_tracing's idea, our own in Rust** (Ben, 19 Dec: "add ros2_tracing too" ... "we will need to port it to rust because it only runs on linux and we cant have that"): ros2_tracing writes into LTTng (Linux only) and hooks rclcpp, so it misses our rclrs callbacks. Ours: hooks in the shared crate (each publish, receive, callback, the message's stamp) through Rust's `tracing`, to a file on the Mac, Linux and the Orin, read in Perfetto (one timeline of every node) and into the store; off by default on the car. Real ros2_tracing on Linux only if we need the DDS layer's inside (was 0.7's P5). Design first (EGM), with what others use (topic statistics, tegrastats, Autoware) | 🟡 design written (21 Dec): [Watching ROS itself](docs/designs/2026-12-21_watching-ros.md). 21 Dec, steps 2-4 built: `aav_watch` (`watch-core` no ROS, 65 ns a callback; `watch-rclrs`; `watch-trace merge` for Perfetto, arrows from publish to take: 150 of 150 joined), wired into `localization_health`, `run_info`, `behaviour` and `things` behind `watch:=false`; the web page's System > Health tab (`/api/health`). 22 Dec, step 6: every other Rust node wired (stack and Ravensim) but the safety locks, ego and the spine bridges (W10; `tools/tests/test_watch_wiring.py`), and one switch for a run, `watch:=true` (`sim`, `car`, `navigation`; `pixi run profile --launch watch:=true`). Left: step 5 (`pixi run profile` off, then `--launch watch:=true`, on a quiet computer; then on by default), the locks (W10, Ben), the screens, step 8 |
 
+## Audit, 23 Dec
+
+Ben, 23 Dec: "Save everythin gyou have suggested and I will work on them tomorrow". Each row
+is a finding of [the audit](docs/history/audit-2026-12-23-code-and-design.md), by its
+section and row; the page has the why and the lines. What 0.9 already fixed:
+[release 0.9](docs/release-0.9.md#audit-fixes-23-dec).
+
+### Before a program drives the car
+
+| # | Work | Audit |
+|---|---|---|
+| A1 | The stop zone sees low things near the bumpers: the radar on, or a near sensor; measured with a 0.8 m box | 1.1, 9 pose 3 |
+| A2 | After a stop, the car waits for a person before it moves again (navigation keeps its goal through a hold) | 1.2 |
+| A3 | The e-stop as a state: latched, owned by one node, cleared only by a person; every node starts stopped | 1.3 |
+| A4 | The UART link's latch lets go only on a person's clear | 1.4 |
+| A5 | The joystick in the watchdog, its nodes respawned | 1.5 |
+| A6 | The MPC's things list carries an age: stale means hold (the behaviour planner and ego done) | 1.6 (c) |
+| A7 | An unsolved MPC answer is never sent: a fallback stop, a solve budget | 1.7 |
+| A8 | The I2C bus: a hang ends in the brake, with a way out | 1.8 |
+| A9 | The gate's allow-list: who may publish each input | 1.9, 9 gate 1, 7 |
+| A10 | `stands:=true` checks the wheels are up | 1.10 |
+| A11 | One written time budget from stale to braking (the smoother's 1.0 s, the MPC's, the lidar's) | 1.11 |
+| A12 | Ego and the CAN bridge on a steady clock (ego's step is now never negative) | 1.12 |
+| A13 | The boot self-test gates the UART car too | 1.13 |
+| A14 | The tests slot under the stop zone's lock | 1.14 |
+| A15 | The gate's latch survives a restart | 9 gate 8 |
+| A16 | The drive server on `--car`: an obstacle stop, a shorter reach; its real-car test can't be fooled | 9 gate 3, 10 |
+| A17 | The scripted driver: a time limit, and odometry that moves | 9 gate 5 |
+| A18 | A killed actuator test can't leave ego's steering rate high | 9 gate 6 |
+
+### Pose, perception and planning
+
+| # | Work | Audit |
+|---|---|---|
+| A19 | NDT checked against the GPS; NDT's car settings (`ground: lowest`, its floor) | 2.1, 2.3 |
+| A20 | One map projection (UTM or true metres) | 2.2 |
+| A21 | Deskew the live lidar cloud | 2.4 |
+| A22 | A person beside a long thing is a thing | 2.5 |
+| A23 | The detector on the CPU is a fault, not a log line | 2.6 |
+| A24 | Stop signs over N of M frames, the lens from calibration | 2.7 |
+| A25 | One stop-zone source per camera | 9 pose 1 |
+| A26 | The kerb memory's `clear()` called on a jump or stale odometry | 9 pose 6 |
+| A27 | The camera's range from the body's pitch; clamp, don't drop | 9 pose 7 |
+| A28 | The camera stream restarts after 2 s with no frame | 9 pose 8 |
+| A29 | The radar: its frame cut by length, stamped at the first byte; its near hole | 9 pose 3, 4 |
+| A30 | The pass: the gap test sees far enough; an abort; pass states | 9 plan 1, 2 |
+| A31 | Costmap clearing keeps low things; the blind cone | 9 plan 4 |
+| A32 | Junctions: gap acceptance by the time to cross | 9 plan 5 |
+| A33 | Oncoming on the road's heading; "unsure" means wait | 9 plan 6, 7 |
+| A34 | Path rounding checked against the outline | 9 plan 8 |
+| A35 | A queue that stopped isn't passed; an unnamed person gets its reach circle at once | 9 plan 9, 10 |
+| A36 | No blind reverse while the stop zone says STOP (reversing stays: "We need reverse on the car becasue it has terrible turning", Ben) | 9 plan 11, 6 |
+| A37 | The navigator's back-up line checked against the costmap | 6 |
+
+### The firmware
+
+| # | Work | Audit |
+|---|---|---|
+| A38 | Open mode brakes when slowing; a speed limit on the ESP32 | 9 fw 1, 2 |
+| A39 | A wheel sensor's counter read: frozen means stop | 9 fw 3 |
+| A40 | RC direct's failsafe seen on the bench (transmitter off once) | 9 fw 4 |
+| A41 | The Jrks' latched errors cleared only by a person | 9 fw 5 |
+| A42 | Full brake within `safe_max`, and its hold time | 9 fw 6 |
+| A43 | The RC stick's middle: brake or not, the code and the page agree | 9 fw 7 |
+| A44 | The 0.8 s dead time in the models; the hand-back from RC starts from a stop | 9 fw 8, 9 |
+| A45 | The steering's limits measured (Q1, Q2) | 9 fw 10 |
+| A46 | `boards/pico2`: its wheel size; spine-core's `IDLE_BRAKE` decided (TODO(Ben)) | 9 fw 11 |
+
+### The simulator's evidence
+
+| # | Work | Audit |
+|---|---|---|
+| A47 | A car model for the sim that isn't the MPC's own | 3.1 |
+| A48 | The sim drives the car's speed chain (open loop) | 3.2 |
+| A49 | Noise seeds per run; GPS drift and dropouts | 3.3 |
+| A50 | Something behavioural in CI | 3.4 |
+| A51 | A retried check says so; no "the computer's load" on a fail | 3.5 |
+| A52 | Process tests for the stop zone's node, and stale inputs for the others | 3.6 |
+| A53 | Mutation tests on the safety cores | 3.7 |
+| A54 | Clearances to the true mover; "in the lane" by the body; the true end error | 9 sim 2, 3, 5 |
+| A55 | The car's odometry in the sim (front-wheel mean, unsigned); slopes; sensor delay | 9 sim 6, 7, 8 |
+| A56 | A people generator: height, speed, angle, an occluder, a seed logged | 9 sim 9 |
+
+### The web page, the tools, getting onto the car
+
+| # | Work | Audit |
+|---|---|---|
+| A57 | The Hall's held moves under the stop zone; the beat with an owner and an order | 9 web 1, 2 |
+| A58 | The page's E-STOP retried, with "not sent" | 9 web 3 |
+| A59 | File work off the command thread; REC's disk checked while it runs | 9 web 4, 5 |
+| A60 | "Parked only" with no holes | 9 web 6 |
+| A61 | A way back on car day: the installer keeps the old environment; the undo keeps the bags | 5.1, 5.2 |
+| A62 | Two stacks at once refused | 5.3 |
+| A63 | Recording on always, with the commit and launch arguments | 5.5 |
+| A64 | The heartbeat off WiFi, or with priority | 5.6 |
+| A65 | rclrs: the fork mirrored in the team's org | 5.7 |
+| A66 | The design: less to review (fewer switches, smaller PRs); one "what runs where" table | 4 |
+
 ## At the end: give back and open source
 
 Ben, 19 Dec: "Do we have any patches to go back to the ros2 rust implementation and do we have stuff to breakout as individual ros2 modules. Something we can open source".

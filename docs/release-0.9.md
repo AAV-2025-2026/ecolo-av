@@ -79,6 +79,33 @@ under 6).
 `/clock` costs about 11 points: the car has none. Compare runs only at the same load: the
 same code measured 18 % higher on a busy evening.
 
+## Audit fixes, 23 Dec
+
+[The audit](history/audit-2026-12-23-code-and-design.md) (Ben, 23 Dec). The small,
+confirmed fixes are in 0.9; the rest are in [TODO.md](../TODO.md)'s "Audit, 23 Dec".
+
+| Fix | Audit |
+|---|---|
+| The behaviour planner holds when the things go silent ("things silent"), no longer reading it as "nothing there" | 1.6 (a) |
+| Ego's road-ahead strip has an age: a stale one allows 0 m/s | 1.6 (b) |
+| Ego's time step is never negative (a clock stepped back) | 1.12, part |
+| The real car waits behind a thing standing in its lane (`go_round:=false`; Ben's pick); the sim keeps passing | 9 plan 1-2, part |
+| The lattice planner: a lethal cell blocks even beside an unknown one | 9 plan 3 |
+| The MPC's "reached" check resets for a new goal | 6 |
+| The spine's timeout test fails if the brake comes late | 6 |
+| `boards/pico2` holds the brake while idle | 9 fw 11, part |
+| A lost RC on `rc via ros` holds a stop instead of letting go of the slot | 9 gate 4 |
+| The web page refuses a write with no `Origin` header | 5.4, part |
+| The radar driver restarts after a USB glitch | 9 pose 10 |
+| `car_kit.sh` refuses to delete a folder that isn't a kit | 6 |
+| `replay_commands.sh` refuses `--loop` and needs the word `replay` typed | 9 gate 9 |
+| Ravensim's car outline from `vehicle.yaml` | 9 sim 4 |
+| Every sim-check session fails on a contact; a wall contact fails a course | 9 sim 1 |
+| The docs: the ESP32's firmware (Rust since 28 Nov), the e-stop's layers, a lost RC on Computer, `gps_guard`, the back-up line, no Python fall-backs | 4, 6, 9 pose 10 |
+
+Reversing stays on the car (Ben, 23 Dec: "We need reverse on the car becasue it has
+terrible turning").
+
 ## Run it
 
 | To | Command |
@@ -113,7 +140,7 @@ same code measured 18 % higher on a busy evening.
 
 | # | What | State |
 |---|---|---|
-| 1 | #86 (0.5 to 0.8) reviewed and merged, then `next-09` as its own pull request | ⬜ needs a teammate (winter break) |
+| 1 | One pull request, 0.5 to 0.9 (`next-09`; #86 closed into it, 23 Dec), reviewed and merged | ⬜ needs a teammate (winter break) |
 | 2 | The car kit on the Orin and the Motor Pi, then the ladder on stands | ⬜ needs the car |
 | 3 | The safety questions for the hardware lead: what each stop cuts, the brake on power loss, the e-stop input (B3, B4, Q3, Q6) | ⬜ |
 | 4 | A licence (TODO, upstream 1) | ⬜ the team decides |
