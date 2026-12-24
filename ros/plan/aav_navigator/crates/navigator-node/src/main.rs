@@ -18,6 +18,11 @@
 //!             /tf                         tf2_msgs/TFMessage: map -> odom -> base_link;
 //!                                         older than TRANSFORM_TIMEOUT: no car pose (no
 //!                                         waypoint passed, no plan kept, no progress)
+//!             /safety/estop/state         std_msgs/Bool; /safety/sensor_watchdog/state,
+//!             /safety/geofence/state,     /safety/output_mux/state std_msgs/String: an
+//!                                         e-stop or a latched fault (navigator's stops)
+//!                                         ends every goal, so the car waits for a
+//!                                         person's new one (23 Dec audit 1.2)
 //!             /safety/stop_zone/state     nav2_msgs/CollisionMonitorState: while it says
 //!                                         STOP, a failed attempt backs up first (where
 //!                                         the car may reverse; TODO 26)

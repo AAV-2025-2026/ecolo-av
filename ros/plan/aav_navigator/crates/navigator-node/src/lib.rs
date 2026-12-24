@@ -14,6 +14,7 @@ use map_core::earth::{Datum, LatLon, BUILT_IN_NAVSAT_YAML};
 use navigator::call::{follow_call, Called};
 use navigator::path::straight_back;
 use navigator::said::Repeats;
+use navigator::stops::{latched, Source};
 use navigator::{
     Abort, BackUp as BackUpSettings, Command, FollowError, Mission, Navigator, Outcome, PlanError,
     Pose, ReplanFrom, Settings, Token, WaypointMode,
@@ -37,7 +38,7 @@ use ros_env::nav2_msgs::srv::{
     IsPathValid_Response,
 };
 use ros_env::nav_msgs::msg::Path;
-use ros_env::std_msgs::msg::Header;
+use ros_env::std_msgs::msg::{Bool, Header, String as StringMsg};
 use ros_env::tf2_msgs::msg::TFMessage;
 use serde_json::Value;
 use watch_rclrs::Watch;
@@ -194,6 +195,23 @@ pub fn run(executor: &mut Executor) -> Result<()> {
                     .stop_zone(msg.action_type == CollisionMonitorState::STOP)
             },
         ),
+    )?;
+    // After an e-stop or a latched fault the goal ends: nothing drives again until a person
+    // sends a new one (the audit, 23 Dec, 1.2; Ben, 24 Dec). Normal stops carry on.
+    let _estop = worker.create_subscription("/safety/estop/state", |c: &mut Core, msg: Bool| {
+        c.safety_stop(msg.data.then_some("the e-stop"))
+    })?;
+    let _watchdog = worker.create_subscription(
+        "/safety/sensor_watchdog/state",
+        |c: &mut Core, msg: StringMsg| c.safety_stop(latched(Source::Watchdog, &msg.data)),
+    )?;
+    let _geofence = worker
+        .create_subscription("/safety/geofence/state", |c: &mut Core, msg: StringMsg| {
+            c.safety_stop(latched(Source::Geofence, &msg.data))
+        })?;
+    let _gate = worker.create_subscription(
+        "/safety/output_mux/state",
+        |c: &mut Core, msg: StringMsg| c.safety_stop(latched(Source::OutputMux, &msg.data)),
     )?;
     let _tick = worker.create_timer_repeating(
         Duration::from_secs_f64(TICK).node_time(),
@@ -681,6 +699,24 @@ impl Core {
         let out = self.nav.tick(now, car.as_ref());
         self.carry_out(out);
         id
+    }
+
+    /// A latched safety stop (`why`), or none: while one is heard every goal ends (a goal
+    /// sent meanwhile too), so the car waits for a person's new goal once it is cleared.
+    fn safety_stop(&mut self, why: Option<&'static str>) {
+        let Some(why) = why else {
+            return;
+        };
+        let ids: Vec<u64> = self.goals.keys().copied().collect();
+        if !ids.is_empty() {
+            log_warn!(
+                &self.logger,
+                "{why}: the goal ends; the car waits for a person to send a new one"
+            );
+        }
+        for id in ids {
+            self.cancel_goal(id);
+        }
     }
 
     fn cancel_goal(&mut self, id: u64) {

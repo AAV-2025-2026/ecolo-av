@@ -147,7 +147,7 @@ topics:
   /safety/sensor_watchdog/state:
     type: std_msgs/msg/String
     pub: [sensor_watchdog]
-    sub: [hud, map, dev_window, car_test, web_views, web_cars]
+    sub: [navigator, hud, map, dev_window, car_test, web_views, web_cars]
     live: [sim]
     note: One line for people, 10 Hz - OK, or STOP (the lock is on) or WARN, then each input that isn't OK and why, those that stop first, such as STOP, a colon, then "gps STALE (nothing for 2.3 s (more than 2 s))" (watchdog-core summary() - each input as name STATE (why), joined by semicolons; car_test reads the names). The HUD and the map window show it as a banner, and the HUD the first input in its GO / STOP panel, red for STOP or when it goes silent (then twist_mux holds navigation too). With watchdog_impl:=rust (watchdog.launch.py, sim.launch.py) aav_watchdog publishes it instead, with the same node name, QoS and answers (the default since Ben, 16 Nov - "watchdog in rust sure"; the Python removed 20 Nov). Since 18 Nov (TODO 171) our navigation nodes speak here too, warn only - "WARN - status_costmap_local FAULT (says WARN - local costmap - waiting for odometry)", or STALE when a status topic goes silent.
   /hud/heartbeat:
@@ -201,7 +201,7 @@ topics:
   /safety/geofence/state:
     type: std_msgs/msg/String
     pub: [geofence]
-    sub: [actuator_test, behaviour]
+    sub: [navigator, actuator_test, behaviour]
     live: [sim, car, bench]
     note: One line for people, 10 Hz - the state (STARTING, OK, NEAR, OUTSIDE, JUMP, LOST, COASTING, STANDS), a colon, and why, such as "NEAR - a stopping path (1.4 m ahead, 0.9 m back) comes 0.9 m from the edge (needs 1.2 m) at 1.0 m/s". The actuator tests (aav_actuator_tests) stop a test on the ground on NEAR, OUTSIDE, JUMP or LOST, refuse one in STANDS, and on the real car refuse to start while it is silent.
   /safety/geofence/fence:
@@ -259,7 +259,7 @@ topics:
   /safety/estop/state:
     type: std_msgs/msg/Bool
     pub: [estop_keeper]
-    sub: [twist_mux, command_mux_state, ego, spine_bridge, legacy_uart_bridge]
+    sub: [navigator, twist_mux, command_mux_state, ego, spine_bridge, legacy_uart_bridge]
     live: [turtle, sim, car, bench]
     note: The e-stop as a state (the audit, 23 Dec, row 1.3) - true from a press on /safety/estop until a person clears it (/safety/estop/clear); a false on /safety/estop changes nothing. estop_keeper (aav_safety, started by mux.launch.py beside twist_mux in every profile) says it at 10 Hz and on each change. twist_mux's estop lock (255) reads it with a 0.5 s timeout, so a dead keeper locks everyone; ego (no command, no pedal) and the bridges (brake frames) take its true, or 0.5 s of silence once heard, as a press. On the real car the keeper keeps a press in ~/.local/state/aav/estop, so a restart remembers it.
   /control/cmd_vel:
@@ -369,7 +369,7 @@ topics:
   /safety/output_mux/state:
     type: std_msgs/msg/String
     pub: [output_mux]
-    sub: [hud, spine_bridge, dev_window, car_test, map, web_views, web_cars]
+    sub: [navigator, hud, spine_bridge, dev_window, car_test, map, web_views, web_cars]
     live: [turtle, sim, car, bench]
     note: One line for people, 2 Hz and on each change - OPEN (passing ego's commands on), WAIT (closed, not latched - the sensor mux not heard yet or quiet for 3 s, its doubts, a node on /system/source whose announcement hasn't arrived yet, or settling for 2 s after all clear) or STOP (latched, and why, such as "STOP - target car needs REAL - camera_front_left is SIM (sim_adapter)"). The target first, such as "OPEN - car". spine_bridge (role spine) reads it as the safety gate - /spine/arm is refused unless it said OPEN for the bridge's own target within gate_timeout (1.5 s); Ben, 24 Oct. The HUD's GO / STOP panel shows it, with the first reason.
   /safety/stands:
