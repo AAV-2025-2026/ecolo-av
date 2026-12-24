@@ -9,11 +9,11 @@
 
 <div class="pitch"><p><b>Nothing new: finished, tested, ready for the car.</b> Rust on
 every computer of the car; the lane layer is the map's lanes; rclrs carries the upstream
-fixes we need. The simulator's checks found three behaviour bugs that 2,195 unit tests
+fixes we need. The simulator's checks found three behaviour bugs that 2,196 unit tests
 missed; all three are fixed. Next: the car, on stands first.</p></div>
 
 <div class="tiles">
-<div class="tile"><b>2,195</b><span>tests, 0 failures (`pixi run test`)</span></div>
+<div class="tile"><b>2,196</b><span>tests, 0 failures (`pixi run test`)</span></div>
 <div class="tile"><b>0</b><span>Python programs on the car</span></div>
 <div class="tile"><b>8</b><span>upstream rclrs fixes we build (#753 ours)</span></div>
 <div class="tile"><b>0</b><span>runs of the stack on the real car since 0.5</span></div>
@@ -57,6 +57,9 @@ under 6).
 | the same, 23 Dec (rclrs with #652, `panic = "abort"`) | 16 of 18; the two that failed (traffic, person), run again 5 times each: 5 of 5 and 5 of 5 (Known issues) |
 | the oncoming lane, movers, people, faults, ghost | pass |
 | `course s-course`, `s-course-walker`, `parked-car` (`nightly`) | 3 of 3 each |
+| after the audit fixes (23 Dec, night): `pixi run test` | 2,196 tests, 0 failures, 5 skipped |
+| the same: `sim-check`; `--pass-wait` (6 cases × 1 run); `--parked-car`; `--faults`; `--movers` | 10 of 10; 6 of 6, the person 0.71 m clear; pass; 28 of 28; 22 of 22. Every session's new "nothing touched": pass |
+| the same: `course s-course`, `s-course-walker` (once each; a wall contact now fails a course) | passed, passed |
 | `hard-stop --runs 6` | the level body +6.7 % (±2.2) at the peak: good |
 | perception | every thing kept; 0.09-0.27 m off; cars named 100 %, people 1 of 2, cones 0 |
 | the drone and the robot | pass |
