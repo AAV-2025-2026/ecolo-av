@@ -19,6 +19,10 @@ Type=exec
 EnvironmentFile=%h/.config/aav/car.env
 # aav.sh: our Jazzy in ~/aav-jazzy, ROS domain 42, Cyclone on ~/.config/aav/cyclonedds.xml.
 # ${AAV_MACHINE} is one word; $AAV_CAR_ARGS splits into launch arguments (max_speed:=0.3 ...).
+# Start after chrony has the time (the audit, 23 Dec, row 1.12): a clock that steps back
+# under a running stack stalls its timers. At most 3 tries 10 s apart, then start anyway
+# (the leading '-': a car with no time server, or no chronyc, still starts).
+ExecStartPre=-/usr/bin/chronyc waitsync 3 0.5
 ExecStart=%h/aav-jazzy/aav.sh ros2 launch aav_bringup car.launch.py machine:=${AAV_MACHINE} $AAV_CAR_ARGS
 # Ctrl-C, as a person would: the legacy bridge sends its last stop frame (test 3.7).
 KillSignal=SIGINT

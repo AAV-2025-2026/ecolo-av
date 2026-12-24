@@ -44,6 +44,8 @@ Which role gets which unit:
 
 - User units: they run as the car's user, need no sudo once installed. Linger needs
   sudo once (`loginctl enable-linger`).
+- It starts after chrony has the time (`chronyc waitsync`, at most 30 s, then anyway): a
+  clock stepping back under a running stack stalls its timers (the audit's 1.12).
 - `KillSignal=SIGINT`: a stop is a Ctrl-C, so the legacy bridge sends its last stop frame.
 - `Restart=on-failure` after 5 s, no start limit; a clean `systemctl --user stop` holds.
 - `car.env` is systemd's `EnvironmentFile`: `KEY=value`, no `$VARIABLES`, no `~`.
