@@ -700,7 +700,11 @@ impl Ego {
             .map_or(0.0, |last| (now - last) as f64 * 1e-9);
         self.last_tick = Some(now);
         // The e-stop: no command at all, so ego brakes at once, not after its timeout.
-        let fresh = if self.estopped(now) { None } else { self.fresh_cmd(now) };
+        let fresh = if self.estopped(now) {
+            None
+        } else {
+            self.fresh_cmd(now)
+        };
         let cmd = self.road_limit(fresh, now);
         let aware = cmd
             .and_then(|_| self.watch.driving(self.cmd_key.as_ref()))

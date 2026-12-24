@@ -61,7 +61,11 @@ impl Estop {
         Estop {
             pressed: false,
             last_press: None,
-            still_pressed: if still_pressed.is_finite() { still_pressed.max(0.0) } else { 0.0 },
+            still_pressed: if still_pressed.is_finite() {
+                still_pressed.max(0.0)
+            } else {
+                0.0
+            },
         }
     }
 
@@ -149,7 +153,11 @@ mod tests {
         let mut again = Estop::new(1.0);
         again.restore(e.saved());
         assert!(again.pressed());
-        assert_eq!(again.clear(0.0), Ok(()), "no press time: a person may clear at once");
+        assert_eq!(
+            again.clear(0.0),
+            Ok(()),
+            "no press time: a person may clear at once"
+        );
         let mut clear = Estop::new(1.0);
         clear.restore(Estop::new(1.0).saved());
         assert!(!clear.pressed());

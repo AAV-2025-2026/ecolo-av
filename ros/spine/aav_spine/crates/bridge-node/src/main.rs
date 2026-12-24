@@ -67,7 +67,6 @@ use std::{
 };
 
 use anyhow::{anyhow, bail, Context as _, Result};
-use spine_bridge::estop::EstopView;
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{
     ActuatorState, DataSource, SensorSource, VehicleStatus, WheelSpeeds,
@@ -80,6 +79,7 @@ use ros_env::nav_msgs::msg::Odometry;
 use ros_env::sensor_msgs::msg::JointState;
 use ros_env::std_msgs::msg::{Bool, Header, String as StringMsg};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
+use spine_bridge::estop::EstopView;
 use spine_bridge::{
     wheels, Bridge, Command, Drive, Geometry, Motion, Reading, Role, Settings, Status, Target,
     Update, DRIVE_CMD_ID, ESTOP_CMD_ID,

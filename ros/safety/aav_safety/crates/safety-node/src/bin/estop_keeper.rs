@@ -70,7 +70,10 @@ impl Keeper {
         match self.estop.heard(now, data) {
             Heard::Pressed => {
                 if !was {
-                    log_warn!(&self.logger, "E-STOP pressed: held until a person clears it");
+                    log_warn!(
+                        &self.logger,
+                        "E-STOP pressed: held until a person clears it"
+                    );
                     self.save();
                     self.say();
                 }
@@ -146,10 +149,9 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         out: node.create_publisher("/safety/estop/state")?,
     }));
     let m = Arc::clone(&me);
-    keep.push(Box::new(node.create_subscription(
-        "/safety/estop",
-        move |msg: Bool| lock(&m).heard(msg.data),
-    )?));
+    keep.push(Box::new(
+        node.create_subscription("/safety/estop", move |msg: Bool| lock(&m).heard(msg.data))?,
+    ));
     let m = Arc::clone(&me);
     keep.push(Box::new(node.create_service::<Trigger, _>(
         "/safety/estop/clear",

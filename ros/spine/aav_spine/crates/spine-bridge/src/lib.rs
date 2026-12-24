@@ -23,9 +23,9 @@
 #![warn(missing_docs, clippy::missing_errors_doc, clippy::must_use_candidate)]
 
 mod bridge;
+pub mod estop;
 mod gate;
 mod ready;
-pub mod estop;
 pub mod wheels;
 
 pub use bridge::{
