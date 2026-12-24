@@ -146,6 +146,14 @@ def test_two_publishers_on_one_sensor_are_two_sources():
     assert check.problems == () and check.doubts == (TWO,)
 
 
+def test_two_nodes_with_one_name_are_two_publishers():
+    # The boot service's stack and one started by hand: the same node names (9 gate 1).
+    check = p.check_sensors(REAL, [], {IMU: ['imu_yahboom', 'imu_yahboom']})
+    assert not check.ok
+    assert check.doubts == ('imu: 2 publishers on /sensors/imu/data_raw (imu_yahboom, '
+                            'imu_yahboom): two sources at once',)
+
+
 def test_a_doubt_becomes_a_problem_once_it_lasts():
     hold = p.Hold(hold=5.0)
     two = p.check_sensors(REAL, [], {IMU: ['imu_yahboom', 'rosbag2_player']})
@@ -531,6 +539,15 @@ def test_a_second_publisher_on_the_interlock_latches():
     assert '/safety/stands has another publisher (_ros2cli_42)' in gate.latched[0]
     ok, _ = gate.clear(0.17)
     assert not ok, 'still two'
+
+
+def test_a_second_node_named_as_the_interlock_latches():
+    gate = stands_gate()
+    beat(gate, 0.1)
+    assert gate.is_open(0.12)
+    beat(gate, 0.15, graph=('interlock', 'interlock'))
+    assert not gate.is_open(0.16)
+    assert any('2 nodes named interlock publish /safety/stands' in why for why in gate.latched)
 
 
 def test_a_second_publisher_before_the_first_beat_latches():

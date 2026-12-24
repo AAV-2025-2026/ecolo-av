@@ -119,7 +119,8 @@ class OutputMuxLogic:
 
     def stands_graph(self, publishers):
         """Note the nodes the ROS graph shows publishing /safety/stands now."""
-        self.gate.stands_graph = tuple(sorted(set(publishers)))
+        # Every endpoint, duplicates kept: two nodes of one name are two (24 Dec).
+        self.gate.stands_graph = tuple(sorted(publishers))
 
     def stands(self, now, alive, publishers, value):
         """Take one /safety/stands message, with its topic's publishers in the graph now."""

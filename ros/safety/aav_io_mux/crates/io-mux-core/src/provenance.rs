@@ -20,7 +20,7 @@
 //! campus. Only `target:=stands` takes it, only on its `stands_topics`, never as REAL; and
 //! it needs the interlock, a heartbeat on /safety/stands from one named node.
 
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::str::FromStr;
 
@@ -452,12 +452,10 @@ pub fn check_sensors(
     let mut pending = unheard.to_vec();
     let mut sensors = Vec::new();
     for &(name, topic) in watched {
-        let pubs: Vec<String> = publishers
-            .get(topic)
-            .map(|p| p.iter().cloned().collect::<BTreeSet<_>>())
-            .unwrap_or_default()
-            .into_iter()
-            .collect();
+        // Every endpoint, duplicates kept: two stacks with the same node names are two
+        // publishers, not one (the audit's 9 gate 1, 24 Dec).
+        let mut pubs: Vec<String> = publishers.get(topic).cloned().unwrap_or_default();
+        pubs.sort();
         if pubs.is_empty() {
             continue;
         }
@@ -684,8 +682,10 @@ impl Gate {
 
     /// Note the nodes the ROS graph shows publishing /safety/stands now.
     pub fn set_stands_graph(&mut self, publishers: &[String]) {
-        let names: BTreeSet<String> = publishers.iter().cloned().collect();
-        self.stands_graph = names.into_iter().collect();
+        // Every endpoint, duplicates kept: two nodes of one name are two (24 Dec).
+        let mut names = publishers.to_vec();
+        names.sort();
+        self.stands_graph = names;
     }
 
     /// Keep one /safety/stands message, if it can only be the named node's: a message
@@ -722,6 +722,17 @@ impl Gate {
             problems.push(format!(
                 "{STANDS_TOPIC} has another publisher ({}): {why}",
                 others.join(", ")
+            ));
+        }
+        let named = self
+            .stands_graph
+            .iter()
+            .filter(|n| **n == self.stands_publisher)
+            .count();
+        if named > 1 {
+            problems.push(format!(
+                "{named} nodes named {} publish {STANDS_TOPIC}: {why}",
+                self.stands_publisher
             ));
         }
         match self.stands_beat {
@@ -862,5 +873,51 @@ impl Gate {
         } else {
             format!("WAIT - {}: {}", self.target, waits.join("; "))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn two_nodes_with_one_name_are_two_publishers() {
+        // The boot service's stack and one started by hand (the audit's 9 gate 1).
+        let publishers = HashMap::from([(
+            "/sensors/imu/data_raw".to_string(),
+            vec!["imu_yahboom".to_string(), "imu_yahboom".to_string()],
+        )]);
+        let check = check_sensors(Kind::Real, &[], &publishers, &SENSORS, &[], &[]);
+        assert!(!check.ok);
+        assert_eq!(
+            check.doubts,
+            vec![
+                "imu: 2 publishers on /sensors/imu/data_raw (imu_yahboom, imu_yahboom): \
+                  two sources at once"
+                    .to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_node_named_as_the_interlock_latches() -> Result<(), ChoiceError> {
+        let mut gate =
+            Gate::new(Target::Stands, 0.0, 3.0, Vec::new())?.with_stands(Vec::new(), "interlock");
+        gate.report = Some(Report {
+            time: 0.1,
+            source: Kind::Real,
+            ok: true,
+            problems: Vec::new(),
+            doubts: Vec::new(),
+        });
+        gate.set_stands_graph(&["interlock".to_string(), "interlock".to_string()]);
+        gate.hear_stands(0.1, true);
+        gate.update(0.1);
+        assert!(!gate.is_open(0.11));
+        assert!(gate
+            .latched
+            .iter()
+            .any(|why| why.contains("2 nodes named interlock publish /safety/stands")));
+        Ok(())
     }
 }

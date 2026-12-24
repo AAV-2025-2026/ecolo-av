@@ -269,7 +269,9 @@ def check_sensors(expected: int, entries: Sequence[Entry],
     pending = list(unheard)
     sensors = []
     for name, topic in watched:
-        pubs = tuple(sorted(set(publishers.get(topic, ()))))
+        # Every endpoint, duplicates kept: two stacks with the same node names are two
+        # publishers, not one (the audit's 9 gate 1, 24 Dec).
+        pubs = tuple(sorted(publishers.get(topic, ())))
         if not pubs:
             continue
         if len(pubs) > 1:
@@ -391,7 +393,7 @@ class Gate:
         A message carries no sender, so it counts only while the graph shows the named
         node, and only it, publishing the topic. Any other publisher is a problem anyway.
         """
-        if self.stands_publisher and set(self.stands_graph) == {self.stands_publisher}:
+        if self.stands_publisher and tuple(self.stands_graph) == (self.stands_publisher,):
             self.stands_beat = (now, bool(value))
 
     def judge_stands(self, now: float) -> Tuple[List[str], List[str]]:
@@ -404,6 +406,10 @@ class Gate:
         if others:
             problems.append(f'{STANDS_TOPIC} has another publisher ({", ".join(others)}): '
                             + why)
+        named = list(self.stands_graph).count(self.stands_publisher)
+        if named > 1:
+            problems.append(f'{named} nodes named {self.stands_publisher} publish '
+                            f'{STANDS_TOPIC}: {why}')
         if self.stands_beat is None:
             waits.append(f'waiting for the stands interlock ({STANDS_TOPIC} from '
                          f'{self.stands_publisher})')

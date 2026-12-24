@@ -225,7 +225,9 @@ Modules:
 - Every rule errs towards "this is the real car, and something is wrong": an unknown
   source number is never REAL; a silent sensor mux closes the gate.
 - Each sensor topic has at most one publisher, from the source asked for. An
-  unannounced publisher counts as REAL (the car's stock drivers can't announce).
+  unannounced publisher counts as REAL (the car's stock drivers can't announce). Publishers
+  are counted by endpoint, not by name (24 Dec, the audit's 9 gate 1): two stacks with the
+  same node names are two, and a second node named as the stands interlock latches STOP.
 - An announcement counts only while its announcer still publishes `/system/source`.
 - **Evidence latches STOP**: an announcement of another source, or the sensor mux's
   problems. Only `/safety/output_mux/clear` reopens it, and only once the evidence is gone.
