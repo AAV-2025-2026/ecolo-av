@@ -304,13 +304,21 @@ fn outline_cost(grid: &Grid, turned: &[(f64, f64)], wx: f64, wy: f64) -> u8 {
     let Some(mut a) = first else {
         return LETHAL;
     };
+    // Lethal is kept apart from the highest cost: unknown (255) is higher than lethal (254),
+    // so with one unknown cell under the outline a max alone hid every lethal one, and
+    // `allow_unknown` then let the car through a wall (audit 23 Dec; Nav2's port).
     let mut worst = 0;
+    let mut lethal = false;
     for next in turned[1..].iter().map(corner).chain(std::iter::once(first)) {
         let Some(b) = next else {
             return LETHAL;
         };
-        grid.raytrace(a, b, usize::MAX, 0, |c| worst = worst.max(grid.data[c]));
-        if worst == LETHAL {
+        grid.raytrace(a, b, usize::MAX, 0, |c| {
+            let cost = grid.data[c];
+            lethal |= cost == LETHAL;
+            worst = worst.max(cost);
+        });
+        if lethal {
             return LETHAL;
         }
         a = b;
@@ -379,5 +387,32 @@ mod tests {
         let to_cells = 1.0 / scenes::RESOLUTION;
         let c = checker();
         assert!(c.box_clear(&grid, 5.0 * to_cells, 5.0 * to_cells, 0.0, Gear::Forward));
+    }
+
+    #[test]
+    fn a_lethal_cell_blocks_even_beside_an_unknown_one() {
+        // A wall across the car's front edge, and unknown space at one front corner: the
+        // unknown cell must not hide the wall (it did: 255 is over 254).
+        let r = scenes::RESOLUTION;
+        let to_cells = 1.0 / r;
+        let mut grid = Grid::new((0.0, 0.0), r, (20.0 / r) as usize, (10.0 / r) as usize, 0);
+        let c = Checker::new(&scenes::outline(), None, true);
+        let (x, y) = (5.0 * to_cells, 5.0 * to_cells);
+        assert!(matches!(c.fit(&grid, x, y, 0.0), Fit::Free(_)));
+        // A wall band across the front edge (the bumper at about 6.8 m).
+        let cells = |from: f64, to: f64| ((from / r) as usize)..((to / r) as usize);
+        for i in cells(6.5, 7.2) {
+            for j in cells(4.0, 6.0) {
+                grid.set(i, j, LETHAL);
+            }
+        }
+        assert!(matches!(c.fit(&grid, x, y, 0.0), Fit::Blocked));
+        // Unknown cells on the right side's edge too, behind the wall: still blocked.
+        for i in cells(5.0, 6.2) {
+            for j in cells(3.8, 4.8) {
+                grid.set(i, j, NO_INFORMATION);
+            }
+        }
+        assert!(matches!(c.fit(&grid, x, y, 0.0), Fit::Blocked));
     }
 }
