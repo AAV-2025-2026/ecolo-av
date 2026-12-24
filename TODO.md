@@ -111,6 +111,8 @@ section and row; the page has the why and the lines. What 0.9 already fixed:
 
 ### Decided, 24 Dec (Ben): the order
 
+**None of this changes normal driving**: only what happens when something breaks (a frozen
+tracker, a fallen wheel wire, a forgotten e-stop, a failed MPC answer, a blind reverse).
 Ben went through every group and chose (24 Dec; his words:
 [messages](docs/history/messages-2026-12-24.md)). Each group ends with a full test and the
 sim checks it touches.
@@ -137,7 +139,7 @@ sim checks it touches.
 | # | Work | Audit |
 |---|---|---|
 | A1 | The stop zone sees low things near the bumpers: the radar on, or a near sensor; measured with a 0.8 m box | 1.1, 9 pose 3 |
-| A2 | After a stop, the car waits for a person before it moves again (navigation keeps its goal through a hold) | 1.2 |
+| A2 | After an **e-stop or a fault**, the car waits for a person before it moves again (navigation keeps its goal through a hold). After a normal stop (a stop sign, a person crossing, traffic) it carries on by itself, as now (Ben, 24 Dec) | 1.2 |
 | A3 | The e-stop as a state: latched, owned by one node, cleared only by a person; every node starts stopped | 1.3 |
 | A4 | The UART link's latch lets go only on a person's clear | 1.4 |
 | A5 | The joystick in the watchdog, its nodes respawned | 1.5 |
