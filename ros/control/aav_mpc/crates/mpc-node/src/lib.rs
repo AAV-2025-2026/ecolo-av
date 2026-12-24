@@ -143,7 +143,12 @@ pub fn run(executor: &mut Executor) -> Result<()> {
         corrected: None,
         things: Vec::new(),
         seen: Vec::new(),
+        seen_at: None,
         virtual_seen: Vec::new(),
+        virtual_seen_at: None,
+        sent: 0.0,
+        last_solved: None,
+        unsolved: 0,
         trajectory: None,
         moving_hold: None,
         behaviour_hold: None,
@@ -331,8 +336,18 @@ struct Core {
     /// The things the lidar sees now (barriers.things_topic), each as a round thing: the
     /// latest list replaces the last.
     seen: Vec<Thing>,
+    /// When the last things list came (this node's clock); `None`: never.
+    seen_at: Option<f64>,
     /// The virtual things (barriers.virtual_things_topic): their own list.
     virtual_seen: Vec<Thing>,
+    /// When the last virtual things list came; `None`: never.
+    virtual_seen_at: Option<f64>,
+    /// m/s: the speed last sent.
+    sent: f64,
+    /// The last command from a QP that converged: (m/s, rad).
+    last_solved: Option<(f64, f64)>,
+    /// Ticks in a row whose QP didn't converge.
+    unsolved: u32,
     /// The trajectory in its own frame (map), its frame, and when it arrived.
     trajectory: Option<(Trajectory, String, f64)>,
     /// When the road ahead last said the behaviour holds the car for something moving
@@ -446,12 +461,14 @@ impl Core {
     /// (`mpc_core::pill`). A list in another frame than map or odom is not kept.
     fn on_things(&mut self, msg: &ThingsMsg) {
         self.seen = self.pills(msg, "things");
+        self.seen_at = Some(self.now());
     }
 
     /// The virtual things (barriers.virtual_things_topic; the peer-to-peer world): a list
     /// of their own, never mixed with the real one, capped apart (`virtual_things_max`).
     fn on_virtual_things(&mut self, msg: &ThingsMsg) {
         self.virtual_seen = self.pills(msg, "virtual");
+        self.virtual_seen_at = Some(self.now());
     }
 
     /// A things list as round things (scene-core's pills by kind), keyed `space`.
@@ -774,6 +791,8 @@ impl Core {
 
     fn finish(&mut self, finish: Finish, why: &str) {
         self.publish(0.0, 0.0, 0.0);
+        self.sent = 0.0;
+        self.unsolved = 0;
         self.set_lag_aware(false);
         if let Some(job) = self.job.take() {
             if finish != Finish::Succeeded {
@@ -868,10 +887,12 @@ impl Core {
                 return self.finish(Finish::Aborted(FollowPath_Result::UNKNOWN), &why);
             }
         };
-        self.steer = cmd.steer;
+        let (speed_cmd, steer) = self.guarded(&cmd, now, period);
+        self.steer = steer;
+        self.sent = speed_cmd;
         self.publish(
-            cmd.speed,
-            cmd.speed * cmd.steer.tan() / self.config.limits.wheelbase,
+            speed_cmd,
+            speed_cmd * steer.tan() / self.config.limits.wheelbase,
             self.accel,
         );
         let left = self.mpc.left(pose.x, pose.y);
@@ -884,6 +905,44 @@ impl Core {
         let loop_ms = started.elapsed().as_secs_f64() * 1000.0;
         self.loop_max = self.loop_max.max(loop_ms);
         self.report(loop_ms, &pose, left, &cmd);
+    }
+
+    /// The command to send: the MPC's own when its QP converged and the things it keeps
+    /// off are fresh. Otherwise it slows to a stop at the deceleration (audit 23 Dec,
+    /// 1.6 c and 1.7): a QP that didn't converge never steers (the last converged steering
+    /// is held), and a things list that went silent is never read as nothing there.
+    fn guarded(&mut self, cmd: &MpcCommand, now: f64, period: f64) -> (f64, f64) {
+        let timeout = self.config.things_timeout;
+        let silent = |at: Option<f64>| at.is_some_and(|t| now - t > timeout);
+        let things_silent = self.config.barriers.is_some()
+            && (silent(self.seen_at) || silent(self.virtual_seen_at));
+        let slow = |v: f64| v.signum() * (v.abs() - self.config.stop_decel * period).max(0.0);
+        let (mut speed, mut steer) = (cmd.speed, cmd.steer);
+        if cmd.report.solved {
+            self.unsolved = 0;
+            self.last_solved = Some((cmd.speed, cmd.steer));
+        } else {
+            self.unsolved += 1;
+            steer = self.last_solved.map_or(self.steer, |(_, s)| s);
+            speed = slow(self.sent);
+            log_warn!(
+                self.logger.throttle(Duration::from_secs(2)),
+                "the plan's QP didn't converge ({} ticks running): slowing on the last \
+                 converged steering",
+                self.unsolved
+            );
+        }
+        if things_silent {
+            let stop = slow(self.sent);
+            if stop.abs() < speed.abs() || stop.signum() != speed.signum() {
+                speed = stop;
+            }
+            log_warn!(
+                self.logger.throttle(Duration::from_secs(2)),
+                "no things list for over {timeout} s: slowing to a stop until it speaks"
+            );
+        }
+        (speed, steer)
     }
 
     /// Move the held map -> odom toward the newest (fresh only), and the running map path
@@ -1050,6 +1109,10 @@ struct Config {
     odom_frame: String,
     map_frame: String,
     odom_timeout: f64,
+    /// s: a things list (once heard) older than this slows the car to a stop.
+    things_timeout: f64,
+    /// m/s²: how hard it slows when it can't trust its plan (the deceleration).
+    stop_decel: f64,
     transform_tolerance: f64,
     cmd_topic: String,
     /// The car command's topic; '' = none.
@@ -1351,12 +1414,18 @@ impl Config {
                 Some((source, keep))
             }
         };
+        let things_timeout = d.number("things_timeout", 1.0)?;
+        if !(things_timeout.is_finite() && things_timeout > 0.0) {
+            bail!("things_timeout must be above 0 s, not {things_timeout}");
+        }
         let config = Self {
             rate_hz,
             odom_topic: d.text("odom_topic", "/localization/odom/local")?,
             odom_frame: d.text("odom_frame", "odom")?,
             map_frame: d.text("map_frame", "map")?,
             odom_timeout: d.number("odom_timeout", 1.0)?,
+            things_timeout,
+            stop_decel: settings.decel,
             transform_tolerance: d.number("transform_tolerance", 0.5)?,
             cmd_topic: d.text("cmd_topic", "cmd_vel_nav")?,
             car_topic: d.text("car_topic", "")?,

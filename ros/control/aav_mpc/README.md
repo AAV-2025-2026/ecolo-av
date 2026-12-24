@@ -275,6 +275,7 @@ A standing thing is taken where it is now; a moving one's pill reaches where it 
 | `barriers.body_radius`, `barriers.margin` | 1.12 m, 0.2 m | the car's own radius from that point, and what is kept beyond it |
 | `barriers.half_length`, `barriers.half_width` | 1.0 m, 0.5 m | the body's box about that point (vehicle.yaml's 2 m by 1 m), checked once the car is inside a circle; its corner is `body_radius` |
 | `barriers.stop_jerk` | 2.0 m/s³ | the stopping law's jerk (ego's) |
+| `things_timeout` | 1.0 s | a things list (once heard) older than this slows the car to a stop until it speaks again (23 Dec audit, 1.6 c) |
 
 ```sh
 pixi run virtualcar world:=test_lot tracker:=mpc ghost:=true
@@ -367,6 +368,9 @@ at 0.00 m is the first one, made before the lidar had the car. MPPI kept 3.60 m 
 | Action server | `/follow_path` (`nav2_msgs/action/FollowPath`): the newest path replaces the last without a stop |
 | Subscribes | `/localization/odom/local` (Odometry); `/tf` (map -> odom: held, and moved toward the newest at most 0.1 m/s and 1°/s at the car; each new map path comes into odom by the held one and the running path moves with it, TODO 186); `/world/trajectory` (aav_interfaces/Trajectory, map; `trajectory_topic`, emptied by the launch's `reference:=path`): its planned speed from the car's foot on is the speed the MPC plans for along its horizon, in the cruise's place (the lower of it and the bends' and path end's limits; forward stretches only; older than `road_ahead_timeout`, 0.5 s: the cruise, logged once on each change). The line stays the path's; `/world/road_ahead` (aav_interfaces/RoadAhead, `road_ahead_topic`, set with `behaviour:=true`): only its state. WAIT for something moving, or a stop for `traffic` or `standing` (19 Dec, TODO 0.8 5e: waiting behind a stopped car): the progress check waits, as `mppi`'s; any hold (WAIT, STOPPED, ASK): the estimate starts again from the car as measured, since ego floors the speed whatever it sends (4 Dec: in CUJ 2 the MPC car, held for the other, never moved again); `/safety/ghost/marker` (Marker, `barriers.topic`) and `/world/things` (aav_interfaces/Things, `barriers.things_topic`): the barriers' circles |
 | Publishes | `/cmd_vel_nav` (TwistStamped: its set speed, and `v tan(steer) / L`); `/drivers/nav/track/status` (DiagnosticStatus: the Python trackers' keys, `solve_ms`, `iterations`, `solved`, `wheels_est_rad`, `speed_limit_mps`, `feed_forward_rad`, `map_gap_m`); `/drivers/nav/lag_aware` (Bool, latched: true while a path runs). With `car_topic` (`car_command:=true`, 1 Dec, a challenger): `/drivers/nav/follower/car_cmd` (AckermannDriveStamped: the speed and its own steering angle, the twist's stamp; held through a stop; `acceleration`: the trajectory's at the foot while it tracks one, else 0, ego ignores it until step 4). The status gains `trajectory` (true while tracking) |
+
+A QP that didn't converge never steers (23 Dec audit, 1.7): the last converged steering is
+held and the speed comes down at the deceleration until a QP converges again.
 
 Results: succeeded; aborted with `FAILED_TO_MAKE_PROGRESS`, `INVALID_PATH`, `TF_ERROR`,
 `UNKNOWN` (no odometry, or a QP that can't be solved); canceled. The goal and progress
