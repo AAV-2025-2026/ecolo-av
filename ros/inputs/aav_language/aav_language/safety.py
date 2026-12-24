@@ -29,6 +29,35 @@ class Caps:
     min_radius: float = 0.0             # m; raised to the car's own, from ego
 
 
+# On the real car (--car) each move reaches at most this far (m): the scripted slot it drives
+# through sits above the stop zone, so a short reach keeps a person's eyes on all of it
+# (the audit's 9 gate 3, 24 Dec).
+CAR_MAX_DISTANCE = 15.0
+
+
+def caps_for(car: bool, max_speed: float) -> Caps:
+    """Return the server's caps: --car keeps each move within CAR_MAX_DISTANCE."""
+    caps = Caps(max_speed=max_speed)
+    if car:
+        caps = replace(caps, max_distance=min(caps.max_distance, CAR_MAX_DISTANCE),
+                       max_reverse_distance=min(caps.max_reverse_distance, CAR_MAX_DISTANCE))
+    return caps
+
+
+# aav_interfaces/SensorSource's values, merged as the actuator tests and the point driver do:
+# STANDS, then REAL, then REPLAY, then BENCH, else SIM.
+SOURCE_NAMES = {0: 'REAL', 1: 'SIM', 2: 'BENCH', 3: 'REPLAY', 4: 'STANDS'}
+
+
+def source_name(announcements: Mapping[str, Sequence[int]]) -> str:
+    """Return what /system/source says this network drives ('' when nobody announced)."""
+    values = {v for entries in announcements.values() for v in entries}
+    for value, name in ((4, 'STANDS'), (0, 'REAL'), (3, 'REPLAY'), (2, 'BENCH')):
+        if value in values:
+            return name
+    return 'SIM' if values else ''
+
+
 # Nodes that only run on the real car. bench mode runs spine_bridge too, but always next
 # to spine_sim, its stand-in for the spine board.
 CAR_ONLY_NODES = ('legacy_uart_bridge', 'encoder_udp', 'socket_can_sender',
@@ -115,6 +144,7 @@ class Where:
     static_peers: str             # ROS_STATIC_PEERS, '' when unset
     sim_clock: bool               # someone publishes /clock (Gazebo, a replay)
     nodes: Tuple[str, ...]        # the node names it sees
+    source: str = ''              # /system/source merged (source_name); '' nobody announced
 
 
 def car_unreachable(car: bool, discovery_range: str, static_peers: str) -> Optional[str]:
@@ -141,6 +171,12 @@ def allowed_here(where: Where, car: bool) -> Optional[str]:
     """
     if car:
         return None
+    # /system/source decides first, as the point driver does (the audit's 9 gate 10).
+    if where.source in ('REAL', 'STANDS'):
+        return (f'/system/source says {where.source}: this is the real car; start the drive '
+                'server with --car to drive it')
+    if where.source == 'REPLAY':
+        return '/system/source says REPLAY: a recording plays; there is nothing to drive'
     real = [n for n in where.nodes if n in CAR_ONLY_NODES]
     if 'spine_bridge' in where.nodes and 'spine_sim' not in where.nodes:
         real.append('spine_bridge')
@@ -148,7 +184,9 @@ def allowed_here(where: Where, car: bool) -> Optional[str]:
         return (f"the real car's nodes are on this network ({', '.join(sorted(real))}); "
                 'start the drive server with --car to drive it')
     local = where.discovery_range.upper() == 'LOCALHOST' and not where.static_peers
-    if local or where.sim_clock:
+    # A /clock alone can't vouch for a stand-in (a replay, or a stray one): only beside a
+    # simulator's or the bench's own announcement.
+    if local or (where.sim_clock and where.source in ('SIM', 'BENCH')):
         return None
     return ('this may be the real car: ROS discovery reaches other computers '
             f"(ROS_AUTOMATIC_DISCOVERY_RANGE={where.discovery_range or 'unset'}) and "

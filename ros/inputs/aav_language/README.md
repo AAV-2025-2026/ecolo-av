@@ -52,7 +52,7 @@ ROS node `language_drive` (`ros_backend.py`):
 
 | Item | What |
 |---|---|
-| Subscribes | `/localization/odom/local` (`nav_msgs/Odometry`); `/sensors/gps/fix` (`sensor_msgs/NavSatFix`, best effort); `/safety/estop` (`std_msgs/Bool`); `/vehicle/status` (`aav_interfaces/VehicleStatus`); every twist_mux input and lock from `aav_command_mux`'s `twist_mux.yaml` (arrival times only, to tell who drives); `/diagnostics` (twist_mux's lock report); `/tf`, `/tf_static`; `/safety/geofence/fence` (`geometry_msgs/PolygonStamped`, latched) |
+| Subscribes | `/localization/odom/local` (`nav_msgs/Odometry`); `/sensors/gps/fix` (`sensor_msgs/NavSatFix`, best effort); `/safety/estop` and `/safety/estop/state` (`std_msgs/Bool`); `/system/source` (`aav_interfaces/DataSource`, transient local); `/vehicle/status` (`aav_interfaces/VehicleStatus`); every twist_mux input and lock from `aav_command_mux`'s `twist_mux.yaml` (arrival times only, to tell who drives); `/diagnostics` (twist_mux's lock report); `/tf`, `/tf_static`; `/safety/geofence/fence` (`geometry_msgs/PolygonStamped`, latched) |
 | Publishes | `/safety/estop` (`std_msgs/Bool`): only true, five times in 0.5 s; `/drivers/language/heartbeat` (`std_msgs/UInt64`, 5 Hz; 0 = goodbye on close): the car's `goal_leash` (`aav_safety`) cancels this driver's goals if the beats stop for 1 s, so a laptop dropping off mid-drive doesn't leave the car driving (TODO 116) |
 | Calls | actions `/scripted_drive` (`aav_interfaces/action/ScriptedDrive`), `/follow_gps_waypoints` (`nav2_msgs/action/FollowGPSWaypoints`); `/ego/get_parameters` |
 
@@ -61,7 +61,7 @@ Default caps (`safety.Caps`), tightened to ego's own limits at start:
 | Cap | Value |
 |---|---|
 | speed forward / reverse | 1.0 / 0.5 m/s |
-| distance per command / reverse | 200 / 10 m |
+| distance per command / reverse | 200 / 10 m; with `--car` 15 / 10 m (24 Dec: the scripted slot sits above the stop zone, so a person watches every metre; `safety.caps_for`) |
 | acceleration, deceleration | 0.5, 0.5 m/s² |
 | `wait()`, turn | 120 s, 360° |
 | turn radius | at least the car's own (`wheelbase / tan(max_steering_angle)`) |
@@ -84,9 +84,12 @@ Modules:
 - The rules live in `safety.py` and `drive_tools.py`, with no ROS imports; the model
   never decides them.
 - High-level tools only, never raw velocities.
-- Without `--car` it drives only a stand-in: `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`
-  (no static peers) or a simulator's `/clock`, and none of the car's own nodes in sight
-  (`legacy_uart_bridge`, `encoder_udp`, `socket_can_*`, or `spine_bridge` without `spine_sim`).
+- Without `--car` it drives only a stand-in. `/system/source` decides first, as the point
+  driver does (24 Dec): REAL, STANDS or REPLAY is refused. Then
+  `ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST` (no static peers), or a `/clock` beside a SIM or
+  BENCH announcement (a clock alone no longer counts), and none of the car's own nodes in
+  sight (`legacy_uart_bridge`, `encoder_udp`, `socket_can_*`, or `spine_bridge` without
+  `spine_sim`).
 - Nothing moves while the e-stop is on, or while twist_mux's report is silent. A move is
   refused while a lock holds the driver that would carry it (`holding_locks`): the
   stop-sign and sensor locks (30) hold navigation (20), so `go_to_gps`, but not the scripted

@@ -7,6 +7,9 @@ Subscribes  /localization/odom/local  nav_msgs/Odometry (speed, odom pose)
             /safety/estop/state       std_msgs/Bool: the keeper's, 10 Hz; false once a person
                                       cleared it (a false on /safety/estop clears nothing)
             /vehicle/status           aav_interfaces/VehicleStatus (armed, e-stop)
+            /system/source            aav_interfaces/DataSource (reliable, transient local):
+                                      REAL or STANDS refuses without --car; a /clock counts
+                                      as a stand-in only beside SIM or BENCH
             every twist_mux input and lock in aav_command_mux's twist_mux.yaml (/drivers/*/cmd_vel,
             /perception/stop_sign): only their arrival times, to tell who drives
             /diagnostics              diagnostic_msgs/DiagnosticArray: twist_mux's own word,
@@ -41,7 +44,7 @@ import time
 from typing import Dict, List, Optional
 
 from aav_interfaces.action import ScriptedDrive
-from aav_interfaces.msg import VehicleStatus
+from aav_interfaces.msg import DataSource, VehicleStatus
 from aav_language import safety
 from aav_language.drive_maths import DriveGoal
 from aav_language.drive_tools import BackendError, CarState
@@ -116,6 +119,11 @@ class RosBackend:
         n.create_subscription(Bool, '/safety/estop', self._on_estop, reliable)
         n.create_subscription(Bool, ESTOP_STATE, self._on_estop_state, reliable)
         n.create_subscription(VehicleStatus, '/vehicle/status', self._on_status, 10)
+        # Who says what this network drives: the real car, a simulator, the bench.
+        self.sources: Dict[str, List[int]] = {}
+        n.create_subscription(DataSource, '/system/source', self._on_source,
+                              QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE,
+                                         durability=DurabilityPolicy.TRANSIENT_LOCAL))
         n.create_subscription(DiagnosticArray, '/diagnostics', self._on_diagnostics, 10)
         self.fence = None
         n.create_subscription(PolygonStamped, '/safety/geofence/fence', self._on_fence,
@@ -173,6 +181,10 @@ class RosBackend:
     def _on_fix(self, msg):
         with self.lock:
             self.fix = msg
+
+    def _on_source(self, msg):
+        with self.lock:
+            self.sources[msg.announcer] = [int(e.source) for e in msg.sensors]
 
     def _on_estop(self, msg):
         # A press; only the keeper's state says it was cleared.
@@ -241,8 +253,12 @@ class RosBackend:
     def where(self) -> safety.Where:
         clock = bool(self.node.get_publishers_info_by_topic('/clock'))
         nodes = tuple(name for name, _ns in self.node.get_node_names_and_namespaces())
+        with self.lock:
+            # An announcement counts only while its announcer is still there, as the muxes'.
+            alive = {a: v for a, v in self.sources.items() if a.split('/')[-1] in nodes}
         return safety.Where(os.environ.get('ROS_AUTOMATIC_DISCOVERY_RANGE', ''),
-                            os.environ.get('ROS_STATIC_PEERS', ''), clock, nodes)
+                            os.environ.get('ROS_STATIC_PEERS', ''), clock, nodes,
+                            safety.source_name(alive))
 
     def ego_limits(self) -> Optional[Dict[str, float]]:
         """Ask ego for its limits, once a minute (None when it doesn't answer in 2 s)."""

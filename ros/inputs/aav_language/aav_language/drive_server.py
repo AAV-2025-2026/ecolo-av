@@ -123,7 +123,7 @@ def build_server(tools: DriveTools):
 
 
 def make_tools(args, log) -> DriveTools:
-    caps = safety.Caps(max_speed=args.max_speed)
+    caps = safety.caps_for(args.car, args.max_speed)
     if args.fake:
         from aav_language.fake_backend import FakeBackend
         backend = FakeBackend()

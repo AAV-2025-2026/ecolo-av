@@ -53,7 +53,9 @@ def test_turn_limits():
 def test_where_stand_ins_are_allowed():
     assert allowed_here(Where('LOCALHOST', '', False, ('ego',)), car=False) is None
     assert allowed_here(Where('localhost', '', False, ()), car=False) is None
-    assert allowed_here(Where('', '', True, ('sim_adapter',)), car=False) is None
+    # A simulator's clock counts beside its own announcement (24 Dec: not the clock alone).
+    assert allowed_here(Where('', '', True, ('sim_adapter',), 'SIM'), car=False) is None
+    assert allowed_here(Where('', '', True, ('sim_adapter',)), car=False) is not None
     bench = ('spine_bridge', 'spine_sim', 'ego')
     assert allowed_here(Where('LOCALHOST', '', False, bench), car=False) is None
 
@@ -80,7 +82,8 @@ def test_mux_config_reads_our_twist_mux_yaml():
 
 def test_the_stop_hold_holds_nav2_not_the_point_driver():
     inputs, locks = safety.mux_config(yaml.safe_load(MUX_YAML.read_text()))
-    held = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1), 'stop_zone': (True, 0.1)}
+    held = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1),
+            'stop_zone': (True, 0.1)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, held)['blocked_by'] == 'stop_zone'
     assert safety.mux_choice(inputs, {'point': 0.1}, locks, held)['driver'] == 'point'
     # Timeout 0: never heard (no stop zone in this profile) locks nothing.
@@ -193,3 +196,29 @@ def test_car_unreachable_when_discovery_stays_on_this_computer():
     assert safety.car_unreachable(True, 'SUBNET', '') is None
     assert safety.car_unreachable(True, 'LOCALHOST', '192.168.1.140') is None
     assert safety.car_unreachable(False, 'LOCALHOST', '') is None
+
+
+def test_the_car_keeps_each_move_short():
+    # The audit's 9 gate 3: on --car every move reaches 15 m at most.
+    assert safety.caps_for(True, 1.0).max_distance == safety.CAR_MAX_DISTANCE == 15.0
+    assert safety.caps_for(True, 1.0).max_reverse_distance == 10.0
+    assert safety.caps_for(False, 1.0).max_distance == 200.0
+    assert safety.caps_for(False, 0.4).max_speed == 0.4
+
+
+def test_the_source_decides_before_the_clock():
+    # The audit's 9 gate 10: /system/source decides, as the point driver does.
+    assert safety.source_name({}) == ''
+    assert safety.source_name({'sim_adapter': [1, 1]}) == 'SIM'
+    assert safety.source_name({'sim_adapter': [1], 'imu': [0]}) == 'REAL'
+    assert safety.source_name({'a': [0], 'b': [4]}) == 'STANDS'
+    assert safety.source_name({'bag': [3, 1]}) == 'REPLAY'
+    subnet = ('SUBNET', '', True, ('ego',))
+    # A /clock with a simulator's announcement: a stand-in.
+    assert allowed_here(Where(*subnet, 'SIM'), car=False) is None
+    # A /clock alone, or beside the real car's announcement: never.
+    assert allowed_here(Where(*subnet, ''), car=False) is not None
+    for real in ('REAL', 'STANDS', 'REPLAY'):
+        assert allowed_here(Where('LOCALHOST', '', True, ('ego',), real), car=False)
+    # --car drives what it finds, as before.
+    assert allowed_here(Where(*subnet, 'REAL'), car=True) is None
