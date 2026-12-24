@@ -5,6 +5,7 @@
 //! Subscribes  localization/odom/global   nav_msgs/Odometry: where the car is on the map, its speed
 //!             sensors/gps/fix            sensor_msgs/NavSatFix (best effort): fresh? RTK?
 //!             safety/estop               std_msgs/Bool: true stops the drive
+//!             safety/estop/state         std_msgs/Bool: the keeper's; false once a person cleared it
 //!             safety/sensor_watchdog/lock  std_msgs/Bool: true, or silent for
 //!                                        watchdog_timeout, stops the drive
 //!             safety/geofence/fence      geometry_msgs/PolygonStamped, transient local: a B
@@ -724,9 +725,17 @@ fn start(node: &Node) -> Result<(Handles, Publisher<TwistStamped>)> {
         "sensors/gps/fix".keep_last(5).best_effort(),
         watch.worker_sub("sensors/gps/fix", |c: &mut Core, m: NavSatFix| c.on_fix(&m)),
     )?));
+    // A true on /safety/estop is a press; the keeper's state says when a person cleared it
+    // (a false on the raw topic clears nothing since 24 Dec).
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
-        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop = m.data),
+        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop |= m.data),
+    )?));
+    keep.push(Box::new(worker.create_subscription(
+        "safety/estop/state",
+        watch.worker_sub("safety/estop/state", |c: &mut Core, m: Bool| {
+            c.estop = m.data
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "safety/sensor_watchdog/lock",

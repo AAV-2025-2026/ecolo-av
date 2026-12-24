@@ -4,6 +4,7 @@
 //! Action      scripted_drive            aav_interfaces/action/ScriptedDrive
 //! Subscribes  localization/odom/local   nav_msgs/Odometry: speed and distance (ekf_local)
 //!             safety/estop              std_msgs/Bool: true ends the drive at once
+//!             safety/estop/state        std_msgs/Bool: the keeper's; false once a person cleared it
 //!             control/cmd_vel           geometry_msgs/TwistStamped: twist_mux's choice, to
 //!                                       see someone else driving
 //! Publishes   drivers/scripted/cmd_vel  geometry_msgs/TwistStamped, base_link, at rate_hz
@@ -381,9 +382,17 @@ fn start(node: &Node) -> Result<Handles> {
             c.on_odom(&m)
         }),
     )?));
+    // A true on /safety/estop is a press; the keeper's state says when a person cleared it
+    // (a false on the raw topic clears nothing since 24 Dec).
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
-        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop = m.data),
+        watch.worker_sub("safety/estop", |c: &mut Core, m: Bool| c.estop |= m.data),
+    )?));
+    keep.push(Box::new(worker.create_subscription(
+        "safety/estop/state",
+        watch.worker_sub("safety/estop/state", |c: &mut Core, m: Bool| {
+            c.estop = m.data
+        }),
     )?));
     keep.push(Box::new(worker.create_subscription(
         "control/cmd_vel",

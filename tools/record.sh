@@ -34,7 +34,7 @@ if [[ "${1:-}" == --preroll ]]; then
     small) cache=$((64 * 1024 * 1024)) topics=(
       /vehicle/odom /vehicle/status /vehicle/wheels /vehicle/steering /vehicle/throttle /vehicle/brake
       /vehicle/sim/truth /system/source /sensors/imu/data_raw /sensors/imu/data /sensors/gps/fix
-      /safety/estop /control/cmd_vel /ego/actuator_cmd /control/car/actuator_cmd /control/command_mux/state
+      /safety/estop /safety/estop/state /control/cmd_vel /ego/actuator_cmd /control/car/actuator_cmd /control/command_mux/state
       /localization/odom/local /localization/odom/global /localization/level_body/status
       /system/record/mark /tf /tf_static /clock) ;;
     big) cache=$((256 * 1024 * 1024)) topics=(
@@ -78,7 +78,7 @@ fi
   /vehicle/odom /vehicle/status /vehicle/joint_states /vehicle/wheels \
   /vehicle/steering /vehicle/throttle /vehicle/brake /vehicle/sim/truth /system/source \
   /sensors/imu/data_raw /sensors/imu/data /sensors/imu/mag /sensors/gps/fix /sensors/gps/fix_velocity /vehicle/battery \
-  /drivers/joy/joy /safety/estop /control/cmd_vel /drivers/joy/cmd_vel /drivers/keyboard/cmd_vel /drivers/scripted/cmd_vel /drivers/nav/cmd_vel \
+  /drivers/joy/joy /safety/estop /safety/estop/state /control/cmd_vel /drivers/joy/cmd_vel /drivers/keyboard/cmd_vel /drivers/scripted/cmd_vel /drivers/nav/cmd_vel \
   /drivers/point/cmd_vel /drivers/rc/cmd_vel /drivers/tests/cmd_vel /drive_to_point/_action/feedback /drive_to_point/_action/status \
   /cmd_vel_nav /ego/actuator_cmd /control/car/actuator_cmd /control/car/heartbeat /drivers/buttons/cmd_vel /control/command_mux/state /hud/heartbeat /safety/self_test/status /can/tx /can/rx /control/car/link_frame /vehicle/esp32/uplink_health \
   /localization/odom/local /localization/odom/global /localization/gps/odom /localization/gps/fix /localization/gps/heading \

@@ -29,7 +29,8 @@
 //! - `/system/source` and the no-timeout lock: reliable, transient local, depth 1
 //!   (latched); `/system/source` keeps 50 and `/perception/camera/status` 10 (one
 //!   latched message per announcer or machine);
-//! - `/safety/estop`, both ways: reliable, depth 10, as the backends;
+//! - `/safety/estop`, both ways: reliable, depth 10, as the backends (in, only a true
+//!   counts); `/safety/estop/state`, the keeper's, in: false once a person cleared it;
 //! - the buttons' command and `/control/cmd_vel`: reliable, depth 10 (twist_mux's);
 //! - the calibration request and the bridge's line: reliable, depth 10 (the bridge's);
 //! - everything else: best effort (SensorDataQoS), which takes reliable publishers too
@@ -529,7 +530,18 @@ fn spin(
             }
         },
     )?;
+    // A true on the e-stop topic is a press; the keeper's state (`<estop>/state`) says when
+    // a person cleared it: a false on the raw topic clears nothing since 24 Dec.
     let _estop_in = node.create_subscription(topic(Topic::Estop).as_str().qos(reliable10), {
+        let tx = tx.clone();
+        move |m: Bool| {
+            if m.data {
+                send(&tx, Update::Estop(true));
+            }
+        }
+    })?;
+    let estop_state = format!("{}/state", topic(Topic::Estop));
+    let _estop_state = node.create_subscription(estop_state.as_str().qos(reliable10), {
         let tx = tx.clone();
         move |m: Bool| send(&tx, Update::Estop(m.data))
     })?;

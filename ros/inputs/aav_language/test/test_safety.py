@@ -80,18 +80,18 @@ def test_mux_config_reads_our_twist_mux_yaml():
 
 def test_the_stop_hold_holds_nav2_not_the_point_driver():
     inputs, locks = safety.mux_config(yaml.safe_load(MUX_YAML.read_text()))
-    held = {'sensors': (False, 0.1), 'geofence': (False, 0.1), 'stop_zone': (True, 0.1)}
+    held = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1), 'stop_zone': (True, 0.1)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, held)['blocked_by'] == 'stop_zone'
     assert safety.mux_choice(inputs, {'point': 0.1}, locks, held)['driver'] == 'point'
     # Timeout 0: never heard (no stop zone in this profile) locks nothing.
-    quiet = {'sensors': (False, 0.1), 'geofence': (False, 0.1)}
+    quiet = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, quiet)['driver'] == 'nav'
 
 
 def test_mux_choice_follows_twist_mux_rules():
     inputs, locks = safety.mux_config(yaml.safe_load(MUX_YAML.read_text()))
     # the sensor watchdog's and the geofence's heartbeats: all well
-    no_locks = {'sensors': (False, 0.1), 'geofence': (False, 0.1)}
+    no_locks = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1)}
     assert safety.mux_choice(inputs, {}, locks, no_locks) == {'driver': None,
                                                               'blocked_by': None}
     ages = {'scripted': 0.1, 'nav': 0.1}
@@ -102,6 +102,9 @@ def test_mux_choice_follows_twist_mux_rules():
     assert safety.mux_choice(inputs, ages, locks, no_locks)['driver'] == 'scripted'
     stopped = safety.mux_choice(inputs, ages, locks, {'estop': (True, 30.0)})
     assert stopped == {'driver': None, 'blocked_by': 'estop'}
+    # The keeper silent (its state older than 0.5 s, or never heard): everyone is held.
+    silent = {**no_locks, 'estop': (False, 0.6)}
+    assert safety.mux_choice(inputs, {'joy': 0.1}, locks, silent)['blocked_by'] == 'estop'
     # the stop-sign lock (30) holds Nav2 (20), not the scripted driver (50)
     sign = {**no_locks, 'stop_sign': (True, 1.0)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, sign)['blocked_by'] == 'stop_sign'
@@ -113,11 +116,11 @@ def test_a_lock_with_a_timeout_locks_on_silence_as_twist_mux_does():
     sensors = next(lk for lk in locks if lk.name == 'sensors')
     # Fail-safe: the sensor watchdog's heartbeat must keep arriving, or Nav2 is held.
     assert 0.0 < sensors.timeout <= 2.0 and sensors.priority == 30
-    heard = {'sensors': (False, 0.1), 'geofence': (False, 0.1)}
+    heard = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, heard)['driver'] == 'nav'
     quiet = {**heard, 'sensors': (False, sensors.timeout + 0.5)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, quiet)['blocked_by'] == 'sensors'
-    never = {'geofence': (False, 0.1)}
+    never = {'estop': (False, 0.1), 'geofence': (False, 0.1)}
     assert safety.mux_choice(inputs, {'nav': 0.1}, locks, never)['blocked_by'] == 'sensors'
     # A person, a test, still drive.
     assert safety.mux_choice(inputs, {'joy': 0.1}, locks, quiet)['driver'] == 'joy'
@@ -129,8 +132,9 @@ def test_the_geofence_holds_every_program_but_not_people_or_the_tests():
     lock = next(lk for lk in locks if lk.name == 'geofence')
     # Fail-safe, as the watchdog's: a dead geofence holds them too.
     assert 0.0 < lock.timeout <= 2.0 and lock.priority == 51
-    heard = {'sensors': (False, 0.1), 'geofence': (False, 0.1)}
-    for on in ({**heard, 'geofence': (True, 0.1)}, {'sensors': (False, 0.1)}):
+    heard = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1)}
+    for on in ({**heard, 'geofence': (True, 0.1)},
+               {'estop': (False, 0.1), 'sensors': (False, 0.1)}):
         for driver in ('scripted', 'replay', 'point', 'nav', 'ai'):
             assert safety.mux_choice(inputs, {driver: 0.1}, locks, on)['blocked_by'] == 'geofence'
         for driver in ('joy', 'rc', 'keyboard', 'tests'):
@@ -142,7 +146,7 @@ def test_the_no_timeout_lock_holds_every_program_but_not_people_or_the_tests():
     lock = next(lk for lk in locks if lk.name == 'no_timeout')
     # Timeout 0: where no legacy bridge runs, its silence never locks.
     assert lock.timeout == 0.0 and lock.priority == 60
-    heard = {'sensors': (False, 0.1), 'geofence': (False, 0.1)}
+    heard = {'estop': (False, 0.1), 'sensors': (False, 0.1), 'geofence': (False, 0.1)}
     for driver in ('scripted', 'replay', 'point', 'nav', 'ai'):
         assert safety.mux_choice(inputs, {driver: 0.1}, locks, heard)['driver'] == driver
     on = {**heard, 'no_timeout': (True, 0.1)}

@@ -243,7 +243,7 @@ impl Lock {
     #[must_use]
     pub fn topic(self) -> &'static str {
         match self {
-            Lock::Estop => "/safety/estop",
+            Lock::Estop => "/safety/estop/state",
             Lock::Geofence => "/safety/geofence/lock",
             Lock::Sensors => "/safety/sensor_watchdog/lock",
             Lock::StopSign => "/perception/stop_sign",

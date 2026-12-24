@@ -98,6 +98,7 @@ STREAMS: Tuple[Stream, ...] = (
     Stream('/drivers/joy/joy', 'commands', 20.0, 100, car_only=True),
     Stream('/control/command_mux/state', 'commands', 10.0, 200, must=True),
     Stream('/safety/estop', 'safety', 0.0, 10),
+    Stream('/safety/estop/state', 'safety', 10.0, 10),
     Stream('/safety/sensor_watchdog/state', 'safety', 10.0, 300, must=True),
     Stream('/safety/sensor_watchdog/lock', 'safety', 10.0, 10),
     Stream('/safety/output_mux/state', 'safety', 2.0, 100),

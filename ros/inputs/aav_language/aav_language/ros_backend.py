@@ -3,7 +3,9 @@ language_drive: the drive tools' ROS side, one rclpy node spinning on its own th
 
 Subscribes  /localization/odom/local  nav_msgs/Odometry (speed, odom pose)
             /sensors/gps/fix          sensor_msgs/NavSatFix (best effort; lat/lon, fix kind)
-            /safety/estop             std_msgs/Bool (refuse to move while true)
+            /safety/estop             std_msgs/Bool (a true: refuse to move)
+            /safety/estop/state       std_msgs/Bool: the keeper's, 10 Hz; false once a person
+                                      cleared it (a false on /safety/estop clears nothing)
             /vehicle/status           aav_interfaces/VehicleStatus (armed, e-stop)
             every twist_mux input and lock in aav_command_mux's twist_mux.yaml (/drivers/*/cmd_vel,
             /perception/stop_sign): only their arrival times, to tell who drives
@@ -58,6 +60,9 @@ from std_msgs.msg import Bool, UInt64
 import tf2_ros
 import yaml
 
+# The e-stop keeper's state (aav_safety estop_keeper, 24 Dec).
+ESTOP_STATE = '/safety/estop/state'
+
 DIAG_WAIT = 3.0     # s to wait at start for twist_mux's first report (it sends one a second)
 DIAG_FRESH = 3.5    # s: an older report means twist_mux has gone quiet
 EGO_PARAMS = ('max_speed', 'max_reverse_speed', 'max_acceleration', 'max_deceleration',
@@ -109,6 +114,7 @@ class RosBackend:
         n.create_subscription(NavSatFix, '/sensors/gps/fix', self._on_fix,
                               qos_profile_sensor_data)
         n.create_subscription(Bool, '/safety/estop', self._on_estop, reliable)
+        n.create_subscription(Bool, ESTOP_STATE, self._on_estop_state, reliable)
         n.create_subscription(VehicleStatus, '/vehicle/status', self._on_status, 10)
         n.create_subscription(DiagnosticArray, '/diagnostics', self._on_diagnostics, 10)
         self.fence = None
@@ -122,7 +128,7 @@ class RosBackend:
             n.create_subscription(TwistStamped, i.topic,
                                   lambda _m, name=i.name: self._arrived(name), 10)
         for lk in self.mux_locks:
-            if lk.topic != '/safety/estop':
+            if lk.topic not in ('/safety/estop', ESTOP_STATE):
                 n.create_subscription(Bool, lk.topic,
                                       lambda m, name=lk.name: self._locked(name, m.data),
                                       reliable)
@@ -169,6 +175,11 @@ class RosBackend:
             self.fix = msg
 
     def _on_estop(self, msg):
+        # A press; only the keeper's state says it was cleared.
+        if msg.data:
+            self._on_estop_state(msg)
+
+    def _on_estop_state(self, msg):
         with self.lock:
             self.estop_value = bool(msg.data)
             self.lock_values['estop'] = (bool(msg.data), time.monotonic())

@@ -6,7 +6,7 @@
 //!                                  camera's frame at the picture's stamp (kept in odom
 //!                                  through /tf at that stamp; no TF then: dropped)
 //!             /perception/stop_sign, /safety/stop_hold/lock, /safety/geofence/lock,
-//!             /safety/sensor_watchdog/lock, /safety/estop   std_msgs/Bool: the locks
+//!             /safety/sensor_watchdog/lock, /safety/estop/state   std_msgs/Bool: the locks
 //!             /safety/geofence/state   std_msgs/String: NEAR and why
 //!             /safety/geofence/fence   geometry_msgs/PolygonStamped (map, transient local)
 //!             /plan                    nav_msgs/Path (map): the goal's and the fence's distance
@@ -1560,7 +1560,11 @@ impl BehaviourNode {
             oncoming: self.oncoming_holds(now),
             virtual_silent: false,
             // The things on but quiet: a hold, never "nothing there" (audit 23 Dec).
-            things_silent: self.p.things && !(now - self.things_time <= self.p.things_timeout),
+            things_silent: self.p.things && {
+                // NaN (never heard) counts as silent.
+                let age = now - self.things_time;
+                age.is_nan() || age > self.p.things_timeout
+            },
         };
         // The virtual things' hold OR'd in, their silence a hold of its own.
         let mut world = world;

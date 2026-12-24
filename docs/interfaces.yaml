@@ -259,9 +259,9 @@ topics:
   /safety/estop/state:
     type: std_msgs/msg/Bool
     pub: [estop_keeper]
-    sub: [navigator, twist_mux, command_mux_state, ego, spine_bridge, legacy_uart_bridge]
+    sub: [navigator, twist_mux, command_mux_state, ego, spine_bridge, legacy_uart_bridge, behaviour, point_driver, scripted_driver, hw_panel, web, language_drive]
     live: [turtle, sim, car, bench]
-    note: The e-stop as a state (the audit, 23 Dec, row 1.3) - true from a press on /safety/estop until a person clears it (/safety/estop/clear); a false on /safety/estop changes nothing. estop_keeper (aav_safety, started by mux.launch.py beside twist_mux in every profile) says it at 10 Hz and on each change. twist_mux's estop lock (255) reads it with a 0.5 s timeout, so a dead keeper locks everyone; ego (no command, no pedal) and the bridges (brake frames) take its true, or 0.5 s of silence once heard, as a press. On the real car the keeper keeps a press in ~/.local/state/aav/estop, so a restart remembers it.
+    note: The e-stop as a state (the audit, 23 Dec, row 1.3) - true from a press on /safety/estop until a person clears it (/safety/estop/clear); a false on /safety/estop changes nothing. estop_keeper (aav_safety, started by mux.launch.py beside twist_mux in every profile) says it at 10 Hz and on each change. twist_mux's estop lock (255) reads it with a 0.5 s timeout, so a dead keeper locks everyone; ego (no command, no pedal) and the bridges (brake frames) take its true, or 0.5 s of silence once heard, as a press. On the real car the keeper keeps a press in ~/.local/state/aav/estop, so a restart remembers it. The behaviour planner, the point and scripted drivers, the hardware panel, the web page and language_drive read it too (24 Dec) - a true on /safety/estop is a press for them, and this topic's false says a person cleared it.
   /control/cmd_vel:
     type: geometry_msgs/msg/TwistStamped
     pub: [twist_mux]
