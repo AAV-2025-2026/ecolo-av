@@ -5,6 +5,7 @@
 //! `tests/vectors.rs` checks every step against the Python's answers (`vectors.json`,
 //! from `gen_vectors.py`), as text. Times are seconds on a steady clock.
 
+pub mod latch;
 pub mod muxes;
 pub mod provenance;
 

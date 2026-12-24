@@ -24,7 +24,11 @@
 //!             stale_after (3.0 s), screens (comma-separated names, empty: none; refused
 //!             for car and stands), stands_topics (comma-separated: where STANDS counts,
 //!             target stands only; empty: nowhere), stands_publisher (the one node trusted
-//!             on /safety/stands; empty: none, so target stands waits for ever)
+//!             on /safety/stands; empty: none, so target stands waits for ever),
+//!             state_file ('' = not kept; `~/` is the home folder): the latch's reasons,
+//!             one a line, so a STOP latched before a restart is still latched after it
+//!             until a person clears it (the audit's 1.15; the car's:
+//!             ~/.local/state/aav/output-mux-latch)
 //!
 //! target stands is the real car on its stands (the digital twin, step 6): its commands
 //! go to /control/car/actuator_cmd, and it needs the interlock's heartbeat from
@@ -39,10 +43,12 @@
 
 use std::any::Any;
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use io_mux_core::latch;
 use io_mux_core::muxes::{screen_names, topic_names, Level, OutputMux, Published};
 use io_mux_core::provenance::{kinds_name, Kind, STANDS_TOPIC};
 use io_mux_node::{
@@ -63,6 +69,10 @@ struct State {
     logger: Logger,
     /// Whether the target takes STANDS, so the interlock's publishers are read.
     stands: bool,
+    /// Where the latch is kept across a restart (`state_file`), if anywhere.
+    file: Option<PathBuf>,
+    /// The latch as last written there.
+    kept: Vec<String>,
 }
 
 fn main() -> Result<()> {
@@ -84,8 +94,24 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     let screens = screen_names(&d.text("screens", "")?);
     let stands_topics = topic_names(&d.text("stands_topics", "")?);
     let stands_publisher = d.text("stands_publisher", "")?;
-    let mux = OutputMux::new(&target, settle, stale_after, screens)?
+    let state_file = d.text("state_file", "")?;
+    let mut mux = OutputMux::new(&target, settle, stale_after, screens)?
         .with_stands(stands_topics, &stands_publisher);
+    let file = home_path(&state_file);
+    let mut kept = Vec::new();
+    if let Some(file) = &file {
+        if let Ok(text) = std::fs::read_to_string(file) {
+            kept = latch::restored(&text);
+            if !kept.is_empty() {
+                log_warn!(
+                    node.logger(),
+                    "latched before this restart ({}): still STOP until a person clears it",
+                    file.display()
+                );
+            }
+            mux.restore_latch(kept.clone());
+        }
+    }
     let gate = mux.gate();
     let stands = gate.accepted.contains(&Kind::Stands);
     let (topic, beat_topic, expected) = (
@@ -103,6 +129,8 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         state: node.create_publisher("safety/output_mux/state".keep_last(10))?,
         logger: logger.clone(),
         stands,
+        file,
+        kept,
     });
     let mut keep: Vec<Box<dyn Any>> = vec![
         Box::new(worker.create_subscription(
@@ -262,8 +290,33 @@ impl State {
         response
     }
 
-    /// Publish the state line, and log a change.
+    /// Write the latch to `state_file` when it changed: its reasons, or no file once clear.
+    fn keep_latch(&mut self) {
+        let Some(file) = &self.file else { return };
+        if self.mux.latched() == self.kept.as_slice() {
+            return;
+        }
+        let written = match latch::saved(self.mux.latched()) {
+            Some(text) => {
+                if let Some(dir) = file.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
+                std::fs::write(file, text)
+            }
+            None => match std::fs::remove_file(file) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                other => other,
+            },
+        };
+        match written {
+            Ok(()) => self.kept = self.mux.latched().to_vec(),
+            Err(e) => log_error!(&self.logger, "{}: {e}", file.display()),
+        }
+    }
+
+    /// Publish the state line, and log a change; keep the latch's file in step.
     fn say(&mut self, said: Option<Published>) {
+        self.keep_latch();
         let Some(Published { line, log }) = said else {
             return;
         };
@@ -278,4 +331,15 @@ impl State {
             log_error!(&self.logger, "safety/output_mux/state: {e}");
         }
     }
+}
+
+/// `state_file` as a path: `~/` is the home folder; empty is none.
+fn home_path(text: &str) -> Option<PathBuf> {
+    if text.is_empty() {
+        return None;
+    }
+    Some(match (text.strip_prefix("~/"), std::env::var_os("HOME")) {
+        (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
+        _ => PathBuf::from(text),
+    })
 }

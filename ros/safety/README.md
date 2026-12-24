@@ -37,7 +37,8 @@ drivers; they never move the car, and they never hold back a person on a live jo
 - The no-timeout lock (60) holds every program while the car's firmware has no command
   timeout (`frame_version: 1`); people and the actuator tests still drive.
 - An unknown source is never REAL. A silent sensor mux closes the gate. Evidence of a wrong
-  source latches STOP until a person clears it. The heartbeat moves only while the gate is open.
+  source latches STOP until a person clears it; on the car a restart keeps the latch (its
+  file, 24 Dec). The heartbeat moves only while the gate is open.
 - The watchdog lock (priority 30) holds navigation, the point driver and the AI slot only, never people or tests.
 - Fail-safe: 1 s without a watchdog lock message counts as locked.
 - The stop hold's lock (priority 21) holds navigation and the AI slot only; its silence locks nothing.

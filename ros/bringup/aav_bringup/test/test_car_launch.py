@@ -442,8 +442,9 @@ def test_the_output_mux_runs_next_to_ego_for_the_real_car():
         sent = included(started(CAR, machine=machine))
         assert ('io_mux.launch.py' in sent) == bool(parts.get('ego')), machine
         if parts.get('ego'):
-            assert sent['io_mux.launch.py'] == {'target': 'car', 'source': 'real',
-                                                'io_mux_impl': 'rust'}, machine
+            assert sent['io_mux.launch.py'] == {
+                'target': 'car', 'source': 'real', 'io_mux_impl': 'rust',
+                'latch_file': '~/.local/state/aav/output-mux-latch'}, machine
 
 
 def test_lane_keeping_is_off_until_a_machine_file_turns_it_on(monkeypatch):
@@ -1223,7 +1224,8 @@ def test_a_car_file_refuses_a_domain_with_a_car(tmp_path, monkeypatch):
 # The real car on its stands (the digital twin, step 6): target:=stands.
 def test_the_car_target_is_car_by_default_and_unchanged():
     sent = included(started(CAR, machine='orin'))
-    assert sent['io_mux.launch.py'] == {'target': 'car', 'source': 'real', 'io_mux_impl': 'rust'}
+    assert sent['io_mux.launch.py'] == {'target': 'car', 'source': 'real', 'io_mux_impl': 'rust',
+                                        'latch_file': '~/.local/state/aav/output-mux-latch'}
 
 
 def test_target_stands_takes_its_topics_from_the_car_file(monkeypatch, nobody_there):
@@ -1234,6 +1236,7 @@ def test_target_stands_takes_its_topics_from_the_car_file(monkeypatch, nobody_th
                             stands_publisher='interlock'))
     assert sent['io_mux.launch.py'] == {
         'target': 'stands', 'source': 'real', 'io_mux_impl': 'rust',
+        'latch_file': '~/.local/state/aav/output-mux-latch',
         'stands_topics': '/sensors/imu/data_raw,/sensors/gps/fix,/sensors/lidar/points',
         'stands_publisher': 'interlock'}
 
@@ -1273,6 +1276,12 @@ def test_the_muxes_get_the_stands_rules_for_target_stands_only():
         'output_mux': {'target': 'stands', 'screens': '',
                        'stands_topics': '/sensors/imu/data_raw',
                        'stands_publisher': 'interlock'}}
+
+
+def test_the_output_mux_keeps_its_latch_only_where_told():
+    assert 'state_file' not in mux_parameters(target='sim')['output_mux']
+    kept = mux_parameters(target='car', latch_file='~/.local/state/aav/output-mux-latch')
+    assert kept['output_mux']['state_file'] == '~/.local/state/aav/output-mux-latch'
 
 
 def sensor_publishers(sent):

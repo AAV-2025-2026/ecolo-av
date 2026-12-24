@@ -1640,7 +1640,7 @@ services:
   /safety/output_mux/clear:
     type: std_srvs/srv/Trigger
     server: output_mux
-    note: A person reopens the output mux after it latched STOP. Refused, with the reason, while the evidence remains (a simulated source still announced, the sensor mux still reporting a problem); once accepted, commands flow again after 2 s of all clear.
+    note: A person reopens the output mux after it latched STOP. Refused, with the reason, while the evidence remains (a simulated source still announced, the sensor mux still reporting a problem); once accepted, commands flow again after 2 s of all clear. On the car the latch is kept in a file (~/.local/state/aav/output-mux-latch, the output mux's state_file), so a restarted output mux is still STOP until this is called (24 Dec, the audit's 1.15).
   /safety/sensor_watchdog/clear:
     type: std_srvs/srv/Trigger
     server: sensor_watchdog

@@ -6,7 +6,8 @@ announcer saying REAL and ego's commands at 20 Hz, and plays:
   - the gate opens (OPEN) and each command goes on, with a heartbeat counting +1;
   - a simulator announces SIM: STOP, latched, no command and no heartbeat goes on, and
     the clear service refuses while it is alive;
-  - the simulator goes: still STOP until a person clears; cleared, OPEN again;
+  - the simulator goes: still STOP until a person clears; the latch is in its file, and a
+    restarted output mux is still STOP (the audit's 1.15); cleared, OPEN again, no file;
 then a clean exit on Ctrl-C. Needs the workspace built and sourced: `colcon test` runs it.
 """
 
@@ -63,13 +64,19 @@ def announce(node, name, kind):
     return pub
 
 
-def test_open_heartbeat_a_sim_latch_and_a_clear():
+def test_open_heartbeat_a_sim_latch_and_a_clear(tmp_path):
     e = env()
+    latch = tmp_path / 'state' / 'output-mux-latch'
+
+    def output_mux():
+        return subprocess.Popen([binary('output_mux'), '--ros-args', '-p', 'target:=car',
+                                 '-p', 'settle:=0.5', '-p', f'state_file:={latch}'],
+                                env=e, start_new_session=True)
+
     muxes = [
         subprocess.Popen([binary('sensor_mux'), '--ros-args', '-p', 'source:=real',
                           '-p', 'startup:=0.0'], env=e, start_new_session=True),
-        subprocess.Popen([binary('output_mux'), '--ros-args', '-p', 'target:=car',
-                          '-p', 'settle:=0.5'], env=e, start_new_session=True),
+        output_mux(),
     ]
     rclpy.init()
     try:
@@ -138,8 +145,20 @@ def test_open_heartbeat_a_sim_latch_and_a_clear():
         # Gone from the graph, but the stop stays latched until a person clears it.
         spin(2.0)
         assert seen['state'].startswith('STOP'), seen['state']
+        assert 'imu is SIM (sim_adapter)' in latch.read_text()
+
+        # A restart doesn't reopen the gate: the latch comes back from its file.
+        stop(muxes[1])
+        seen['state'] = ''
+        muxes[1] = output_mux()
+        assert spin(15, lambda: seen['state'].startswith('STOP')), seen['state']
+        assert 'latched before a restart: ' in seen['state'], seen['state']
+        spin(1.0)
+        assert seen['state'].startswith('STOP'), seen['state']
         assert spin(10, lambda: call_clear().success), seen['state']
         assert spin(10, lambda: seen['state'].startswith('OPEN')), seen['state']
+        spin(1.0)
+        assert not latch.exists()
         car.destroy_node()
         sim.destroy_node()
     finally:

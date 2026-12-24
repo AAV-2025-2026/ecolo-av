@@ -54,6 +54,7 @@ default, and the clear service. Nothing added. The parameters are read only.
 | `provenance` | `Kind` (REAL, SIM, BENCH, REPLAY, STANDS, `Unknown(n)`), `Target` (with `accepted()`, `backend()`), `accepts`, `kinds_name`, `ChoiceError`, `SENSORS`, `Announcers`, `foreign`, `check_sensors`, `Hold`, `Report`, `Gate` (`clear` → `Result`) | `provenance.py` |
 | `muxes` | `SensorMux`, `OutputMux`: each message and tick in, what to publish and log out; `screen_names`; `Level`, `Log`, `Published` | `muxes.py` |
 | `lib` | `Counter`: 1, 2 ... 255, 0 | `heartbeat.py` |
+| `latch` | the latch's file: `saved`, `restored` (24 Dec) | Rust only |
 
 ## Invariants
 
@@ -204,7 +205,7 @@ It watches `provenance.SENSORS`: IMU, GPS, three cameras, radar, lidar, `/vehicl
 | Subscribes | `/ego/actuator_cmd` (`ackermann_msgs/AckermannDriveStamped`), `/system/sensor_mux/state`, `/system/source`; with target `stands` also `/safety/stands` (`std_msgs/Bool`, the interlock's 10 Hz heartbeat) |
 | Publishes | `/control/<target>/actuator_cmd` (ego's command, unchanged, while OPEN); `/control/<target>/heartbeat` (`aav_interfaces/Heartbeat`, counter +1 per command passed on, a byte); `/safety/output_mux/state` (`std_msgs/String`, 2 Hz and on change: OPEN, WAIT or STOP, the target, and why) |
 | Serves | `/safety/output_mux/clear` (`std_srvs/Trigger`): a person reopens a latched STOP (`pixi run clear gate`) |
-| Parameters | `target` (`car`), `settle` (2.0 s), `stale_after` (3.0 s), `screens` (`hud/<screen>/heartbeat`s commands need: a test; refused for `car` and `stands`), `stands_topics` (target `stands`: where STANDS counts), `stands_publisher` (target `stands`: the one node trusted on `/safety/stands`; empty, the default: none, so it waits) |
+| Parameters | `state_file` (`''`: not kept; the car's `~/.local/state/aav/output-mux-latch`, `io_mux.launch.py latch_file:=`): the latch's reasons, so a restart keeps STOP until a person clears it (24 Dec, the audit's 1.15); `target` (`car`), `settle` (2.0 s), `stale_after` (3.0 s), `screens` (`hud/<screen>/heartbeat`s commands need: a test; refused for `car` and `stands`), `stands_topics` (target `stands`: where STANDS counts), `stands_publisher` (target `stands`: the one node trusted on `/safety/stands`; empty, the default: none, so it waits) |
 
 Modules:
 
@@ -228,6 +229,8 @@ Modules:
 - An announcement counts only while its announcer still publishes `/system/source`.
 - **Evidence latches STOP**: an announcement of another source, or the sensor mux's
   problems. Only `/safety/output_mux/clear` reopens it, and only once the evidence is gone.
+  With `state_file` (the car's) a restart keeps it: the reasons come back marked
+  "latched before a restart" (`io-mux-core`'s `latch`; not in the vectors, which play no restart).
 - **Doubt only holds WAIT**: the sensor mux not heard yet or quiet for `stale_after`,
   its doubts, an announcer not heard yet. It reopens after `settle` s of all clear.
 - **A missing announcement gets a start-up grace** (`grace`, 30 s; TODO 234): a sensor

@@ -249,6 +249,20 @@ impl OutputMux {
         &self.gate
     }
 
+    /// Why the gate is latched shut; empty while it isn't.
+    #[must_use]
+    pub fn latched(&self) -> &[String] {
+        &self.gate.latched
+    }
+
+    /// Latch the gate for reasons kept from before a restart (`latch::restored`). Only a
+    /// person's clear opens it again; nothing given, nothing changes.
+    pub fn restore_latch(&mut self, reasons: Vec<String>) {
+        if !reasons.is_empty() {
+            self.gate.latched = reasons;
+        }
+    }
+
     /// Note the nodes the ROS graph shows publishing /safety/stands now.
     pub fn stands_graph(&mut self, publishers: &[String]) {
         self.gate.set_stands_graph(publishers);

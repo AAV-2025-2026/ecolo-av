@@ -719,14 +719,20 @@ def check_stands_twin(ndt, ndt_ekf, pose_source):
                          "runs without NDT (the lidar's near points are the garage)")
 
 
+# Where the output mux keeps a latched STOP, so a restart can't reopen the gate (24 Dec).
+LATCH_FILE = '~/.local/state/aav/output-mux-latch'
+
+
 def io_mux_arguments(target, car, stands_publisher, io_mux_impl):
     """
     Return the arguments for io_mux.launch.py on the car.
 
     target car: exactly as before. target stands: STANDS only on the car file's stands:
     true slots' topics (none without a car file), and the interlock's one publisher.
+    Either way a latched STOP is kept across a restart (the audit's 1.15).
     """
-    args = {'target': target, 'source': 'real', 'io_mux_impl': io_mux_impl}
+    args = {'target': target, 'source': 'real', 'io_mux_impl': io_mux_impl,
+            'latch_file': LATCH_FILE}
     if target == 'stands':
         args['stands_topics'] = ','.join(car_files.stands_topics(car)) if car else ''
         args['stands_publisher'] = stands_publisher.strip()

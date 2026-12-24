@@ -41,6 +41,9 @@ def launch_setup(context):
     stands = STANDS in accepted_of(target) if target else False
     sensor = {'source': source}
     output = {'target': target, 'screens': LaunchConfiguration('screens').perform(context)}
+    latch_file = LaunchConfiguration('latch_file').perform(context).strip()
+    if latch_file:
+        output['state_file'] = latch_file
     if stands:
         topics = LaunchConfiguration('stands_topics').perform(context).strip()
         sensor['stands_topics'] = topics
@@ -70,6 +73,10 @@ def generate_launch_description():
         DeclareLaunchArgument('stands_publisher', default_value='',
                               description='target stands only: the one node trusted on '
                                           '/safety/stands (empty: none, the gate waits)'),
+        DeclareLaunchArgument('latch_file', default_value='',
+                              description="where the output mux keeps a latched STOP "
+                                          "across a restart (empty: not kept; the car's: "
+                                          '~/.local/state/aav/output-mux-latch)'),
         DeclareLaunchArgument('io_mux_impl', default_value=vehicle.DEFAULT_IO_MUX_IMPL,
                               description='rust (aav_io_mux; the Python removed 22 Nov): '
                                           'which sensor mux and output mux run'),
