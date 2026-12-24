@@ -62,7 +62,7 @@ def included(actions):
 
 @pytest.mark.parametrize('target, profile', [
     ('turtle', 'turtle.launch.py'), ('ravensim', 'sim.launch.py'),
-    ('bench', 'bench.launch.py'), ('car', 'car.launch.py'), ('carla', 'carla.launch.py')])
+    ('bench', 'bench.launch.py'), ('car', 'car.launch.py')])
 def test_the_target_picks_the_profile(target, profile):
     assert list(included(started(STACK, target=target))) == [profile]
 
@@ -81,7 +81,7 @@ def test_an_unknown_target_is_refused():
 
 @pytest.mark.parametrize('profile, target, source', [
     ('turtle.launch.py', 'turtle', 'sim'), ('bench.launch.py', 'bench', 'bench'),
-    ('carla.launch.py', 'carla', 'sim'), ('replay.launch.py', '', 'replay')])
+    ('replay.launch.py', '', 'replay')])
 def test_each_profile_runs_the_two_muxes_with_its_own_target(profile, target, source):
     module = load('aav_bringup', profile)
     if hasattr(module, 'launch_setup'):
@@ -103,7 +103,7 @@ def test_the_io_mux_starts_both_or_only_the_sensor_mux():
 
 def test_the_muxes_are_rust_and_the_python_is_refused():
     # Ben, 17 Nov: "Rust tomorrow": both muxes, together. The Python went on 22 Nov.
-    for impl, package in (('', 'aav_io_mux_rs'), ('rust', 'aav_io_mux_rs')):
+    for impl, package in (('', 'aav_io_mux'), ('rust', 'aav_io_mux')):
         args = {'io_mux_impl': impl} if impl else {}
         nodes = [n for n in started(IO_MUX, target='car', source='', **args)
                  if isinstance(n, Node)]
@@ -112,3 +112,17 @@ def test_the_muxes_are_rust_and_the_python_is_refused():
         started(IO_MUX, target='car', source='', io_mux_impl='python')
     with pytest.raises(ValueError, match='io_mux_impl:=c'):
         started(IO_MUX, target='car', source='', io_mux_impl='c')
+
+
+def test_a_replay_remakes_the_virtual_things_only_when_asked():
+    # The peer-to-peer world, step 7: the bag's /world/virtual/bodies into virtual_things.
+    replay = load('aav_bringup', 'replay.launch.py')
+
+    def virtual(actions):
+        return [a for a in actions
+                if isinstance(a, Node) and a.node_executable == 'virtual_things']
+
+    assert virtual(started(replay)) == []
+    assert len(virtual(started(replay, virtual_things='true'))) == 1
+    nav = included(started(replay, virtual_things='true', nav='true'))
+    assert nav['navigation.launch.py']['virtual_things'] == 'true'

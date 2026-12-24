@@ -1,0 +1,10 @@
+[package]
+name = "nav-group-core"
+description = "Which navigation nodes the navigation group runs: names, the one follower. No ROS."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

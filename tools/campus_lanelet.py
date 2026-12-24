@@ -11,8 +11,9 @@ each lane going out, except a U-turn or a turn sharper than MAX_TURN; at a dead 
 lane turns round onto its road's other way (a Bezier on each bound: the car turns round
 there in several moves).
 The joins turn no tighter than the car (2 Dec, `turn_join`): circle arcs and straights,
-the widest that fits, never under the planner's radius (`turn_radius`, vehicle.yaml), its
-bounds that middle moved out half a lane each side, the points in pairs across. Where the
+the one that bends least (20 Dec; until then the widest), never under the planner's
+radius (`turn_radius`, vehicle.yaml), its bounds that middle moved out half a lane each
+side, the points in pairs across. Where the
 lane after a junction starts too soon for that (a right turn between stop lines 4.5 m
 back has room for 2.75 m), it starts later (`build`); the lane before keeps its end, on its
 stop line. Only where the road after is too short does a join turn tighter (counted:
@@ -35,8 +36,17 @@ never more than a third of its road (`set_back`). So
   paints the bar and lanes.yaml's stops put it;
 - every lane ends outside the roads it meets (the margin past their edge), so the curved
   join runs forward through the junction, not back from inside it.
+Each lanelet carries OpenStreetMap's highway= tag, and service=parking_aisle along a lot's
+aisle (a join into or out of one too): the lane layer's `kind`, so the planner leaves a
+lot's aisles to the lattice and takes the lanes from the lot's exit on (19 Dec).
 Points carry local_x, local_y (lanelet-map reads them) and lat/lon
 (other Lanelet2 readers).
+
+The lane layer (the lane layer plan, step 2): the .osm is read once by lanelet-map's
+`lanemap-import` into `lanemap.yaml` beside it (`write_lanemap`), our own format; then
+`tile-layers --lanemap` puts each item into its home tile (`campus_world.py`). One
+generation path: the lane layer's lanes are the .osm's, so gate 1's "same lanes" holds by
+construction. No node reads the .osm at run time.
 
     pixi run python3 tools/campus_lanelet.py [maps/campus/campus.osm]
 
@@ -46,20 +56,18 @@ pixi run campus calls it. (c) OpenStreetMap contributors, ODbL.
 from dataclasses import dataclass, field
 import math
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 from xml.etree import ElementTree
 from xml.sax.saxutils import quoteattr
 
+from _source_tree import ROOT
+from aav_description import vehicle
+from aav_routes import campus_graph
+from campus_osm import enu_to_geodetic, geodetic_to_enu
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'sim' / 'aav_carla'))
-sys.path.insert(0, str(ROOT / 'ros' / 'drivers' / 'aav_routes'))
-sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
-from aav_carla.frames import enu_to_geodetic, geodetic_to_enu  # noqa: E402, I100
-from aav_description import vehicle  # noqa: E402, I100
-from aav_routes import campus_graph  # noqa: E402, I100
-
-SITE = ROOT / 'ros' / 'drivers' / 'aav_routes' / 'config' / 'campus_site.yaml'
+SITE = ROOT / 'ros' / 'plan' / 'aav_routes' / 'config' / 'campus_site.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 
 LANE = 3.5                  # m: one lane's width
@@ -75,6 +83,9 @@ MIN_JOIN_RADIUS = 1.0       # m: no join turns tighter, even with no room (else 
 MIN_LANE = 1.0              # m: a lane started later to make room for a join keeps this much
 LATER_ROUNDS = 4            # times build moves lanes' starts until every join lands
 LANDED = 0.02               # m: a join landing this little past its lane's start has landed
+PARKING_AISLE = 'parking_aisle'   # OpenStreetMap's service= value for a lot's aisle
+S_STEP = 1.25               # the two arcs' radii tried: from the car's up, this much wider each
+EASE_PAST = 4.0             # m: a join may land this much past the nearest landing, to bend less
 
 
 @dataclass
@@ -85,6 +96,7 @@ class Osm:
     ways: list = field(default_factory=list)        # (id, [node ids], tags)
     relations: list = field(default_factory=list)   # (id, [(kind, role, ref)], tags)
     next_id: int = 1
+    crossed: int = 0                                # lanes left out: their lines cross
 
     def new_id(self) -> int:
         self.next_id += 1
@@ -269,16 +281,18 @@ def _fillet(x0, y0, a, radius, cap):
     return [(max(before(rho), 0.0), 0.0), (abs(a) * rho, turn / rho)], land(rho)
 
 
-def _s_curve(x0, y0, a, rho):
+def _s_curve(x0, y0, a, rho, back=None):
     """
-    Return two arcs of rho, one each way: from (x0, y0) heading a onto y = 0 heading 0.
+    Return two arcs, one each way: from (x0, y0) heading a onto y = 0 heading 0.
 
+    The first of rho, the second (the way back onto the lane) of `back` (None: rho too).
     That is (pieces, where it lands: x) for the shorter way that exists, the first arc
     under three quarters of a circle and the second under half, or None.
     """
+    back = back or rho
     best = None
     for side in (1.0, -1.0):        # the first arc's way: + left
-        cos_b = (y0 / (rho * side) + math.cos(a) + 1.0) / 2.0
+        cos_b = (y0 / side + rho * math.cos(a) + back) / (rho + back)
         if abs(cos_b) > 1.0:
             continue
         b = side * math.acos(cos_b)        # the heading between the arcs
@@ -286,26 +300,36 @@ def _s_curve(x0, y0, a, rho):
         second = side * b
         if first >= 1.5 * math.pi or second >= math.pi:
             continue
-        pieces = [(first * rho, side / rho), (second * rho, -side / rho)]
+        pieces = [(first * rho, side / rho), (second * back, -side / back)]
         x, _, _ = run_pieces((x0, y0), a, pieces, math.inf)
         if best is None or first + second < best[2]:
             best = (pieces, x, first + second)
     return None if best is None else best[:2]
 
 
-def turn_join(p0, h0, q, hq, radius, cap=None):
+def turn_join(p0, h0, q, hq, radius, cap=None, ease=EASE_PAST):
     """
     Return a join onto a lane never turning tighter than `radius` m, and where it lands.
 
     From p0 heading h0 onto the lane through q heading hq: (pieces, metres past q it
     lands), or None. pieces: (length m, curvature 1/m) driven from p0 (`run_pieces`).
-    Of these, the widest that reaches the lane by q, then a straight on to q (landing 0):
+    Of these, the one that bends least (`bend`) and reaches the lane by q, then a straight
+    on to q (landing 0):
     - a straight, one arc, a straight (a fillet, its radius up to `cap`);
-    - two arcs, one each way (an S, or a turn that swings past the lane and back onto it).
+    - two arcs, one each way, each its own radius (an S, or a turn that swings past the
+      lane and back onto it).
     If none reaches the lane by q (a right turn between 4.5 m setbacks has room for a
-    2.75 m radius), the one landing nearest past q, and how far past: the lane after the
-    junction then starts that much later (`build`), never the one before, whose end is
-    its stop line.
+    2.75 m radius), the one bending least of those landing within `ease` m of the
+    nearest, and how far past: the lane after the junction then starts that much later
+    (`build`), never the one before, whose end is its stop line.
+
+    Least bend, not the widest radius (20 Dec, the lane layer's gate 2): picked by its
+    radius, a join swung back onto its lane at the car's own radius (a right turn) or took
+    an S a little wider than one arc that fitted. Onto University Drive from P4 the car
+    turned right at full lock past the road's heading (-91 degrees against -67), then
+    swung back left as hard; the campus joins' bend at 90 % was 1.13 1/m. Swinging back
+    at a wider radius, the lane after a little later, bends least (0.75 1/m at 90 %), and
+    the lane layer's sway fell to within 10 % of lanes.yaml's (docs/trials.md).
     """
     cap = cap or 16.0 * radius
     dx, dy = p0[0] - q[0], p0[1] - q[1]           # into the lane's frame: q at 0, heading 0
@@ -314,27 +338,40 @@ def turn_join(p0, h0, q, hq, radius, cap=None):
     a = math.remainder(h0 - hq, math.tau)
     if abs(a) < 1e-6 and abs(y0) < 1e-3:
         return [(max(-x0, 0.0), 0.0)], max(x0, 0.0)
-    found = []                                    # (pieces, landing, radius)
+    found = []                                    # (pieces, landing)
     fillet = _fillet(x0, y0, a, radius, cap)
     if fillet:
-        found.append((*fillet, 1.0 / abs(fillet[0][1][1])))
-    rho = cap
-    while True:                 # the widest S that lands by q, or the one at `radius`
-        s_curve = _s_curve(x0, y0, a, rho)
-        done = rho <= radius or bool(s_curve) and s_curve[1] <= 1e-9
-        if s_curve and done:
-            found.append((*s_curve, rho))
-        if done:
-            break
-        rho = max(rho / 1.25, radius)
-    reach = [f for f in found if f[1] <= 1e-9]
-    if reach:
-        pieces, land, _ = max(reach, key=lambda f: f[2])
-        return pieces + [(-land, 0.0)], 0.0
+        found.append(fillet)
+    radii = [radius]
+    while radii[-1] * S_STEP < cap:
+        radii.append(radii[-1] * S_STEP)
+    radii.append(cap)
+    for rho in radii:
+        for back in radii:
+            s_curve = _s_curve(x0, y0, a, rho, back)
+            if s_curve:
+                found.append(s_curve)
     if not found:
         return None
-    pieces, land, _ = min(found, key=lambda f: f[1])
+    reach = [f for f in found if f[1] <= 1e-9]
+    if reach:
+        pieces, land = min(reach, key=lambda f: bend(f[0]))
+        return pieces + [(-land, 0.0)], 0.0
+    nearest = min(f[1] for f in found)
+    pieces, land = min((f for f in found if f[1] <= nearest + ease),
+                       key=lambda f: bend(f[0]))
     return pieces, land
+
+
+def bend(pieces) -> float:
+    """
+    Return how much a join's curvature changes along it, in all, 1/m (from straight, back).
+
+    The steering a follower makes: a fillet of radius r bends 2/r; two arcs one each way
+    2/r1 + 2/r2. `turn_join` keeps the join that bends least.
+    """
+    curvatures = [0.0, *(k for length, k in pieces if length > 1e-9), 0.0]
+    return sum(abs(b - a) for a, b in zip(curvatures, curvatures[1:]))
 
 
 def turn_radius() -> float:
@@ -383,6 +420,25 @@ def heading(a, b) -> float:
     return math.atan2(b[1] - a[1], b[0] - a[0])
 
 
+def lines_cross(a, b) -> bool:
+    """
+    Return whether two polylines cross.
+
+    Touching at an end point doesn't count, as lanemap-import's validator
+    (`validate::segments_cross`).
+    """
+    def side(p, q, r):
+        return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+
+    for p1, p2 in zip(a, a[1:]):
+        for q1, q2 in zip(b, b[1:]):
+            d1, d2 = side(q1, q2, p1), side(q1, q2, p2)
+            d3, d4 = side(p1, p2, q1), side(p1, p2, q2)
+            if d1 * d2 < -1e-12 and d3 * d4 < -1e-12:
+                return True
+    return False
+
+
 def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
                cut=(0.0, 0.0), later=(0.0, 0.0)) -> list[Lane]:
     """
@@ -397,6 +453,12 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
     ahead, back = lane_counts(float(road['width']), bool(road['oneway']))
     width = float(road['width'])
     tags = {'one_way': 'yes', 'location': 'urban', 'name': str(road.get('name') or '')}
+    # OpenStreetMap's own tags, for the lane layer's `kind` (lanemap-import): a lot's
+    # aisle stays a lane, and the planner leaves it to the lattice (19 Dec, gate 2).
+    if road.get('kind'):
+        tags['highway'] = str(road['kind'])
+    if road.get('service'):
+        tags['service'] = str(road['service'])
     lanes = []
     for forward, count in ((True, ahead), (False, back)):
         if count == 0:
@@ -417,11 +479,22 @@ def road_lanes(osm: Osm, index: int, road: dict, setback=(0.0, 0.0),
         # way, across the whole road): the k-th line from the right edge, offset to the left.
         right_edge = -width / 2.0
         lane = (width / 2.0 if not road['oneway'] else width) / count
+        edges = [trim(offset(started, right_edge + k * lane), 0.0, far)
+                 for k in range(count + 1)]
+        if any(lines_cross(a, b) for a, b in zip(edges, edges[1:])):
+            # A hairpin sharper than the lane is wide (OpenStreetMap's way doubling back):
+            # its lines cross, a lane no car can drive. Left out, counted (`crossed`).
+            osm.crossed += count
+            continue
         lines = []
-        for k in range(count + 1):
-            # The edges (and a two-way road's middle) solid; between lanes, dashed.
-            lines.append(osm.line(trim(offset(started, right_edge + k * lane), 0.0, far),
-                                  subtype='solid' if k in (0, count) else 'dashed'))
+        for k, points_k in enumerate(edges):
+            # The right edge (and a one-way road's left) is the kerb (18 Dec: the line lies
+            # there, so the lane layer's readers keep EDGE_INSET inside it, as lanes.yaml's
+            # edge line); a two-way road's middle solid; between lanes, dashed.
+            if k == 0 or (k == count and road['oneway']):
+                lines.append(osm.line(points_k, kind='curbstone', subtype='high'))
+            else:
+                lines.append(osm.line(points_k, subtype='solid' if k == count else 'dashed'))
         # A stop sign where this direction's lanes end: OSM's road end, or its start.
         stop = road.get('stop_at_end' if forward else 'stop_at_start', False)
         stop_back = setback[0] if forward else setback[1]
@@ -494,17 +567,20 @@ def landings(osm: Osm, pairs: list, radius: float) -> dict:
     Return how far past its start each lane's joins land at `radius` (`turn_join`), m.
 
     Keyed (road, forward); only lanes some join lands past. Dead ends' turn-rounds left
-    out: the car turns round there in several moves.
+    out: the car turns round there in several moves. A lane a turn-round runs into starts
+    no later than its joins need (no `ease`): the turn-round's inner line would step back.
     """
     where = {n: (x, y) for n, x, y in osm.nodes}
+    turned_into = {(b.road, b.forward) for a, b in pairs if a.road == b.road}
     out = {}
     for a, b in pairs:
         if a.road == b.road:
             continue
+        key = (b.road, b.forward)
         found = turn_join(_middle(where, a.end)[0], a.heading_out,
-                          _middle(where, b.start)[0], b.heading_in, radius)
+                          _middle(where, b.start)[0], b.heading_in, radius,
+                          ease=0.0 if key in turned_into else EASE_PAST)
         if found and found[1] > 1e-6:
-            key = (b.road, b.forward)
             out[key] = max(out.get(key, 0.0), found[1])
     return out
 
@@ -584,7 +660,12 @@ def join(osm: Osm, roads: list, lanes: list[Lane], radius: float = None) -> dict
         else:
             left = bezier_bound(a.end[0], a.heading_out, b.start[0], b.heading_in)
             right = bezier_bound(a.end[1], a.heading_out, b.start[1], b.heading_in)
-        osm.lanelet(left, right, {'one_way': 'yes', 'location': 'urban', 'turn': 'yes'})
+        tags = {'one_way': 'yes', 'location': 'urban', 'turn': 'yes'}
+        # A join into or out of a lot's aisle is the aisle's too: the planner leaves
+        # them all to the lattice, and takes the lanes from the lot's exit on.
+        if PARKING_AISLE in (roads[a.road].get('service'), roads[b.road].get('service')):
+            tags['service'] = PARKING_AISLE
+        osm.lanelet(left, right, tags)
     return count
 
 
@@ -623,7 +704,7 @@ def build(roads: list, radius: float = None) -> tuple[Osm, dict]:
     stops = sum(1 for _, _, tags in osm.relations if tags.get('subtype') == 'traffic_sign')
     started_later = sum(1 for m in later.values() if m > 0)
     return osm, {'roads': len(roads), 'lanes': len(lanes), **joins, 'stops': stops,
-                 'started_later': started_later}
+                 'started_later': started_later, 'crossed': osm.crossed}
 
 
 def to_xml(osm: Osm, datum) -> str:
@@ -690,7 +771,8 @@ def roads_from_osm(osm, kinds, datum, oneway=True, stops=frozenset()) -> list:
                     points = [xy(p) for p in piece]
                     road = {'points': points, 'width': width,
                             'oneway': direction != 0, 'name': tags.get('name', ''),
-                            'kind': tags.get('highway', '')}
+                            'kind': tags.get('highway', ''),
+                            'service': tags.get('service', '')}
                     road.update(stop_ends(points, [k for k, p in enumerate(piece) if p in stops]))
                     roads.append(road)
                 piece = [r]
@@ -778,11 +860,6 @@ def site_roads(datum, site: Path = SITE) -> list:
                           stop_nodes(ROOT / info.osm))
 
 
-def site_stop_bars(datum, site: Path = SITE) -> list:
-    """Return stop_bars for the site's roads, as write() reads them."""
-    return stop_bars(site_roads(datum, site))
-
-
 def stop_nodes(path: Path) -> frozenset:
     """Return the ids of the stop signs' nodes (highway=stop) in an .osm file."""
     return frozenset(n.get('id') for n in ElementTree.parse(path).getroot().iter('node')
@@ -800,9 +877,28 @@ def write(out: Path, datum, site: Path = SITE) -> dict:
     return report
 
 
+LANELET_MAP = ROOT / 'ros' / 'bringup' / 'aav_description' / 'lanelet-map'
+
+
+def write_lanemap(osm: Path, out: Path) -> bool:
+    """
+    Import a Lanelet2 map into the lane layer's one-file form (lanelet-map's lanemap-import).
+
+    Returns False (and says so) with no cargo here; raises if the import fails, or the map
+    it made has a validator error.
+    """
+    if shutil.which('cargo') is None:
+        print('lane layer: skipped (no cargo here)')
+        return False
+    subprocess.run(['cargo', 'run', '-q', '--release', '--locked', '--bin', 'lanemap-import',
+                    '--', str(osm), str(out)], cwd=LANELET_MAP, check=True)
+    return True
+
+
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'maps/campus/campus.osm'
     print(f'{out}: {write(out, campus_graph.read_site(SITE).datum)}')
+    write_lanemap(out, out.with_name('lanemap.yaml'))
 
 
 if __name__ == '__main__':

@@ -21,7 +21,7 @@ in the order to run them. Each one says what it proves, how to run it, and when 
 
 Nothing real moves. Run these on any laptop.
 
-Since 8 Nov `pixi run sim` and `pixi run sim-check` run **Ravensim** by default
+Since 8 Nov `pixi run virtualcar` and `pixi run sim-check` run **Ravensim** by default
 ([its page](own-simulator.md)); with no GPU, put `tools/software_gl.sh` in front (the cameras in lockstep),
 and on a computer with no GPU. The results dated before 8 Nov below were in Gazebo. The
 0.3 checks (`sim-check --stop-point`, `--behaviour`, `--loaded-stop`, `measure lane`) have
@@ -47,8 +47,6 @@ no rows here yet: their results are on [How the car stops](stopping.md) and
 | 1.15 | **Ghost obstacles: a pretend person only navigation sees** | `pixi run sim-check --ghost` ([docs](ghost-obstacles.md)) | a ghost 15 m ahead (nothing in the world): stops 0-2 m before it (the stop zone or the controller), the local costmap marks it; drives on once it's off | ✅ 16 Oct: 0.21 m before it, the stop zone fired (one run, radar and lidar on too); 3 Nov: 0.51 m before it |
 | 1.16 | **Every screen in Initial D**, with pretend data | `pixi run hud --demo`, `map --demo`, `debug-hud --demo`, `hw-panel --demo` ([Themes](hud.md#themes-the-screens-colours)) | each opens black and red with thin white edges and sharp corners, no Catppuccin blue-grey; the e-stop red with white words; GO green, WAIT amber; the localizers keep their colours | ✅ 2 Nov: all four, screenshots on Ben's Mac |
 | 1.17 | The theme's contrast test | `cargo test -p hud-core theme` (in `tools/test.sh`) | every word 4.5 : 1, every shape and mark 3 : 1 on each screen's backgrounds; Initial D has no Catppuccin colour but the localizers' | ✅ 2 Nov |
-| 1.18 | **The diffusion planner's lot tour** | `pixi run measure controllers --planners own diffusion --reversing --tours lot` ([trials](history/trials-log.md#diffusion-2-nov-a-model-draws-the-lattice-guards)) | every leg, as the lattice; no plan tighter than full lock; the share of plans from the model (`/drivers/nav/diffusion/status`) | ✅ 2 Nov, 2 runs: 8 of 8 legs, 63 % from the model; 3 Nov, 3 runs: 12 of 12 legs, 73 % from the model, never tighter than full lock |
-| 1.19 | **The diffusion planner's guard falls back** | `pixi run measure controllers --planners diffusion_nomodel --reversing --tours lot` (no model file); the guard's checks: `tools/test.sh` (`aav_diffusion_planner/test`) | every plan the lattice's, every leg; each check G1-G8 refuses its bad path in the unit tests | ✅ 2 Nov: 156 of 156 plans the lattice's, 4 of 4 legs; 3 Nov (one leg): 25 of 25 |
 | 1.20 | **Every switch starts and drives a leg** | `pixi run measure controllers --tours lot --legs 1` with each switch ([switches](switches.md), [the runs](history/trials-log.md#3-nov-everything-for-02)) | each planner, follower, localizer and `voxels` starts, and the car finishes the first leg | ✅ 3 Nov: 23 of 23 (lattice32 and smac2d on a second try: the first, on a busy Mac, stalled) |
 
 ## Stage 2: the bench
@@ -79,7 +77,7 @@ software stopped; speed capped (`max_speed:=0.3`).
 | 3.6 | Stop the keyboard program | the bridge brakes: its commands go stale | 🔧 |
 | 3.7 | Ctrl-C the Motor-Pi bridge | it sends a last stop frame | 🔧 |
 | 3.8 | The Kar-Tech e-stop | everything stops | 🔧 |
-| 3.9 | ⚠️ **Unplug the Motor-Pi's serial cable while driving** | the car brakes within 200 ms | ⬜ fails with today's C++ ESP32 (team-todo.md B2). The Rust ESP32 firmware brakes 111-120 ms after the last frame in QEMU; not yet flashed |
+| 3.9 | ⚠️ **Unplug the Motor-Pi's serial cable while driving** | the car brakes within 200 ms | ⬜ not yet tried on the car. The Rust ESP32 firmware (on the car since 28 Nov) brakes 111-120 ms after the last frame in QEMU; the 2025-26 C++ didn't (team-todo.md B2) |
 
 ### 3a-joy. The joystick on stands {#3a-joy-the-joystick-on-stands}
 
@@ -172,7 +170,7 @@ every drive**, or the maps won't line up. The Orin needs 20 GB free (the lidar i
 | 4.19 | **Record the lot** | the joystick, slowly: 2 laps, a figure 8, a stop by each cone, then 10 m by tape. `tools/record.sh --lidar lot` on the Orin | one recording with the lidar, GPS, IMU and wheels | 🔧 |
 | 4.20 | **The wheel diameter** | from 4.19's taped 10 m: the wheels' distance against the tape's | `vehicle.yaml` `wheel_diameter` (TODO 60) | 🔧 |
 | 4.21 | **NDT's map of the lot** | `pixi run ndt-map build bags/<4.19> --poses /localization/odom/global --out maps/ndt/<lot>` | `ndt:=true` on the car. Only as good as the EKF that placed it | 🔧 |
-| 4.22 | **Score the trials** | `replay.launch.py` and `ros2 bag play bags/<4.19>`: `ndt_ekf`, `kiss_ekf`, `voxels`, on and off | the best of, decided on real data | 🔧 |
+| 4.22 | **Score the trials** | `replay.launch.py` and `ros2 bag play bags/<4.19>`: `ndt_ekf`, `voxels`, on and off | the best of, decided on real data | 🔧 |
 
 ### 4f. Reversing and the U-turn
 
@@ -186,7 +184,6 @@ where that goes wrong.
 | 4.24 | **Stop for something behind** | a cone 3 m behind, navigation told to back up past it | stops before it: the stop zone's box behind the bumper (Gazebo: 0.75 m short, `sim-check --rear-obstacle`; 3 Nov: 0.78 m) | 🔧 |
 | 4.25 | **Rolling back** (the known flaw) | on a gentle slope, drive forward, stop, let it roll back by hand on the brake | written down: how far the EKF thinks it went **forward**, and whether the watchdog noticed (it compares speeds, not directions: maybe not). Too far: wait for H5 before reversing on slopes | 🔧 |
 | 4.26 | **The U-turn** | navigation, a goal behind the car in a 14 m lane of cones (Gazebo's "turn back" leg) | a three-point turn: forward, back about 9 m, forward; no cone touched | 🔧 in Gazebo, 16 of 16 legs with the lattice (30 Oct) |
-| 4.27 | **The diffusion planner's trial** (0.3; [car day A12](car-day.md#a12-the-diffusion-planners-trial)): refused without `diffusion_trial:=true` and above 0.5 m/s; on stands, then a goal ahead, round a cone, and the U-turn | `car.launch.py diffusion_trial:=true`: ego and Nav2 at 0.5 m/s at most; the guard and the lattice behind it; every lock as always | the refusals happen (D.1-D.2); never over 0.5 m/s; no cone touched; the share from the model written down | 🔧 the refusals ✅ in `test_navigation_launch.py`; not run on the car |
 
 The navigation map stays `empty.yaml`: the sensors see obstacles live. A map made from the lidar
 needs a tool we don't have yet.
@@ -201,7 +198,7 @@ trials wait for 4.22. The simulator runs our stack by default since 14 Nov (`sta
 |---|---|---|
 | Where am I | the two EKFs, with the GPS | NDT needs a map of the lot first (4.21) |
 | Draws the route | the lattice (Hybrid-A* if forward only) | with reversing: every leg, 29 s quicker a tour |
-| Steers along it | MPPI | reads the costmap; the trackers don't |
+| Steers along it | the one MPC (MPPI until 13 Dec) | MPPI reads the costmap; the MPC doesn't: the planner plans round what the costmap holds, the MPC keeps out of circles round the things the lidar sees, and the stop zone stops it |
 | Sees obstacles | the flat lidar scan | the cubes are a trial |
 | Reverses? | yes, 0.5 m/s at most, where the lidar sees behind | the U-turn needs it (4.26); the sign is the command's until H5 |
 

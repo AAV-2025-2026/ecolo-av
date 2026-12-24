@@ -26,6 +26,8 @@ SIM_READERS = {'sim_adapter', 'sim_gps', 'spine_sim', 'chase_jpeg', 'debug_hud',
                # the car picker (aav_web --domains): watch-only listeners on another car's
                # domain, no publisher, client or rosout; they only show it.
                'web_cars', 'web_watch',
+               # the web page's Monitor (the Car tab): only listens, while it is open.
+               'web_monitor',
                # pixi run jacks: the simulator's own switch (tools/jacks.py), SIM only.
                'jacks_cli',
                # the world sim (the digital twin, step 5): each virtual car's truth places
@@ -34,7 +36,10 @@ SIM_READERS = {'sim_adapter', 'sim_gps', 'spine_sim', 'chase_jpeg', 'debug_hud',
                # the stands model (the digital twin, step 7): lidar_merge casts the campus
                # from the twin's own truth, which stands_twin makes; it is the twin's
                # sensor, as sim_gps is Ravensim's.
-               'lidar_merge'}
+               'lidar_merge',
+               # the test courses' judge (tools/course_run.py): it scores Ravensim's
+               # contacts (a person hit, a cone pushed); it drives nothing.
+               'course_run'}
 
 
 def rules(spec):

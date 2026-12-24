@@ -9,7 +9,7 @@ debug_hud:
     lidar_topic: /sensors/lidar/points            # sensor_msgs/msg/PointCloud2: reliable, keep last 1, the cubes
     local_odom_topic: /localization/odom/local    # nav_msgs/msg/Odometry, odom frame: EKF local (blue); places the cubes
     global_odom_topic: /localization/odom/global  # nav_msgs/msg/Odometry, map frame: EKF global (green)
-    truth_topic: /vehicle/sim/truth            # nav_msgs/msg/Odometry, map frame: Gazebo's truth (white), sim only
+    truth_topic: /vehicle/sim/truth            # nav_msgs/msg/Odometry, map frame: the simulator's truth (white), sim only
     amcl_topic: /localization/amcl/pose           # geometry_msgs/msg/PoseWithCovarianceStamped, map frame: AMCL (orange)
     amcl_particles_topic: /localization/amcl/particles  # nav2_msgs/msg/ParticleCloud, best effort, map frame: AMCL's particles (small orange arrows)
     ndt_pose_topic: /localization/ndt/pose        # geometry_msgs/msg/PoseWithCovarianceStamped, map frame: NDT (purple), ndt:=true; good fits only
@@ -21,12 +21,12 @@ debug_hud:
     imu_topic: /sensors/imu/data                  # sensor_msgs/msg/Imu
     gps_topic: /sensors/gps/fix                   # sensor_msgs/msg/NavSatFix, the receiver itself
     wheels_topic: /vehicle/wheels                 # aav_interfaces/msg/WheelSpeeds
-    wheel_odom_topic: /vehicle/odom               # nav_msgs/msg/Odometry: the wheels' (or Gazebo's) odometry
+    wheel_odom_topic: /vehicle/odom               # nav_msgs/msg/Odometry: the wheels' (or Ravensim's) odometry
     vehicle_status_topic: /vehicle/status         # aav_interfaces/msg/VehicleStatus: mode, armed, steering
     track_status_topic: /drivers/nav/track/status # diagnostic_msgs/msg/DiagnosticStatus: the trial tracker, tracker:= on
     ndt_status_topic: /localization/ndt/status    # diagnostic_msgs/msg/DiagnosticStatus: NDT's score per point, ms per match, LOST
     voxels_status_topic: /perception/voxels/status  # diagnostic_msgs/msg/DiagnosticStatus: the voxels trial's ms, cube count, road fit OK/WARN
-    health_topic: /localization/health            # std_msgs/msg/String, 1 Hz: OK, or WARN and each check (aav_localization_health_rs, health:=true)
+    health_topic: /localization/health            # std_msgs/msg/String, 1 Hz: OK, or WARN and each check (aav_localization_health, health:=true)
     source_topic: /system/source                  # aav_interfaces/msg/DataSource, latched: the SIMULATED banner
     # --- NDT's map (key M): its occupied cells as faint wireframes, in the map frame ---
     ndt_map: maps/ndt/test_lot.pcd   # the PCD `pixi run ndt-map drive` makes; relative to where debug_hud starts (the repo). Missing: the panel says how to make it
@@ -42,7 +42,7 @@ debug_hud:
     ground_height: 0.25   # m above base_link: lower cubes are ground (darker)
     keep_cubes_for: 2.0   # s, by the clouds' stamps: key K's kept cubes fade over this, then go (the "occupancy network" look)
     ndt_map_cell: 1.0     # m: one NDT map cube's edge (key M)
-    voxels_cube_size: 0.25  # m: one of the costmap's cubes (aav_voxels' size in aav_navigation's nav2.yaml)
+    voxels_cube_size: 0.25  # m: one of the costmap's cubes (aav_voxels_py's size in aav_navigation's nav2.yaml)
     health_stale_after: 3.0 # s: /localization/health comes once a second, so it gets longer than stale_after
     # --- the look ---
     theme: initial_d          # the colours: initial_d (black, white, Carleton red; every screen's default), mocha (dark, night), latte (light, day)

@@ -91,7 +91,7 @@ group: `ros2 launch <its launch file> <those arguments> <switch>:=<part>`.
 | Slot | Held by the keeper? | Why |
 |---|---|---|
 | `gps` (`real`, `world`, `off`) | yes | `part_gps.launch.py` reads `gps_part` as the car file gives it |
-| `follower` (`mppi_lag`, `mpc_lag_rs`) | yes, with `nav:=true` | `part_follower.launch.py` reads `tracker` the same way |
+| `follower` (`mpc`) | yes, with `nav:=true` | `part_follower.launch.py` reads `tracker` the same way |
 | `localization` | no: restart to change it | `sim.launch.py` resolves its `auto` against the world's map, with NDT beside it |
 
 ```sh
@@ -110,7 +110,7 @@ Or the web page's Parts tab (`http://127.0.0.1:8780/#parts`; `web_parts:=`).
 | `virtual` | 61-80 | refused, with `export ROS_DOMAIN_ID=61` |
 
 Then the launch listens on the domain for 1.5 s (`domains.car_on`). Anyone there: refused,
-"domain 61 already has car 'mppi-1'". The rule is `aav_description`'s `cars.py`.
+"domain 61 already has car 'twin-1'". The rule is `aav_description`'s `cars.py`.
 
 ## Invariants
 

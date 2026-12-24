@@ -9,3 +9,6 @@ publish.workspace = true
 # Only our own input filters: no_std, no allocator, no hardware access.
 [dependencies]
 aav-inputs = { path = "../aav-inputs" }
+
+[lints]
+workspace = true

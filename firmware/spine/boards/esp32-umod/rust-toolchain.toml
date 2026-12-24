@@ -1,4 +1,6 @@
 # Espressif's Rust, for the ESP32's Xtensa cores. Not in Pixi: `pixi run esp tools`
-# installs it with espup into ~/.rustup/toolchains/esp (docs/rust-firmware.md).
+# installs it with espup into ~/.rustup/toolchains/esp-1.100.0.0, named by its version so a
+# checkout still on the older one keeps its own (docs/rust-firmware.md). tools/esp32.sh's
+# XTENSA_RUST_VERSION must match.
 [toolchain]
-channel = "esp"
+channel = "esp-1.100.0.0"

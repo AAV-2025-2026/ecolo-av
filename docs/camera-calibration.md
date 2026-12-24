@@ -22,7 +22,7 @@ is the procedure, ready for the car day. It uses ROS's stock calibrator,
                            camera_calibration's window  ◄── you move the board
                                  │ SAVE
                                  ▼
-                           ros/sources/aav_camera_stream/config/calibrations/front_left.yaml
+                           ros/sensors/aav_camera_stream/config/calibrations/front_left.yaml
                            config/cameras.yaml:  calibration: <that file>
 ```
 
@@ -87,8 +87,8 @@ The window shows four bars. Each turns green when you have covered enough of it.
 Then commit the two files:
 
 ```bash
-git add ros/sources/aav_camera_stream/config/calibrations/front_left.yaml \
-        ros/sources/aav_camera_stream/config/cameras.yaml
+git add ros/sensors/aav_camera_stream/config/calibrations/front_left.yaml \
+        ros/sensors/aav_camera_stream/config/cameras.yaml
 ```
 
 A result saved earlier can be filed by hand:
@@ -120,7 +120,7 @@ says each camera's focal length, and it should lock at 4.5-5 m.
 | Part | File |
 |---|---|
 | The tool | `tools/calibrate_camera.py` (`pixi run calibrate-camera`) |
-| Its logic, no ROS | `aav_camera_stream/calibration.py`: the board, the command, filing the result (6 tests) |
+| Its logic, no ROS | `tools/camera_calibration_board.py`: the board, the command, filing the result (6 tests) |
 | ROS's calibrator | the `calib` environment in `pixi.toml` (`camera_calibration` 5.0.13) |
 | A fix for it | `tools/camera_calibration_cv5.py`: below |
 

@@ -1,7 +1,7 @@
 """
 Phase 0 on any laptop: turtlesim as the car.
 
-Runs the real mux, ego, scripted driver and ekf_local. No hardware, no Gazebo. The
+Runs the real mux, ego, scripted driver and ekf_local. No hardware, no simulator. The
 sensor mux and the output mux (aav_io_mux, target turtle) pass ego's commands to the
 turtle while everything is SIM.
 

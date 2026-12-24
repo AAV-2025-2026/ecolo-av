@@ -44,22 +44,18 @@ import subprocess
 import sys
 import time
 
+from _source_tree import ROOT
+from aav_description import vehicle
+import ndt_map
 import numpy as np
+import slam_map as sm
 import yaml
-
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(ROOT / 'ros' / 'localization' / 'aav_kiss_icp'))
-import ndt_map  # noqa: E402, I100
-from aav_description import vehicle  # noqa: E402, I100  (ndt_map put it on the path)
-from aav_kiss_icp import odometry as od  # noqa: E402
-import slam_map as sm  # noqa: E402, I100
 
 CLOUDS = '/sensors/lidar/points'
 GPS = '/sensors/gps/fix'
 EKF = '/localization/odom/global'
 TRUTH = '/vehicle/sim/truth'
-NAVSAT = ROOT / 'ros' / 'localization' / 'aav_localization' / 'config' / 'navsat.yaml'
+NAVSAT = ROOT / 'ros' / 'pose' / 'aav_localization' / 'config' / 'navsat.yaml'
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 SPLIT = 30.0            # m between KISS-SLAM's local maps (its default, 100, suits cities)
 CELL = 0.25             # m: the 2D map (the global costmap's cell)
@@ -94,7 +90,7 @@ def messages(files, topics):
 
 def cloud_of(msg):
     """Return (points N x 3 in lidar_link, per-point times or None) of a PointCloud2."""
-    return od.cloud_points([(f.name, f.offset, f.datatype) for f in msg.fields], msg.data,
+    return sm.cloud_points([(f.name, f.offset, f.datatype) for f in msg.fields], msg.data,
                            msg.point_step, msg.width * msg.height, msg.is_bigendian)
 
 
@@ -120,8 +116,8 @@ def run_slam(files, car, split, min_height):
     config.odometry.preprocessing.max_range = 100.0
     config.odometry.preprocessing.min_range = 0.5
     slam = KissSLAM(config)
-    # A cloud without per-point times (Ravensim's) must skip the deskew (aav_kiss_icp's
-    # worker: equal times give KISS-ICP NaN). Two preprocessors, picked per cloud.
+    # A cloud without per-point times (Ravensim's) must skip the deskew (KISS-ICP's
+    # deskew: equal times give it NaN). Two preprocessors, picked per cloud.
     deskew = slam.odometry.preprocessor
     config.odometry.preprocessing.deskew = False
     straight = get_preprocessor(config.kiss_icp_config())
@@ -135,10 +131,10 @@ def run_slam(files, car, split, min_height):
             extras['ekf' if topic == EKF else 'truth'].append((stamp, odom_pose(msg)))
         else:
             points, times = cloud_of(msg)
-            base = od.to_base_link(points, car['xyz'], car['rpy'])
-            base, times = od.crop(base, times, car['body_min'], car['body_max'], 0.5,
+            base = sm.to_base_link(points, car['xyz'], car['rpy'])
+            base, times = sm.crop(base, times, car['body_min'], car['body_max'], 0.5,
                                   100.0, car['xyz'], min_height)
-            times = od.sweep_times(times)
+            times = sm.sweep_times(times)
             slam.odometry.preprocessor = deskew if times is not None else straight
             slam.process_scan(base, times if times is not None else np.zeros(len(base)))
             stamps.append(stamp)
@@ -191,8 +187,8 @@ def build_maps(files, car, stamps, placed, others, cell, voxel):
         x, y, yaw = pose
         parts['slam'].append(ndt_map.to_map(points, mount, ((x, y, 0.0), sm.yaw_quat(yaw)),
                                             body))
-        base = od.to_base_link(points, car['xyz'], car['rpy'])
-        base, _ = od.crop(base, None, car['body_min'], car['body_max'], 0.5,
+        base = sm.to_base_link(points, car['xyz'], car['rpy'])
+        base, _ = sm.crop(base, None, car['body_min'], car['body_max'], 0.5,
                           ndt_map.MAX_RANGE, car['xyz'])
         grid.add(base, pose, sensor=car['xyz'][:2])
         for name, truth in others.items():
@@ -223,7 +219,7 @@ def chunks(out, origin):
     made_ndt = subprocess.run(
         ['cargo', 'run', '-q', '--release', '--locked', '--bin', 'ndt-chunks', '--',
          str(out / 'ndt.pcd'), str(folder / 'ndt'), str(origin[0]), str(origin[1])],
-        cwd=ROOT / 'ros' / 'localization' / 'aav_ndt')
+        cwd=ROOT / 'ros' / 'pose' / 'aav_ndt')
     if made.returncode or made_ndt.returncode:
         return 'FAILED: see the cargo output above'
     return f'{folder}: chunks.yaml, fine/, coarse/, ndt/'

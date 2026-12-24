@@ -7,6 +7,14 @@ and again, until stopped.
 
     ROS_DOMAIN_ID=61 tools/ros.sh --local python3 tools/virtual_goal.py 87.7 -72.6 [yaw] \
         [--others N]
+
+(87.7, -72.6) is University Drive, 40 m from lot P4: start the car there (`spot:=p4`).
+From the virtual car's own start (`setup:=car`, `spot:=edc`) it is 280 m off, past the
+global costmap's chunks, and the only way by road is 1.8 km round (Library Road does not
+meet University Drive on the lane map): too long for the planner (its lane line is a
+"detour"; the lattice finds no way in its window, `planner` logs "planned as: lattice
+(detour)..."). A goal that far is the route layer's (`pixi run campus-route`,
+`aav_routes`: waypoints the navigator follows), not one goal (15 Dec).
     ROS_DOMAIN_ID=61 tools/ros.sh --local python3 tools/virtual_goal.py --route ring \
         --start-at 0 [--others N]
 
@@ -44,22 +52,20 @@ import re
 import sys
 import time
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-
-from aav_description import vehicle  # noqa: E402
-from action_msgs.msg import GoalStatus  # noqa: E402
-import campus_routes  # noqa: E402
-import frames_ready  # noqa: E402
-from geometry_msgs.msg import PoseArray  # noqa: E402
-from nav2_msgs.action import NavigateToPose  # noqa: E402
-from nav_msgs.msg import Odometry  # noqa: E402
-import rclpy  # noqa: E402
-from rclpy.action import ActionClient  # noqa: E402
-from rclpy.node import Node  # noqa: E402
-from rclpy.parameter import Parameter  # noqa: E402
-from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy  # noqa: E402
-from std_msgs.msg import Bool, String  # noqa: E402
-from tf2_msgs.msg import TFMessage  # noqa: E402
+from aav_description import vehicle
+from action_msgs.msg import GoalStatus
+import campus_routes
+import frames_ready
+from geometry_msgs.msg import PoseArray
+from nav2_msgs.action import NavigateToPose
+from nav_msgs.msg import Odometry
+import rclpy
+from rclpy.action import ActionClient
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+from std_msgs.msg import Bool, String
+from tf2_msgs.msg import TFMessage
 
 READY_TIME = 300.0   # s of wall time to wait for the car
 DRIVE_TIME = 900.0   # s of wall time to wait for the goal's end

@@ -46,21 +46,30 @@ if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 && ${AAV_PYTEST_LOOP:-0} != 1 ]]; then
   pytest_loop=0
   section "ros/*: the packages' Python tests (in colcon test, next)"
 fi
-for pkg in ros/ego/aav_ego ros/io_mux/aav_io_mux ros/can_bridge/aav_spine ros/can_bridge/aav_legacy \
-           ros/sim/aav_sim_models ros/sim/aav_carla \
-           ros/drivers/aav_scripted ros/drivers/aav_language ros/drivers/aav_navigation \
-           ros/drivers/aav_actuator_tests ros/drivers/aav_drive_to_point ros/drivers/aav_routes ros/drivers/aav_rc \
-           ros/drivers/aav_diffusion_planner \
-           ros/bringup/aav_description ros/bringup/aav_run_info ros/localization/aav_kiss_icp ros/localization/aav_lane_pose \
-           ros/perception/aav_detector ros/sources/aav_camera_stream \
+for pkg in ros/control/aav_ego ros/safety/aav_io_mux ros/spine/aav_spine_py \
+           ros/sim/aav_sim_models \
+           ros/inputs/aav_scripted ros/inputs/aav_language ros/plan/aav_navigation \
+           ros/inputs/aav_actuator_tests ros/inputs/aav_drive_to_point ros/plan/aav_routes \
+           ros/bringup/aav_description \
            ros/perception/aav_lane_finder ros/perception/aav_lidar \
-           ros/perception/aav_voxels \
-           ros/safety/aav_safety ros/safety/aav_ghost \
+           ros/safety/aav_safety \
            ros/sim/aav_bench; do
   [[ $pytest_loop == 1 ]] || break
   section "$pkg"
   (cd "$pkg" && python3 -m pytest -q -p no:cacheprovider)
 done
+# The Rust packages' Python yardsticks: only the tests with no ROS (the rest: colcon test).
+if [[ $pytest_loop == 1 ]]; then
+  section "ros/sensors/aav_camera_stream, ros/perception/aav_stop_sign, ros/spine/aav_legacy: the yardsticks"
+  (cd ros/sensors/aav_camera_stream && python3 -m pytest -q -p no:cacheprovider \
+     test/test_decoders.py test/test_latest.py test/test_lens.py test/test_timecode.py \
+     test/test_mediamtx_config.py)
+  (cd ros/perception/aav_stop_sign && python3 -m pytest -q -p no:cacheprovider \
+     test/test_stop_sign_rules.py test/test_stop_sign_vectors.py)
+  (cd ros/spine/aav_legacy && python3 -m pytest -q -p no:cacheprovider \
+     test/test_legacy_protocol.py test/test_uart_relay.py test/test_speed_control.py \
+     test/test_uplink_reader.py test/test_link_report.py)
+fi
 
 section "tools: the MCP server's parts, the Pico 2's UF2 converter, CI's annotations"
 python3 -m pytest -q -p no:cacheprovider tools/tests
@@ -68,68 +77,96 @@ python3 -m pytest -q -p no:cacheprovider tools/tests
 section "firmware/spine"
 if command -v cargo >/dev/null; then
   (cd firmware/spine && cargo test -q)
-  section "ros/sources/aav_imu_yahboom: the IMU's serial frames"
-  (cd ros/sources/aav_imu_yahboom && cargo test -q -p yahboom-protocol)
+  section "ros/sensors/aav_imu_yahboom: the IMU's serial frames"
+  (cd ros/sensors/aav_imu_yahboom && cargo test -q -p yahboom-protocol)
   section "ros/perception/aav_radar_clusters: DBSCAN, the boxes, the C++ node's answers"
   (cd ros/perception/aav_radar_clusters && cargo test -q --locked -p radar-clustering)
-  section "ros/perception/aav_voxels_rs: the cubes in Rust, the Python's answers"
-  (cd ros/perception/aav_voxels_rs && cargo test -q --locked -p voxels)
-  section "ros/perception/aav_lidar_rs: the flat scan in Rust, the Python's ranges"
-  (cd ros/perception/aav_lidar_rs && cargo test -q --locked -p lidar-scan)
-  section "ros/perception/aav_things_rs: the things in Rust, the Python modules' answers"
-  (cd ros/perception/aav_things_rs && cargo test -q --locked -p things-core)
-  section "ros/perception/aav_lane_finder_rs: the lane finder in Rust, the Python's lanes on the same pictures"
-  (cd ros/perception/aav_lane_finder_rs && cargo test -q --locked -p lane-core)
+  section "ros/perception/aav_voxels: the cubes in Rust, the Python's answers"
+  (cd ros/perception/aav_voxels && cargo test -q --locked -p voxels)
+  section "ros/perception/aav_lidar: the flat scan in Rust, the Python's ranges"
+  (cd ros/perception/aav_lidar && cargo test -q --locked -p lidar-scan)
+  section "ros/perception/aav_things: the things in Rust, the Python modules' answers"
+  (cd ros/perception/aav_things && cargo test -q --locked -p things-core -p scene-core)
+  section "ros/perception/aav_voxel_map: the one voxel map's sums, levels, rings, rays and band"
+  (cd ros/perception/aav_voxel_map && cargo test -q --locked -p voxel-map-core -p voxel-place)
+  section "ros/perception/aav_lidar_group: the lidar group's wiring (which nodes, who reads the cloud, the newest-only slot)"
+  (cd ros/perception/aav_lidar_group && cargo test -q --locked -p lidar-group-core)
+  section "ros/perception/aav_lane_finder: the lane finder in Rust, the Python's lanes on the same pictures"
+  (cd ros/perception/aav_lane_finder && cargo test -q --locked -p lane-core)
   section "ros/perception/aav_lane_finder_learned: the learned lane finder's maths (crop as Pillow, decode, ground, lane)"
   (cd ros/perception/aav_lane_finder_learned && cargo test -q --locked -p ufld-core)
-  section "ros/sources/aav_camera_stream_rs: the camera stream in Rust, the Python modules' answers"
-  (cd ros/sources/aav_camera_stream_rs && cargo test -q --locked -p stream-core)
-  section "ros/perception/aav_detector_rs: the detector's maths in Rust (resize, decode, labels)"
-  (cd ros/perception/aav_detector_rs && cargo test -q --locked -p detector-core)
-  section "ros/ego/aav_ego_rs: ego and look_ahead in Rust, the Python modules' answers"
-  (cd ros/ego/aav_ego_rs && cargo test -q --locked -p ego-core)
-  section "ros/drivers/aav_behaviour_rs: the behaviour planner in Rust, the Python modules' answers"
-  (cd ros/drivers/aav_behaviour_rs && cargo test -q --locked -p behaviour-core)
-  section "ros/safety/aav_watchdog_rs: the sensor watchdog in Rust, the Python node's answers"
-  (cd ros/safety/aav_watchdog_rs && cargo test -q --locked -p watchdog-core)
-  section "ros/safety/aav_self_test_rs: the boot self-test's checks and verdict (TODO 255)"
-  (cd ros/safety/aav_self_test_rs && cargo test -q --locked -p self-test-core)
-  section "ros/io_mux/aav_io_mux_rs: the sensor mux and the output mux in Rust, the Python's answers"
-  (cd ros/io_mux/aav_io_mux_rs && cargo test -q --locked -p io-mux-core)
-  section "ros/localization/aav_localization_health_rs: localization_health in Rust, the Python's answers"
-  (cd ros/localization/aav_localization_health_rs && cargo test -q --locked -p health-core)
-  section "ros/localization/aav_kinematic_icp: lidar odometry for a car, synthetic scans"
-  (cd ros/localization/aav_kinematic_icp && cargo test -q --locked -p kinematic-icp)
-  section "ros/can_bridge/aav_spine_bridge: the Rust CAN bridge's logic, the shared CAN vectors"
-  (cd ros/can_bridge/aav_spine_bridge && cargo test -q --locked -p spine-bridge)
-  section "ros/can_bridge/aav_legacy_rs: the Rust UART bridge's logic, the Python modules' answers"
-  (cd ros/can_bridge/aav_legacy_rs && cargo test -q --locked -p legacy-bridge)
-  section "ros/safety/aav_safety_filter_rs: the safety filter's maths and its guarantees (proptest)"
-  (cd ros/safety/aav_safety_filter_rs && cargo test -q --locked -p safety-filter)
-  section "ros/drivers/aav_rc_rs: rc_driver's rules in Rust, rc_drive.py's answers"
-  (cd ros/drivers/aav_rc_rs && cargo test -q --locked -p rc-core)
-  section "ros/drivers/aav_joy_teleop_rs: the joystick as an Ackermann driver, its rules"
-  (cd ros/drivers/aav_joy_teleop_rs && cargo test -q --locked -p joy-teleop-core)
-  section "ros/safety/aav_joy_alive_rs: joy_alive's rules in Rust, joy_alive.py's answers"
-  (cd ros/safety/aav_joy_alive_rs && cargo test -q --locked -p joy-alive-core)
-  section "ros/safety/aav_safety_rs: the geofence, stop hold and leash in Rust, the Python's answers"
-  (cd ros/safety/aav_safety_rs && cargo test -q --locked -p safety-core)
-  section "ros/localization/aav_gps_heading_rs: the GPS heading in Rust, course.py's answers"
-  (cd ros/localization/aav_gps_heading_rs && cargo test -q --locked -p gps-heading-core)
-  section "ros/localization/aav_gps_guard: navsat's placeholder held back from the EKF"
-  (cd ros/localization/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
-  section "ros/command_mux/aav_mux_state: who is driving, by twist_mux's rule and files"
-  (cd ros/command_mux/aav_mux_state && cargo test -q --locked -p mux-state-core)
+  section "ros/sensors/aav_camera_stream: the camera stream in Rust, the Python modules' answers"
+  (cd ros/sensors/aav_camera_stream && cargo test -q --locked -p stream-core)
+  section "ros/perception/aav_detector: the detector's maths in Rust (resize, decode, labels)"
+  (cd ros/perception/aav_detector && cargo test -q --locked -p detector-core)
+  section "ros/control/aav_ego: ego and look_ahead in Rust, the Python modules' answers"
+  (cd ros/control/aav_ego && cargo test -q --locked -p ego-core)
+  section "ros/plan/aav_behaviour: the behaviour planner in Rust, the Python modules' answers"
+  (cd ros/plan/aav_behaviour && cargo test -q --locked -p behaviour-core)
+  section "ros/safety/aav_watchdog: the sensor watchdog in Rust, the Python node's answers"
+  (cd ros/safety/aav_watchdog && cargo test -q --locked -p watchdog-core)
+  section "ros/safety/aav_self_test: the boot self-test's checks and verdict (TODO 255)"
+  (cd ros/safety/aav_self_test && cargo test -q --locked -p self-test-core)
+  section "ros/safety/aav_io_mux: the sensor mux and the output mux in Rust, the Python's answers"
+  (cd ros/safety/aav_io_mux && cargo test -q --locked -p io-mux-core)
+  section "ros/pose/aav_localization_health: localization_health in Rust, the Python's answers"
+  (cd ros/pose/aav_localization_health && cargo test -q --locked -p health-core)
+  section "ros/spine/aav_spine: the Rust CAN bridge's logic, the shared CAN vectors"
+  (cd ros/spine/aav_spine && cargo test -q --locked -p spine-bridge)
+  section "ros/spine/aav_legacy: the Rust UART bridge's logic, the Python modules' answers"
+  (cd ros/spine/aav_legacy && cargo test -q --locked -p legacy-bridge)
+  section "ros/inputs/aav_rc: rc_driver's rules in Rust, rc_drive.py's answers"
+  (cd ros/inputs/aav_rc && cargo test -q --locked -p rc-core)
+  section "ros/bringup/aav_run_info: run_info's words in Rust (algorithms.py, ported 15 Dec)"
+  (cd ros/bringup/aav_run_info && cargo test -q --locked -p run-info-core)
+  section "ros/bringup/aav_watch: a node's own numbers, its trace and the merge (0.9)"
+  (cd ros/bringup/aav_watch && cargo test -q --locked -p watch-core)
+  section "ros/inputs/aav_joy_teleop: the joystick as an Ackermann driver, its rules"
+  (cd ros/inputs/aav_joy_teleop && cargo test -q --locked -p joy-teleop-core)
+  section "ros/safety/aav_joy_alive: joy_alive's rules in Rust, joy_alive.py's answers"
+  (cd ros/safety/aav_joy_alive && cargo test -q --locked -p joy-alive-core)
+  section "ros/safety/aav_safety: the geofence, stop hold and leash in Rust, the Python's answers"
+  (cd ros/safety/aav_safety && cargo test -q --locked -p safety-core)
+  section "ros/pose/aav_gps_heading: the GPS heading in Rust, course.py's answers"
+  (cd ros/pose/aav_gps_heading && cargo test -q --locked -p gps-heading-core)
+  section "ros/pose/aav_lane_pose: the lane finder as a pose sensor in Rust, lane_fix.py's answers"
+  (cd ros/pose/aav_lane_pose && cargo test -q --locked -p lane-fix)
+  section "ros/pose/aav_level_body: the level body: the filter, the frames, the self-check"
+  (cd ros/pose/aav_level_body && cargo test -q --locked -p level-core)
+  section "ros/pose/aav_gps_guard: navsat's placeholder held back from the EKF"
+  (cd ros/pose/aav_gps_guard && cargo test -q --locked -p gps-guard-core)
+  section "ros/sensors/aav_battery_victron: the VE.Direct parser in Rust, the Python's cases"
+  (cd ros/sensors/aav_battery_victron && cargo test -q --locked -p vedirect)
+  section "ros/sensors/aav_radar_ti: the TI radar's cfg and frames in Rust, the Python's cases"
+  (cd ros/sensors/aav_radar_ti && cargo test -q --locked -p ti-mmwave)
+  section "ros/plan/aav_routes: street routes and the campus graph in Rust, the Python's answers"
+  (cd ros/plan/aav_routes && cargo test -q --locked -p route-core)
+  section "ros/sensors/aav_ntrip: the NTRIP client and RTCM framer, against a pretend caster"
+  (cd ros/sensors/aav_ntrip && cargo test -q --locked -p ntrip-core)
+  section "ros/safety/aav_mux_state: who is driving, by twist_mux's rule and files"
+  (cd ros/safety/aav_mux_state && cargo test -q --locked -p mux-state-core)
   section "ros/bringup/aav_parts: who a car is, from its car file"
   (cd ros/bringup/aav_parts && cargo test -q --locked -p parts-core)
   section "ros/sim/aav_stands: the stands model: the twin's pose, the lidar merge"
   (cd ros/sim/aav_stands && cargo test -q --locked -p stands-core)
-  section "ros/perception/aav_stop_sign_rs: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
-  (cd ros/perception/aav_stop_sign_rs && cargo test -q --locked -p stop-sign-core)
-  section "ros/drivers/aav_drive_to_point_rs: the point driver in Rust, the Python modules' answers"
-  (cd ros/drivers/aav_drive_to_point_rs && cargo test -q --locked -p point-core)
+  section "ros/sim/aav_sim_nodes: Ravensim's car and sensor nodes' rules in Rust, the Python's cases"
+  (cd ros/sim/aav_sim_nodes && cargo test -q --locked -p sim-parts)
+  section "ros/sim/aav_ghost: ghost_obstacle's maths and the ghost command's words, ghost.py's cases"
+  (cd ros/sim/aav_ghost && cargo test -q --locked -p ghost-core)
+  section "ros/sim/aav_peer: the peer-to-peer world: bodies, the table, the clock, walkers"
+  (cd ros/sim/aav_peer && cargo test -q --locked -p peer-core)
+  section "ros/perception/aav_stop_sign: stop_sign_watcher's rules in Rust, stop_sign.py's answers"
+  (cd ros/perception/aav_stop_sign && cargo test -q --locked -p stop-sign-core)
+  section "ros/perception/aav_camera_obstacles: boxes to points on the road, in Rust"
+  (cd ros/perception/aav_camera_obstacles && cargo test -q --locked -p ground-core)
+  section "ros/inputs/aav_scripted: the scripted drive in Rust, speed_profile.py's cases"
+  (cd ros/inputs/aav_scripted && cargo test -q --locked -p scripted-core)
+  section "ros/inputs/aav_drive_to_point: the point driver in Rust, the Python modules' answers"
+  (cd ros/inputs/aav_drive_to_point && cargo test -q --locked -p point-core)
   section "ros/bringup/aav_description/car-model: the car model's Rust twin, the shared vectors"
   (cd ros/bringup/aav_description/car-model && cargo test -q --locked)
+  section "ros/bringup/aav_description/car-fit: Betsi's Allan maths, her report, and the springs in Rust, the Python's answers"
+  (cd ros/bringup/aav_description/car-fit && cargo test -q --locked)
   section "ros/bringup/aav_description/cloud-view: a PointCloud2's bytes, shared (TODO 176)"
   (cd ros/bringup/aav_description/cloud-view && cargo test -q --locked)
   section "ros/bringup/aav_description/map-chunks: the map's fixed 64 m chunks (TODO 175)"
@@ -139,15 +176,15 @@ if command -v cargo >/dev/null; then
   section "ros/bringup/aav_description/lanelet-map: Lanelet2 maps in Rust (TODO 175)"
   (cd ros/bringup/aav_description/lanelet-map && cargo test -q --locked)
   section "ros/bringup/aav_description/map-tiles: RavenTiles with every layer (1 Dec)"
-  (cd ros/bringup/aav_description/map-tiles && cargo test -q --locked --features sdf)
+  (cd ros/bringup/aav_description/map-tiles && cargo test -q --locked --features sdf,bag)
   section "ros/safety/aav_stop_zone: the stop zone's decision in Rust (TODO 182)"
   (cd ros/safety/aav_stop_zone && cargo test -q --locked -p stop-zone)
-  section "ros/localization/aav_ndt: NDT's maths, the filters, LOST; the design's checks"
-  (cd ros/localization/aav_ndt && cargo test -q --locked -p ndt-core)
-  section "ros/localization/aav_pose_check: NDT leads, the GPS checks; who is wrong; the seed"
-  (cd ros/localization/aav_pose_check && cargo test -q --locked -p pose-check-core)
-  section "ros/localization/aav_amcl_rs: AMCL's filter: a near guess, a kidnap, KLD's bounds"
-  (cd ros/localization/aav_amcl_rs && cargo test -q --locked -p amcl-core)
+  section "ros/pose/aav_ndt: NDT's maths, the filters, LOST; the design's checks"
+  (cd ros/pose/aav_ndt && cargo test -q --locked -p ndt-core)
+  section "ros/pose/aav_pose_check: NDT leads, the GPS checks; who is wrong; the seed"
+  (cd ros/pose/aav_pose_check && cargo test -q --locked -p pose-check-core)
+  section "ros/pose/aav_amcl: AMCL's filter: a near guess, a kidnap, KLD's bounds"
+  (cd ros/pose/aav_amcl && cargo test -q --locked -p amcl-core)
   section "ros/sim/aav_simulator: Ravensim's core: the car, the rays, the worlds, the camera lockstep"
   (cd ros/sim/aav_simulator && cargo test -q --locked -p sim-core --features shared)
   section "ros/sim/aav_spine_sim: bench mode's car: the spine's real logic on a model car"
@@ -158,32 +195,22 @@ if command -v cargo >/dev/null; then
   # `pixi run test` (AAV_COLCON_TEST_FOLLOWS=1), colcon test runs the whole crate again in
   # release, so they run once, there; alone, tools/test.sh runs them too (TODO 209).
   if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 ]]; then
-    section "ros/drivers/aav_mppi_lag: MPPI with the lag, its critics (closed loop: in colcon test)"
-    (cd ros/drivers/aav_mppi_lag && cargo test -q --locked -p mppi-lag --features shared \
-       --lib --test bag --test map_correction)
+    section "ros/control/aav_mpc: the lag-aware MPC in Rust, against the Python's vectors (closed loop: in colcon test)"
+    (cd ros/control/aav_mpc && cargo test -q --locked -p follow-core -p mpc-core --lib --test vectors)
   else
-    section "ros/drivers/aav_mppi_lag: MPPI with the lag, its critics, the closed-loop runs"
-    (cd ros/drivers/aav_mppi_lag && cargo test -q --locked -p mppi-lag --features shared)
+    section "ros/control/aav_mpc: the lag-aware MPC in Rust, against the Python's vectors; closed loop"
+    (cd ros/control/aav_mpc && cargo test -q --locked -p follow-core -p mpc-core)
   fi
-  # The same for aav_mpc_lag (26 Nov): its colcon test runs the whole crate in release.
-  if [[ ${AAV_COLCON_TEST_FOLLOWS:-0} == 1 ]]; then
-    section "ros/drivers/aav_mpc_lag: the lag-aware MPC in Rust, against the Python's vectors (closed loop: in colcon test)"
-    (cd ros/drivers/aav_mpc_lag && cargo test -q --locked -p mpc-lag --lib --test vectors)
-  else
-    section "ros/drivers/aav_mpc_lag: the lag-aware MPC in Rust, against the Python's vectors; closed loop"
-    (cd ros/drivers/aav_mpc_lag && cargo test -q --locked -p mpc-lag)
-  fi
-  # Off by default, not used by the stack: the data-driven MPC.
-  section "ros/drivers/aav_mpc_data: the data-driven MPC (DeePC, off): the rank check, the QP, the pretend car"
-  (cd ros/drivers/aav_mpc_data && cargo test -q --locked -p data-mpc)
-  section "ros/drivers/aav_costmap: our own costmap's layers and hand-made scenes"
-  (cd ros/drivers/aav_costmap && cargo test -q --locked -p costmap)
-  section "ros/drivers/aav_planner: our own planner's curves and hand-made maps"
-  (cd ros/drivers/aav_planner && cargo test -q --locked -p lattice-planner)
-  section "ros/drivers/aav_navigator: our own navigator's goals against a pretend planner and follower"
-  (cd ros/drivers/aav_navigator && cargo test -q --locked -p navigator)
-  section "ros/drivers/aav_smoother: our own velocity smoother, for a car"
-  (cd ros/drivers/aav_smoother && cargo test -q --locked -p car-smoother)
+  section "ros/plan/aav_costmap: our own costmap's layers and hand-made scenes"
+  (cd ros/plan/aav_costmap && cargo test -q --locked -p costmap)
+  section "ros/plan/aav_nav_group: which navigation nodes the group runs"
+  (cd ros/plan/aav_nav_group && cargo test -q --locked -p nav-group-core)
+  section "ros/plan/aav_planner: our own planner's curves and hand-made maps"
+  (cd ros/plan/aav_planner && cargo test -q --locked -p lattice-planner)
+  section "ros/plan/aav_navigator: our own navigator's goals against a pretend planner and follower"
+  (cd ros/plan/aav_navigator && cargo test -q --locked -p navigator)
+  section "ros/control/aav_smoother: our own velocity smoother, for a car"
+  (cd ros/control/aav_smoother && cargo test -q --locked -p car-smoother)
   # Only the logic: the window (raylib) needs a screen's libraries, and colcon builds it.
   section "ros/hud/aav_hud: the HUD's state, GPS, e-stop and formatting; the map's maths; the hardware panel's buttons"
   (cd ros/hud/aav_hud && cargo test -q --locked -p hud-core -p map-core -p debug-core -p panel-core)
@@ -191,18 +218,18 @@ if command -v cargo >/dev/null; then
   section "ros/hud/aav_hud: the Orin's web page (aav_web): the contract check, the snapshot"
   (cd ros/hud/aav_hud && cargo test -q --locked -p web-app --no-default-features)
   # Only the logic crate: -p keeps Bevy (the windows themselves) out of the build.
-  section "ros/hud/aav_dev_window: the test ladder's window (TODO 271) and the navigation view (TODO 276): their logic"
-  (cd ros/hud/aav_dev_window && cargo test -q --locked -p ladder-core -p nav-core)
+  section "ros/view/aav_dev_window: the test ladder's window (TODO 271) and the navigation view (TODO 276): their logic"
+  (cd ros/view/aav_dev_window && cargo test -q --locked -p ladder-core -p nav-core)
   # The world sim's logic only: the car registry, the guard on the real car's domain, the
   # pose carried on to now. -p keeps Bevy (world-app, world-view) out of the build.
-  section "ros/hud/aav_world: the world sim (the digital twin, step 4): its logic"
-  (cd ros/hud/aav_world && cargo test -q --locked -p world-core)
+  section "ros/view/aav_world: the world sim (the digital twin, step 4): its logic"
+  (cd ros/view/aav_world && cargo test -q --locked -p world-core)
   # The views in a browser (the digital twin, step 8): their frames, and what they draw,
   # with no Bevy (world-view's web feature). The app itself is built by pixi run web-views.
   section "the views in a browser (the digital twin, step 8): the frames, the model they draw"
-  (cd ros/hud/aav_hud && cargo test -q --locked -p views-wire)
+  (cd ros/hud/aav_hud && cargo test -q --locked -p views-wire -p results-core)
   # wire: the info pages' rows as JSON (screens in the browser, step 4).
-  (cd ros/hud/aav_dev_window && cargo test -q --locked -p world-view --no-default-features --features web,wire)
+  (cd ros/view/aav_dev_window && cargo test -q --locked -p world-view --no-default-features --features web,wire)
   # Only the logic: the pictures need Bevy and a GPU (cargo test --release there).
   section "ros/sim/aav_sim_cameras: the simulator's cameras: lenses, camera_info, mounts, rates"
   (cd ros/sim/aav_sim_cameras && cargo test -q --locked -p camera-core)
@@ -217,58 +244,73 @@ if command -v cargo >/dev/null; then
       || { echo "Rust style failed in $dir (cargo fmt --all; cargo clippy $*)"; return 1; }
   }
   rust_style firmware/spine
-  rust_style ros/sources/aav_imu_yahboom -p yahboom-protocol
+  rust_style ros/sensors/aav_imu_yahboom -p yahboom-protocol
   rust_style ros/perception/aav_radar_clusters -p radar-clustering
-  rust_style ros/ego/aav_ego_rs -p ego-core
-  rust_style ros/perception/aav_lidar_rs -p lidar-scan
-  rust_style ros/perception/aav_things_rs -p things-core
-  rust_style ros/perception/aav_lane_finder_rs -p lane-core
+  rust_style ros/control/aav_ego -p ego-core
+  rust_style ros/perception/aav_lidar -p lidar-scan
+  rust_style ros/perception/aav_things -p things-core -p scene-core
+  rust_style ros/perception/aav_lidar_group -p lidar-group-core
+  rust_style ros/perception/aav_voxel_map -p voxel-map-core
+  rust_style ros/perception/aav_lane_finder -p lane-core
   rust_style ros/perception/aav_lane_finder_learned -p ufld-core
-  rust_style ros/sources/aav_camera_stream_rs -p stream-core
-  rust_style ros/drivers/aav_behaviour_rs -p behaviour-core
-  rust_style ros/safety/aav_watchdog_rs -p watchdog-core
-  rust_style ros/safety/aav_self_test_rs -p self-test-core
-  rust_style ros/io_mux/aav_io_mux_rs -p io-mux-core
-  rust_style ros/can_bridge/aav_spine_bridge -p spine-bridge
-  rust_style ros/can_bridge/aav_legacy_rs -p legacy-bridge
-  rust_style ros/drivers/aav_rc_rs -p rc-core
-  rust_style ros/drivers/aav_joy_teleop_rs -p joy-teleop-core
-  rust_style ros/safety/aav_joy_alive_rs -p joy-alive-core
-  rust_style ros/safety/aav_safety_rs -p safety-core
-  rust_style ros/localization/aav_gps_heading_rs -p gps-heading-core
-  rust_style ros/localization/aav_gps_guard -p gps-guard-core
-  rust_style ros/command_mux/aav_mux_state -p mux-state-core
+  rust_style ros/sensors/aav_camera_stream -p stream-core
+  rust_style ros/plan/aav_behaviour -p behaviour-core
+  rust_style ros/safety/aav_watchdog -p watchdog-core
+  rust_style ros/safety/aav_self_test -p self-test-core
+  rust_style ros/safety/aav_io_mux -p io-mux-core
+  rust_style ros/spine/aav_spine -p spine-bridge
+  rust_style ros/spine/aav_legacy -p legacy-bridge
+  rust_style ros/inputs/aav_rc -p rc-core
+  rust_style ros/bringup/aav_run_info -p run-info-core
+  rust_style ros/bringup/aav_watch -p watch-core -p watch-trace
+  rust_style ros/inputs/aav_joy_teleop -p joy-teleop-core
+  rust_style ros/safety/aav_joy_alive -p joy-alive-core
+  rust_style ros/safety/aav_safety -p safety-core
+  rust_style ros/pose/aav_gps_heading -p gps-heading-core
+  rust_style ros/pose/aav_lane_pose -p lane-fix
+  rust_style ros/pose/aav_gps_guard -p gps-guard-core
+  rust_style ros/sensors/aav_ntrip -p ntrip-core
+  rust_style ros/sensors/aav_battery_victron -p vedirect
+  rust_style ros/sensors/aav_radar_ti -p ti-mmwave
+  rust_style ros/plan/aav_routes -p route-core
+  rust_style ros/safety/aav_mux_state -p mux-state-core
   rust_style ros/bringup/aav_parts -p parts-core
   rust_style ros/sim/aav_stands -p stands-core
-  rust_style ros/perception/aav_stop_sign_rs -p stop-sign-core
-  rust_style ros/drivers/aav_drive_to_point_rs -p point-core
+  rust_style ros/sim/aav_sim_nodes -p sim-parts
+  rust_style ros/sim/aav_ghost -p ghost-core
+  rust_style ros/sim/aav_peer -p peer-core
+  rust_style ros/perception/aav_stop_sign -p stop-sign-core
+  rust_style ros/perception/aav_camera_obstacles -p ground-core
+  rust_style ros/inputs/aav_scripted -p scripted-core
+  rust_style ros/inputs/aav_drive_to_point -p point-core
   rust_style ros/bringup/aav_description/car-model
+  rust_style ros/bringup/aav_description/car-fit
+  rust_style ros/pose/aav_level_body -p level-core
   rust_style ros/bringup/aav_description/cloud-view
   rust_style ros/bringup/aav_description/map-chunks
   rust_style ros/bringup/aav_description/map-edit
   rust_style ros/bringup/aav_description/lanelet-map
-  rust_style ros/bringup/aav_description/map-tiles --features sdf
+  rust_style ros/bringup/aav_description/map-tiles --features sdf,bag
   rust_style ros/safety/aav_stop_zone -p stop-zone
-  rust_style ros/safety/aav_safety_filter_rs -p safety-filter
-  rust_style ros/localization/aav_ndt -p ndt-core
-  rust_style ros/localization/aav_pose_check -p pose-check-core
+  rust_style ros/pose/aav_ndt -p ndt-core
+  rust_style ros/pose/aav_pose_check -p pose-check-core
   rust_style ros/sim/aav_simulator -p sim-core --features shared
   rust_style ros/sim/aav_spine_sim -p bench-car -p virtual-esp32
-  rust_style ros/drivers/aav_mppi_lag -p mppi-lag --features shared
-  rust_style ros/drivers/aav_mpc_lag -p mpc-lag
-  rust_style ros/drivers/aav_mpc_data -p data-mpc
-  rust_style ros/drivers/aav_costmap -p costmap
-  rust_style ros/drivers/aav_planner -p lattice-planner
-  rust_style ros/drivers/aav_navigator -p navigator
-  rust_style ros/drivers/aav_smoother -p car-smoother
+  rust_style ros/control/aav_mpc -p mpc-core
+  rust_style ros/control/aav_mpc -p follow-core
+  rust_style ros/plan/aav_costmap -p costmap
+  rust_style ros/plan/aav_nav_group -p nav-group-core
+  rust_style ros/plan/aav_planner -p lattice-planner
+  rust_style ros/plan/aav_navigator -p navigator
+  rust_style ros/control/aav_smoother -p car-smoother
   rust_style ros/hud/aav_hud -p hud-core -p map-core -p debug-core -p panel-core
   rust_style ros/hud/aav_hud -p web-app -p panel-feed --no-default-features
-  rust_style ros/hud/aav_dev_window -p ladder-core -p nav-core
-  rust_style ros/hud/aav_world -p world-core
-  rust_style ros/hud/aav_hud -p views-wire
-  rust_style ros/hud/aav_dev_window -p world-view --no-default-features --features web,wire
-  (cd ros/hud/aav_web_views && cargo fmt --all --check) \
-    || { echo "cargo fmt --check failed in ros/hud/aav_web_views"; exit 1; }
+  rust_style ros/view/aav_dev_window -p ladder-core -p nav-core
+  rust_style ros/view/aav_world -p world-core
+  rust_style ros/hud/aav_hud -p views-wire -p results-core
+  rust_style ros/view/aav_dev_window -p world-view --no-default-features --features web,wire
+  (cd ros/view/aav_web_views && cargo fmt --all --check) \
+    || { echo "cargo fmt --check failed in ros/view/aav_web_views"; exit 1; }
   rust_style ros/sim/aav_sim_cameras -p camera-core
   for board in firmware/spine/boards/*/; do
     (cd "$board" && cargo fmt --all --check) || { echo "cargo fmt --check failed in $board"; exit 1; }
@@ -305,14 +347,15 @@ else
 fi
 
 section "the stand-ins stay on this computer"
-# turtle, sim and bench must never meet a real car on the same network and domain.
+# turtle, virtualcar and bench must never meet a real car on the same network and domain.
 python3 - <<'PY'
 import re
 import sys
 tasks = dict(re.findall(r'^([\w-]+) = \{ cmd = "([^"]*)"', open('pixi.toml').read(), re.M))
-bad = [t for t in ('turtle', 'sim', 'virtualcar', 'virtualcars', 'bench', 'bench-check', 'sim-check', 'sim-fault',
-                   'demo', 'ravensim', 'ndt-map', 'carla-car', 'laptop-bench',
-                   'barrier-watch', 'dry-run', 'jacks', 'tests-page')
+bad = [t for t in ('turtle', 'virtualcar', 'virtualcars', 'bench', 'bench-check', 'sim-check', 'sim-fault',
+                   'demo', 'ravensim', 'ndt-map', 'laptop-bench',
+                   'barrier-watch', 'dry-run', 'jacks', 'tests-page', 'nightly', 'run-all', 'lab-sim', 'profile',
+                   'latency', 'perception', 'robot', 'drone', 'hard-stop', 'showcase')
        if not tasks.get(t, '').startswith('tools/ros.sh --local ')]
 # The families that start Ravensim or drive it: each choice's line in its script.
 for script, choices in (('tools/screen.sh', ('hw-panel',)), ('tools/sim_cameras.sh', ('--ros',)),

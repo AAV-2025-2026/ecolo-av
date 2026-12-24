@@ -26,6 +26,9 @@
 //!             real wheels never stop for one), seed (11)
 //!
 //! No services, no calls. stands.launch.py (aav_stands) sets the parameters.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/stands_twin/health (DiagnosticArray, 1 Hz).
 
 use std::{
     path::PathBuf,
@@ -48,9 +51,10 @@ use ros_env::sensor_msgs::msg::{Imu, NavSatFix, NavSatStatus};
 use sim_core::math::Rot3;
 use sim_core::sim::{ImuReading, Odometry, Output, Simulator};
 use sim_core::world::{Surfaces, World};
-use stands_core::sim_settings::{TwinSettings, STEP};
+use stands_core::sim_settings::{stands_world, TwinSettings, STEP};
 use stands_core::twin::{Twin, TwinCar, Wheels};
 use stands_node::{announce_stands, header, now_ns, three};
+use watch_rclrs::Watch;
 
 /// How often the loop wakes to catch up with the clock.
 const TICK: Duration = Duration::from_millis(5);
@@ -61,6 +65,7 @@ fn main() -> Result<()> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     let node = executor.create_node("stands_twin")?;
+    let watch = Watch::new(&node)?;
     let p = Params::declare(&node)?;
 
     let world_file = PathBuf::from(p.world.get().as_ref());
@@ -71,12 +76,15 @@ fn main() -> Result<()> {
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
         .collect();
-    let world = World::load(&world_file, &models, Surfaces::Visual).with_context(|| {
-        format!(
-            "world:={} (pixi run campus --to-orin)",
-            world_file.display()
-        )
-    })?;
+    // The stands model's own gravity (9.8, RavenBody DQ10), not Ravensim's.
+    let world = World::load(&world_file, &models, Surfaces::Visual)
+        .map(stands_world)
+        .with_context(|| {
+            format!(
+                "world:={} (pixi run campus --to-orin)",
+                world_file.display()
+            )
+        })?;
     let vehicle = p.vehicle_yaml.get();
     let config = if vehicle.is_empty() {
         ActuatorConfig::default()
@@ -120,20 +128,25 @@ fn main() -> Result<()> {
     let inputs = Arc::new(Mutex::new(Inputs::default()));
     let heard = Arc::clone(&inputs);
     let odom_clock = clock.clone();
-    let _odom = node.create_subscription("/vehicle/odom", move |msg: OdometryMsg| {
-        if let Ok(mut i) = heard.lock() {
-            i.wheels
-                .heard(msg.twist.twist.linear.x, now_ns(&odom_clock));
-        }
-    })?;
+    let _odom = node.create_subscription(
+        "/vehicle/odom",
+        watch.sub("/vehicle/odom", move |msg: OdometryMsg| {
+            if let Ok(mut i) = heard.lock() {
+                i.wheels
+                    .heard(msg.twist.twist.linear.x, now_ns(&odom_clock));
+            }
+        }),
+    )?;
     let steered = Arc::clone(&inputs);
-    let _cmd =
-        node.create_subscription("/ego/actuator_cmd", move |msg: AckermannDriveStamped| {
+    let _cmd = node.create_subscription(
+        "/ego/actuator_cmd",
+        watch.sub("/ego/actuator_cmd", move |msg: AckermannDriveStamped| {
             let angle = f64::from(msg.drive.steering_angle);
             if let (true, Ok(mut i)) = (angle.is_finite(), steered.lock()) {
                 i.steer = angle;
             }
-        })?;
+        }),
+    )?;
     let out = Outputs {
         truth: node.create_publisher("/vehicle/sim/truth")?,
         imu: node.create_publisher("/vehicle/sim/imu")?,

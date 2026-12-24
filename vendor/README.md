@@ -1,13 +1,13 @@
 # vendor/: other people's source, to look things up
 
 Not ours, and not in git. Only this README and the lists are committed.
-`pixi run vendor` downloads what the lists name, at the exact commits.
+`pixi run get vendor` downloads what the lists name, at the exact commits.
 
 | List | Lands in | What's in it | Size |
 |---|---|---|---|
 | `ros2-src.repos` | `vendor/ros2-src/` | ROS 2 Jazzy's own source (`core/`), and the stock packages we use (`ecosystem/`): Nav2, robot_localization, ros_gz, twist_mux and more | about 550 MB |
 | `ros2-rust.repos` | `vendor/ros2-rust/` | rclrs (ROS in Rust), its examples, and its build tools | about 13 MB |
-| `gazebo.repos` | `vendor/gazebo/` | Gazebo Harmonic, the simulator `pixi run sim` ran until 16 Nov (Ravensim since), kept to read: 18 libraries at the releases `pixi.lock` installs, plus `ros_gz` and the DART physics engine | about 745 MB |
+| `gazebo.repos` | `vendor/gazebo/` | Gazebo Harmonic, the simulator `pixi run virtualcar` ran until 16 Nov (Ravensim since), kept to read: 18 libraries at the releases `pixi.lock` installs, plus `ros_gz` and the DART physics engine | about 745 MB |
 
 PlatformIO keeps its downloads here too, in `vendor/platformio/` (about 1.5 GB): the
 compilers and framework for today's C++ boards. `pixi run -e firmware legacy-esp32`
@@ -15,8 +15,8 @@ fills it.
 
 Espressif's QEMU lives here too, in `vendor/qemu/` (about 22 MB): the ESP32 emulator
 (GPL-2.0, a tool only, never linked into our code) and its libgcrypt (LGPL-2.1+, from
-conda-forge). `pixi run esp-qemu-tools` fills it, checked by the published SHA-256s; macOS
-on Apple silicon only so far. `pixi run esp-qemu-check` uses it (docs/esp32-bench.md).
+conda-forge). `pixi run esp qemu-tools` fills it, checked by the published SHA-256s; macOS
+on Apple silicon only so far. `pixi run esp qemu-check` uses it (docs/esp32-bench.md).
 
 ## Rules
 
@@ -61,7 +61,7 @@ itself builds and releases them.
 
 | Command | Does |
 |---|---|
-| `pixi run vendor` | downloads what's missing, at the pinned commits; leaves the rest alone |
-| `pixi run esp-qemu-tools` | downloads Espressif's QEMU and its libgcrypt into `vendor/qemu/` |
+| `pixi run get vendor` | downloads what's missing, at the pinned commits; leaves the rest alone |
+| `pixi run esp qemu-tools` | downloads Espressif's QEMU and its libgcrypt into `vendor/qemu/` |
 | `python3 tools/vendor.py --check` | says what's there, what's missing, and what's at another commit |
 | `python3 tools/vendor.py --freeze ros2-src` | pins what's checked out now, to update a list |

@@ -44,8 +44,9 @@ use embassy_sync::blocking_mutex::Mutex;
 use embassy_sync::mutex::Mutex as AsyncMutex;
 use embassy_time::{Duration, Timer};
 use esp_bootloader_esp_idf::ota_updater::OtaUpdater;
-use esp_bootloader_esp_idf::partitions::{self, PartitionType, PARTITION_TABLE_MAX_LEN};
-use esp_storage::FlashStorage;
+use esp_bootloader_esp_idf::partitions::{
+    self, FlashStorage, PartitionType, PARTITION_TABLE_MAX_LEN,
+};
 use log::{info, warn};
 use picoserve::io::Read;
 use picoserve::request::Request;
@@ -96,7 +97,14 @@ fn car() -> CarState {
 
 /// The update server, on `stack`, owning the flash.
 pub fn start(spawner: Spawner, stack: Stack<'static>, flash: esp_hal::peripherals::FLASH<'static>) {
-    match server(stack, FlashStorage::new(flash)) {
+    let flash = match FlashStorage::new(flash, esp_hal::flash::Config::default()) {
+        Ok(flash) => flash,
+        Err(e) => {
+            warn!("update: no flash driver ({e:?}); no updates");
+            return;
+        }
+    };
+    match server(stack, flash) {
         Ok(task) => spawner.spawn(task),
         Err(e) => warn!("update: its task didn't start ({e:?})"),
     }
@@ -203,6 +211,10 @@ fn flash_error(what: &str, e: partitions::Error) -> Refused {
 }
 
 /// Steps 1 to 7 (the module docs). The reply's body on success.
+#[expect(
+    clippy::result_large_err,
+    reason = "Ok is the same 256-byte reply, so a boxed Err saves nothing; the heap is the radio's"
+)]
 async fn receive<R: Read>(
     request: &mut Request<'_, R>,
     flash: &mut FlashStorage<'static>,
@@ -281,8 +293,12 @@ async fn receive<R: Read>(
                 .erase(written, written + CHUNK as u32)
                 .map_err(|e| flash_error("erase", e))?;
             Timer::after(YIELD).await;
+            // Flash takes whole 4-byte words: the last piece is padded as erased flash
+            // reads (0xFF). The read back below checks only the image's own bytes.
+            let padded = filled.next_multiple_of(4);
+            chunk[filled..padded].fill(0xFF);
             region
-                .write(written, &chunk[..filled])
+                .write(written, &chunk[..padded])
                 .map_err(|e| flash_error("write", e))?;
             Timer::after(YIELD).await;
             written += filled as u32;

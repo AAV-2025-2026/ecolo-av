@@ -8,7 +8,7 @@ Directions on the campus, without ROS: the route from one place to another (docs
     pixi run campus-route --list                             every place it knows
 
 The same graph, places and waypoints street_router uses with `router: campus`. Reads the
-site file (ros/drivers/aav_routes/config/campus_site.yaml) and its .osm (pixi run campus
+site file (ros/plan/aav_routes/config/campus_site.yaml) and its .osm (pixi run campus
 downloads it). Map data (c) OpenStreetMap contributors, ODbL.
 """
 
@@ -16,11 +16,10 @@ import argparse
 from pathlib import Path
 import sys
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'ros' / 'drivers' / 'aav_routes'))
-from aav_routes import campus_graph, osrm_route  # noqa: E402, I100
+from _source_tree import ROOT
+from aav_routes import campus_graph, osrm_route
 
-SITE = ROOT / 'ros' / 'drivers' / 'aav_routes' / 'config' / 'campus_site.yaml'
+SITE = ROOT / 'ros' / 'plan' / 'aav_routes' / 'config' / 'campus_site.yaml'
 
 
 def where(campus, text):

@@ -1,0 +1,42 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_lidar_group</name>
+  <version>0.1.0</version>
+  <description>lidar_group (Rust, rclrs): lidar_scan, voxels, things and radar_clusters in one process, with the same node names, parameters, topics and QoS as their own programs (navigation.launch.py lidar_group:=true, the default). The cloud is read once for the scan and the cubes; the cubes and the radar's clusters go to things in memory, on a thread of its own. Each node is built by its own package's node library (aav_lidar, aav_voxels, aav_things, aav_radar_clusters): no maths here.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>diagnostic_msgs</depend>
+  <depend>tf2_msgs</depend>
+  <depend>vision_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>aav_interfaces</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <!-- The same-answers test runs the four programs beside the group, and reads their
+       crates' recorded clouds from the source tree. -->
+  <test_depend>aav_lidar</test_depend>
+  <test_depend>aav_voxels</test_depend>
+  <test_depend>aav_things</test_depend>
+  <test_depend>aav_radar_clusters</test_depend>
+  <test_depend>aav_navigation</test_depend>
+  <test_depend>python3-numpy</test_depend>
+  <test_depend>python3-yaml</test_depend>
+  <test_depend>sensor_msgs_py</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

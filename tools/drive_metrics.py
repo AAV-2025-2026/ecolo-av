@@ -16,7 +16,7 @@ One leg is one navigation goal. It records, on the simulator's clock:
   goal      (x, y, yaw)             where it was sent, map frame, rad
   reached   bool                    the navigator said it succeeded
   cpu       percent or None         the follower's share of one core over the leg:
-                                    mppi_lag's, or mpc_lag_rs's with tracker:=
+                                    the MPC's (tracker:=mpc)
   amcl      [(t, x, y, yaw)]        optional: AMCL's pose (/localization/amcl/pose), a trial
   ndt       [(t, x, y, yaw)]        optional: NDT's pose (/localization/ndt/pose), a trial
   ndt_status [(t, ok, match_ms, restarts)]  optional: NDT's status, one per cloud
@@ -25,11 +25,8 @@ One leg is one navigation goal. It records, on the simulator's clock:
             per point and its raw covariance -H^-1 (before k and the floors)
   ndt_cov   (k, floor_xy m^2, floor_yaw rad^2)  optional: NDT's covariance settings
             (aav_ndt config/ndt.yaml), for the NEES of what it published
-  kiss      [(t, x, y, yaw)]        optional: KISS-ICP's odometry (/localization/kiss_icp/odom),
-                                    a trial, in its own frame (kiss_odom)
-  kiss_status [(t, match_ms, dropped)]  optional: KISS-ICP's status, one per cloud
   local     [(t, x, y, yaw)]        optional: ekf_local (/localization/odom/local), odom
-                                    frame: the odometry KISS-ICP is scored against
+                                    frame: its drift against the truth
   loops     [(t, loop_ms, loop_ms_max, missed)]  optional: the follower's status, each tick
   planned   optional: one plan asked of the planner alone before the leg, from where the
             car stood (controller_compare.py --planners, /compute_path_to_pose):
@@ -412,9 +409,9 @@ DRIFT_MIN_M = 5.0
 
 def odometry_row(name, truth, poses, min_distance=DRIFT_MIN_M):
     """
-    Return an odometry's drift, its keys starting with `name` (KISS-ICP, ekf_local).
+    Return an odometry's drift, its keys starting with `name` (ekf_local's: local).
 
-    An odometry lives in its own frame (kiss_odom, odom) and only says how far the car
+    An odometry lives in its own frame (odom) and only says how far the car
     moved, so its first pose is lined up with the truth then (position and heading), and
     each later pose is scored against the truth nearest in time:
     drift per 100 m (the last pose's gap over the distance driven, x 100; NaN under
@@ -659,17 +656,8 @@ def summary(leg):
         good = [e for ok, _, e, _ in fits if ok]
         if good:
             row['ndt_fit_mean_m'] = sum(math.hypot(e[0], e[1]) for e in good) / len(good)
-    for name in ('kiss', 'local'):
-        if leg.get(name) is not None:
-            row.update(odometry_row(name, truth, leg[name]))
-    kiss = leg.get('kiss_status')
-    if kiss:
-        times = [ms for _, ms, _ in kiss]
-        row.update({
-            'kiss_match_ms_mean': sum(times) / len(times),
-            'kiss_match_ms_max': max(times),
-            'kiss_dropped': max(d for *_, d in kiss) - min(d for *_, d in kiss),
-        })
+    if leg.get('local') is not None:
+        row.update(odometry_row('local', truth, leg['local']))
     loops = leg.get('loops')
     if loops:
         row.update({
@@ -763,7 +751,7 @@ COLUMNS = [
     ('reversals', 'Reversals', '{:d}'),
     ('reversed_m', 'Driven in reverse (m)', '{:.1f}'),
     ('clearance_m', 'Closest to the box (m)', '{:.2f}'),
-    ('cpu_percent', 'follower CPU (%): mppi_lag or mpc_lag_rs', '{:.0f}'),
+    ('cpu_percent', 'follower CPU (%): the MPC', '{:.0f}'),
     ('route_switches', 'The planner changed its route (times)', '{:d}'),
     ('plan_found', 'The planner alone: found a path', lambda v: 'yes' if v else '**no**'),
     ('plan_ms', "The planner alone: planning time (ms, its own clock: the simulator's)", '{:.0f}'),
@@ -792,16 +780,9 @@ COLUMNS = [
     ('ndt_nees_mean', "NDT's spread against its errors: NEES, mean (3 is honest)", '{:.1f}'),
 
 
-    ('kiss_drift_per_100m', 'KISS-ICP: drift (m per 100 m driven)', '{:.2f}'),
     ('local_drift_per_100m', 'ekf_local: drift (m per 100 m driven)', '{:.2f}'),
-    ('kiss_drift_max_m', 'KISS-ICP: off, worst (m, lined up at the start)', '{:.2f}'),
     ('local_drift_max_m', 'ekf_local: off, worst (m, lined up at the start)', '{:.2f}'),
-    ('kiss_heading_drift_deg', "KISS-ICP's heading: off at the end (deg)", '{:.2f}'),
     ('local_heading_drift_deg', "ekf_local's heading: off at the end (deg)", '{:.2f}'),
-    ('kiss_odom_samples', 'KISS-ICP poses', '{:d}'),
-    ('kiss_match_ms_mean', "KISS-ICP's match: mean (ms, wall clock)", '{:.1f}'),
-    ('kiss_match_ms_max', "KISS-ICP's match: worst (ms, wall clock)", '{:.1f}'),
-    ('kiss_dropped', 'KISS-ICP: clouds dropped', '{:d}'),
     ('belief_grid_mean_m', 'The EKF on the 10 Hz grid: off, mean (m)', '{:.2f}'),
     ('amcl_grid_mean_m', 'AMCL on the 10 Hz grid: off, mean (m)', '{:.2f}'),
     ('ndt_grid_mean_m', 'NDT on the 10 Hz grid: off, mean (m)', '{:.3f}'),

@@ -52,7 +52,16 @@ def context_for(launch_file, **args):
 
 
 def started(launch_file, **args):
-    """Return every (package, executable, name) the launch would start, includes opened."""
+    """
+    Return every (package, executable, name) the launch would start, includes opened.
+
+    Each navigation part as its own node (nav_group:=false), unless the test says: these
+    tests ask which follower a car file picks, and the group (the default since 15 Dec)
+    holds the follower inside one program (test_the_group_holds_the_follower_by_default).
+    nav_group=None leaves it to the launch file's own default.
+    """
+    args.setdefault('nav_group', 'false')
+    args = {k: v for k, v in args.items() if v is not None}  # None: the launch's own default
     context = context_for(launch_file, **args)
     return node_set(launch_file.launch_setup(context), context)
 
@@ -75,8 +84,8 @@ def test_the_virtual_car_file_starts_the_same_nodes(monkeypatch, nobody_there, s
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     without = started(SIM, stack=stack)
     with_file = started(SIM, stack=stack, car_file=car_file.default_path('virtual'))
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in without
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') in without
+    assert ('aav_mpc', 'mpc', 'mpc') in without      # the default follower since 13 Dec
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in without
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
     assert without - with_file == set()
@@ -86,10 +95,21 @@ def test_the_real_car_file_starts_the_same_nodes_on_the_orin(monkeypatch, nobody
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
     without = started(CAR, machine='orin')
     with_file = started(CAR, machine='orin', car_file=car_file.default_path('real'))
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in without
+    assert ('aav_mpc', 'mpc', 'mpc') in without
     assert ('robot_localization', 'ekf_node', 'ekf_global') in without
     assert with_file - without == {ANNOUNCER}
     assert without - with_file == set()
+
+
+def test_the_group_holds_the_follower_by_default(monkeypatch, nobody_there):
+    # nav_group:=true, the default in the sim and on the car since 15 Dec (TODO 23): the
+    # follower runs inside aav_nav_group, not as a program of its own.
+    monkeypatch.setenv('ROS_DOMAIN_ID', '42')
+    for nodes in (started(SIM, nav_group='true'), started(CAR, machine='orin', nav_group='true')):
+        assert ('aav_mpc', 'mpc', 'mpc') not in nodes
+        assert any(n[:2] == ('aav_nav_group', 'nav_group') for n in nodes)
+    for nodes in (started(SIM, nav_group=None), started(CAR, machine='orin', nav_group=None)):
+        assert any(n[:2] == ('aav_nav_group', 'nav_group') for n in nodes)
 
 
 def a_car_file(tmp_path, kind, slots):
@@ -98,9 +118,10 @@ def a_car_file(tmp_path, kind, slots):
     return str(path)
 
 
+# The follower slot: the MPC, the only one since 15 Dec.
 MPC_FOLLOWER = """  follower:
-    part: mpc_lag_rs
-    allowed: [mppi_lag, mpc_lag_rs]
+    part: mpc
+    allowed: [mpc]
     switch: tracker
     launch: aav_navigation/part_follower.launch.py
     topics: [/cmd_vel_nav]
@@ -111,14 +132,10 @@ def test_a_car_files_part_reaches_the_launch_and_a_typed_switch_wins(
         monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
     path = a_car_file(tmp_path, 'virtual', MPC_FOLLOWER)
-    nodes = started(SIM, car_file=path)
-    assert ('aav_mpc_lag', 'mpc_lag_rs', 'mpc_lag_rs') in nodes
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') not in nodes
-    typed = started(SIM, car_file=path, tracker='mppi_lag')
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in typed
-    # A level typed by hand counts as typed: it wins over the car file too.
-    by_level = started(SIM, car_file=path, steer='mppi_lag')
-    assert ('aav_mppi_lag', 'mppi_lag', 'mppi_lag') in by_level
+    assert ('aav_mpc', 'mpc', 'mpc') in started(SIM, car_file=path)
+    # A typed switch is checked as the car file's would be: MPPI went on 15 Dec.
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(SIM, car_file=path, tracker='mppi')
 
 
 def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
@@ -130,30 +147,36 @@ def test_the_gps_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     launch: aav_sim_models/part_gps.launch.py
     topics: [/sensors/gps/fix]
 """)
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') not in started(SIM, car_file=path)
-    assert ('aav_sim_models', 'sim_gps', 'sim_gps') in started(SIM, car_file=path,
-                                                               gps_part='real')
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') not in started(SIM, car_file=path)
+    assert ('aav_sim_nodes', 'sim_gps', 'sim_gps') in started(
+        SIM, car_file=path, gps_part='real')
 
 
 def test_a_car_file_may_set_only_a_switch_left_to_it(monkeypatch, tmp_path, nobody_there):
     monkeypatch.setenv('ROS_DOMAIN_ID', '61')
-    path = a_car_file(tmp_path, 'virtual', """  radar:
+    # The radar's and the cameras' switches are slots' since RavenBody steps 4 and 9; the
+    # chase camera's is not.
+    path = a_car_file(tmp_path, 'virtual', """  chase:
     part: 'on'
     allowed: ['on']
-    switch: radar
+    switch: chase_camera
     launch: aav_sim_models/part_gps.launch.py
-    topics: [/sensors/radar/points]
+    topics: [/vehicle/sim/chase_camera/image_raw]
 """)
-    with pytest.raises(ValueError, match='radar:=, which sim.launch.py does not take'):
+    with pytest.raises(ValueError, match='chase_camera:=, which sim.launch.py does not take'):
         started(SIM, car_file=path)
 
 
-def test_the_real_car_keeps_its_one_follower(monkeypatch, tmp_path, nobody_there):
+def test_the_real_car_runs_the_mpc(monkeypatch, tmp_path, nobody_there):
+    # The MPC alone since 15 Dec (its MPPI fallback went).
     monkeypatch.setenv('ROS_DOMAIN_ID', '42')
-    with pytest.raises(ValueError, match='the car runs mppi_lag only'):
-        started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
-    with pytest.raises(ValueError, match='the car runs mppi_lag only'):
-        started(CAR, machine='orin', tracker='mpc_lag_rs')
+    nodes = started(CAR, machine='orin', car_file=a_car_file(tmp_path, 'real', MPC_FOLLOWER))
+    assert ('aav_mpc', 'mpc', 'mpc') in nodes
+    assert ('aav_mpc', 'mpc', 'mpc') in started(CAR, machine='orin')
+    with pytest.raises(ValueError, match='tracker:=mppi'):
+        started(CAR, machine='orin', tracker='mppi')
+    with pytest.raises(ValueError, match='tracker:=pid'):
+        started(CAR, machine='orin', tracker='pid')
 
 
 def test_imu_false_turns_the_imu_off_on_the_car():
@@ -168,8 +191,7 @@ def names(nodes):
 
 
 def test_each_part_launch_file_starts_its_slot_alone():
-    assert names(part(FOLLOWER)) == ['mppi_lag']
-    assert names(part(FOLLOWER, tracker='mpc_lag_rs')) == ['mpc_lag_rs']
+    assert names(part(FOLLOWER)) == ['mpc']
     assert names(part(GPS)) == ['sim_gps']
     assert names(part(GPS, gps_part='world')) == ['sim_gps']
     assert names(part(GPS, gps_part='off')) == []
@@ -195,8 +217,9 @@ def part_parameters(launch_file, **args):
 
 def test_the_imu_part_has_todays_covariances_without_a_model_file():
     # Physics and sensor parts, step 1 (G9): no model file, sim_imu's own covariances.
+    # `watch`: the watcher, on by default since 23 Dec (aav_watch).
     plain = part_parameters(IMU)
-    assert set(plain) == {'imu_x', 'use_sim_time'}
+    assert set(plain) == {'imu_x', 'use_sim_time', 'watch'}
     model = car_file.sensor_models.config_path('imu_yahboom')
     measured = part_parameters(IMU, model_file=model, model_rate='200.0',
                                model_noise='{gyro_white: 0.01}')
@@ -225,9 +248,9 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     # keeper:=true (step 3): the swappable slots are left to the keeper; the rest stays.
     without = started(SIM)
     with_keeper = started(SIM, keeper='true')
-    assert without - with_keeper == {('aav_sim_models', 'sim_gps', 'sim_gps'),
-                                     ('aav_sim_models', 'sim_imu', 'sim_imu'),
-                                     ('aav_mppi_lag', 'mppi_lag', 'mppi_lag')}
+    assert without - with_keeper == {('aav_sim_nodes', 'sim_gps', 'sim_gps'),
+                                     ('aav_sim_nodes', 'sim_imu', 'sim_imu'),
+                                     ('aav_mpc', 'mpc', 'mpc')}
     assert with_keeper - without == {KEEPER}
     params = keeper_parameters(SIM, keeper='true')
     assert params['car_file'] == os.path.abspath(car_file.default_path('virtual'))
@@ -235,15 +258,15 @@ def test_with_the_keeper_it_starts_the_gps_and_the_follower_instead():
     # The same arguments the launch would have given the part's launch file.
     assert 'gps gps_part:=real' in entries and 'gps use_sim_time:=true' in entries
     assert 'imu imu_part:=sim' in entries and 'imu use_sim_time:=true' in entries
-    assert 'follower tracker:=mppi_lag' in entries
+    assert 'follower tracker:=mpc' in entries
     assert 'follower use_sim_time:=true' in entries
     assert not any(e.startswith('localization ') for e in entries)
 
 
 def test_with_the_keeper_a_typed_part_reaches_it():
-    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc_lag_rs')
+    params = keeper_parameters(SIM, keeper='true', gps_part='world', tracker='mpc')
     assert 'gps gps_part:=world' in params['arguments']
-    assert 'follower tracker:=mpc_lag_rs' in params['arguments']
+    assert 'follower tracker:=mpc' in params['arguments']
 
 
 def test_no_keeper_without_navigation_holds_only_the_gps():
@@ -324,13 +347,31 @@ def test_measured_gives_the_virtual_cars_gps_component(monkeypatch, nobody_there
     simulator = node_parameters(SIM, 'simulator', sensor_noise='measured',
                                 **{'gps_model.white': '0.6'})
     assert set(GPS_MODEL) <= set(simulator)
-    assert (simulator['gps_rate'], simulator['gps_seed']) == (5.0, 12)
+    assert (simulator['gps_rate'], simulator['gps_seed']) == (10.0, 12)
     assert simulator['gps_model.white'] == 0.6          # typed wins
-    assert simulator['gps_model.drift_tau'] == 300.0    # gps_ublox.yaml's
+    assert simulator['gps_model.drift_tau'] == 300.0    # neo_m9n.yaml's
     assert len(simulator['gps_model.sky_elevations']) == 2
     # sim_gps passes the simulator's covariance on: it takes no new parameter.
     assert set(node_parameters(SIM, 'sim_gps', sensor_noise='measured')) == set(
         node_parameters(SIM, 'sim_gps'))
+
+
+def test_measured_gives_the_lidar_radar_and_wheels_their_components(
+        monkeypatch, nobody_there):
+    # RavenBody step 4: plain gives none of them; measured each from its slot.
+    plain = node_parameters(SIM, 'simulator', world='road')
+    assert not any(k.startswith(('lidar_model', 'radar_model', 'wheels_', 'lidar_comp',
+                                 'radar_comp')) for k in plain)
+    assert (plain['lidar'], plain['radar']) == (True, True), 'today: both on'
+    monkeypatch.setenv('ROS_DOMAIN_ID', '61')
+    simulator = node_parameters(SIM, 'simulator', sensor_noise='measured', world='road')
+    assert simulator['lidar_component'] and simulator['radar_component']
+    assert simulator['lidar_model.dropout_base'] == 0.01        # vlp16.yaml's
+    assert simulator['wheels_model.counts_per_rev'] == 8.0      # vehicle.yaml's
+    ideal = node_parameters(SIM, 'simulator', sensor_noise='measured', world='road',
+                            wheels_part='ideal')
+    assert not any(k.startswith('wheels_') for k in ideal)
+    assert node_parameters(SIM, 'simulator', world='road', lidar='false')['lidar'] is False
 
 
 def test_a_typed_imu_model_number_wins(monkeypatch, nobody_there):
@@ -353,9 +394,9 @@ def test_the_imu_slot_can_be_left_empty(monkeypatch, tmp_path, nobody_there):
     launch: aav_sim_models/part_imu.launch.py
     topics: [/sensors/imu/data_raw]
 """)
-    assert ('aav_sim_models', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
-    assert ('aav_sim_models', 'sim_imu', 'sim_imu') in started(SIM, car_file=path,
-                                                               imu_part='sim')
+    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') not in started(SIM, car_file=path)
+    assert ('aav_sim_nodes', 'sim_imu', 'sim_imu') in started(
+        SIM, car_file=path, imu_part='sim')
 
 
 def test_the_real_car_file_refuses_a_component(monkeypatch, tmp_path, nobody_there):

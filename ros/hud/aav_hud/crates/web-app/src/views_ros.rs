@@ -8,9 +8,13 @@
 //! | always | sub | `/localization/odom/global` (map: the pose) | nav_msgs/Odometry |
 //! | selected | sub | `/localization/odom/local` (odom: to move the things onto the map) | nav_msgs/Odometry |
 //! | selected | sub | `/plan` (map) | nav_msgs/Path |
-//! | selected | sub | `/world/things` (odom) | aav_interfaces/Things |
+//! | selected | sub | `/world/things`, `/world/virtual/things` (odom; the second only with `virtual_things:=true`): drawn as one list | aav_interfaces/Things |
+//! | selected | sub | `/ego/trace` (base_link; best-effort, keep last 1): the trajectory line's faint line | nav_msgs/Path |
+//! | selected | sub | `/ego/ahead`, `/drivers/nav/behaviour/state` (best-effort, keep last 1): its stop and its colour | diagnostic_msgs/DiagnosticStatus |
 //! | selected | sub | `/vehicle/sim/entities`, `/vehicle/sim/entity_poses` (reliable, transient local; a virtual car's Ravensim: the other cars' bodies) | MarkerArray, PoseArray |
 //! | attached | sub | `/perception/voxels/cubes` (base_link) | sensor_msgs/PointCloud2 |
+//! | attached | sub | `/perception/voxel_map/lod` (reliable, depth 1, base_link: x y z size level ground) | sensor_msgs/PointCloud2 |
+//! | attached | sub | `/perception/voxel_map/new` (reliable, depth 1, base_link: x y z; only with a baked background): the lod's cubes holding one go out new, orange | sensor_msgs/PointCloud2 |
 //! | attached | sub | `/sensors/lidar/points` (best-effort, keep last 1; `lidar_link`, moved to base_link by `vehicle.yaml`'s mount) | sensor_msgs/PointCloud2 |
 //! | attached, asked | sub | a real car's `/perception/camera/<c>/preview/compressed` (best-effort, keep last 1), or a virtual car's `/sensors/camera/<c>/image_raw` (reliable, keep last 1, on this computer: the contract's note) | CompressedImage, Image |
 //! | attached | sub | the info pages' topics: feed-ros's `Which::Wire`, watch only (`config/dev_window.yaml`'s names but the cubes, the road, the picture, the grids and the truth) | (many) |
@@ -39,6 +43,7 @@ use cloud_view::{CloudView, Field};
 use rclrs::*;
 use ros_env::{
     aav_interfaces::msg::Things,
+    diagnostic_msgs::msg::DiagnosticStatus,
     geometry_msgs::msg::PoseArray,
     nav_msgs::msg::{Odometry, Path},
     sensor_msgs::msg::{CompressedImage, Image, PointCloud2},
@@ -76,8 +81,8 @@ fn planar(m: &Odometry) -> Planar {
 }
 
 /// A cloud's x, y and z, finite or not (the frames drop what isn't).
-fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
-    let view = CloudView {
+fn view_of(m: &PointCloud2) -> CloudView<'_> {
+    CloudView {
         fields: m
             .fields
             .iter()
@@ -94,8 +99,33 @@ fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
         row_step: m.row_step,
         is_bigendian: m.is_bigendian,
         data: &m.data,
-    };
-    cloud_view::xyz(&view)
+    }
+}
+
+/// The voxel map's rows: x, y, z, size, level, ground (none if one of the first five is
+/// missing; ground 0 from a node that sends no ground field).
+fn lod_rows(m: &PointCloud2) -> Vec<[f32; 6]> {
+    let view = view_of(m);
+    let six = cloud_view::read_columns(&view, &["x", "y", "z", "size", "level", "ground"]);
+    let rows = six.or_else(|_| {
+        cloud_view::read_columns(&view, &["x", "y", "z", "size", "level"]).map(|rows| {
+            rows.into_iter()
+                .map(|mut r| {
+                    r.push(0.0);
+                    r
+                })
+                .collect()
+        })
+    });
+    rows.unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| <[f64; 6]>::try_from(r).ok())
+        .map(|r| r.map(|v| v as f32))
+        .collect()
+}
+
+fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
+    cloud_view::xyz(&view_of(m))
         .map(|points| {
             points
                 .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
@@ -105,7 +135,7 @@ fn xyz(m: &PointCloud2) -> Vec<[f32; 3]> {
 }
 
 /// The subscriptions a hub is fed by; dropped, they go.
-pub struct Kept(#[allow(dead_code)] Vec<Box<dyn std::any::Any + Send + Sync>>);
+pub struct Kept(#[expect(dead_code)] Vec<Box<dyn std::any::Any + Send + Sync>>);
 
 /// Which QoS each topic gets: today's (the page's own car), or a watch-only plan's.
 pub type Qos<'a> = &'a dyn Fn(&'static str) -> QoSProfile;
@@ -118,6 +148,8 @@ pub fn own_qos(topic: &'static str) -> QoSProfile {
         "/vehicle/sim/entities" | "/vehicle/sim/entity_poses" => {
             depth1.reliable().transient_local()
         }
+        // As the HUD reads them: best-effort hears a reliable writer too.
+        "/ego/trace" | "/ego/ahead" | "/drivers/nav/behaviour/state" => depth1.best_effort(),
         _ => depth1,
     }
 }
@@ -163,26 +195,73 @@ pub fn subscribe(
             hear(&v, Heard::Plan(xy));
         },
     )?));
+    // The trajectory line (TODO 16): the car model's next 2 s, its stop, its colour.
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/ego/trace".qos(qos("/ego/trace")),
+        move |m: Path| {
+            let xy = m
+                .poses
+                .iter()
+                .map(|p| [p.pose.position.x, p.pose.position.y])
+                .collect();
+            hear(&v, Heard::Trace(xy));
+        },
+    )?));
+    let values = |m: &DiagnosticStatus| -> Vec<(String, String)> {
+        m.values
+            .iter()
+            .map(|kv| (kv.key.clone(), kv.value.clone()))
+            .collect()
+    };
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/ego/ahead".qos(qos("/ego/ahead")),
+        move |m: DiagnosticStatus| {
+            let kv = values(&m);
+            let pairs = kv.iter().map(|(k, x)| (k.as_str(), x.as_str()));
+            let summary = hud_core::ahead::Summary::from_status(m.level, &m.message, pairs);
+            hear(&v, Heard::Ahead(summary));
+        },
+    )?));
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/drivers/nav/behaviour/state".qos(qos("/drivers/nav/behaviour/state")),
+        move |m: DiagnosticStatus| {
+            let kv = values(&m);
+            let pairs = kv.iter().map(|(k, x)| (k.as_str(), x.as_str()));
+            hear(
+                &v,
+                Heard::Planner(hud_core::behaviour::Report::from_values(pairs)),
+            );
+        },
+    )?));
+    // The real things and, with virtual_things:=true, the P2P world's (ids from 1,000,000):
+    // the trajectory line's capsule is whichever the car controls for.
+    let heard = |m: Things| -> Vec<HeardThing> {
+        m.things
+            .into_iter()
+            .map(|t| HeardThing {
+                id: t.id,
+                kind: t.kind,
+                x: f64::from(t.x),
+                y: f64::from(t.y),
+                vx: f64::from(t.vx),
+                vy: f64::from(t.vy),
+                length: f64::from(t.length),
+                width: f64::from(t.width),
+            })
+            .collect()
+    };
     let v = Arc::clone(views);
     kept.push(Box::new(node.create_subscription(
         "/world/things".qos(qos("/world/things")),
-        move |m: Things| {
-            let list = m
-                .things
-                .into_iter()
-                .map(|t| HeardThing {
-                    id: t.id,
-                    kind: t.kind,
-                    x: f64::from(t.x),
-                    y: f64::from(t.y),
-                    vx: f64::from(t.vx),
-                    vy: f64::from(t.vy),
-                    length: f64::from(t.length),
-                    width: f64::from(t.width),
-                })
-                .collect();
-            hear(&v, Heard::Things(list));
-        },
+        move |m: Things| hear(&v, Heard::Things(heard(m))),
+    )?));
+    let v = Arc::clone(views);
+    kept.push(Box::new(node.create_subscription(
+        "/world/virtual/things".qos(qos("/world/virtual/things")),
+        move |m: Things| hear(&v, Heard::VirtualThings(heard(m))),
     )?));
     if entities {
         let names = Arc::new(Mutex::new(Vec::<Option<String>>::new()));
@@ -244,7 +323,7 @@ pub struct Attached {
     cameras_kind: Cameras,
     rules: feed_ros::Rules,
     topics: feed_ros::Topics,
-    /// The voxels' QoS: the plan's, or the page's own as before.
+    /// The voxels' and the voxel map's QoS: the plan's (best-effort when watch-only), or the page's own.
     voxels_qos: QoSProfile,
     /// The lidar's mount on the car (`vehicle.yaml`): its points into base_link.
     mount: [f32; 3],
@@ -323,7 +402,7 @@ impl Attached {
         Ok(())
     }
 
-    /// The voxels and the lidar.
+    /// The voxels, the voxel map and the lidar.
     fn streams(
         &self,
         node: &Node,
@@ -336,6 +415,24 @@ impl Attached {
                 v.lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .hear(Heard::Voxels(xyz(&m)), Instant::now());
+            },
+        )?;
+        let v = Arc::clone(hub);
+        let voxel_map = node.create_subscription(
+            "/perception/voxel_map/lod".qos(self.voxels_qos),
+            move |m: PointCloud2| {
+                v.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hear(Heard::VoxelMap(lod_rows(&m)), Instant::now());
+            },
+        )?;
+        let v = Arc::clone(hub);
+        let voxel_map_new = node.create_subscription(
+            "/perception/voxel_map/new".qos(self.voxels_qos),
+            move |m: PointCloud2| {
+                v.lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .hear(Heard::VoxelMapNew(xyz(&m)), Instant::now());
             },
         )?;
         let (v, mount) = (Arc::clone(hub), self.mount);
@@ -368,7 +465,12 @@ impl Attached {
                     .hear(Heard::Lidar { points, stamp }, now);
             },
         )?;
-        Ok(vec![Box::new(voxels), Box::new(lidar)])
+        Ok(vec![
+            Box::new(voxels),
+            Box::new(voxel_map),
+            Box::new(voxel_map_new),
+            Box::new(lidar),
+        ])
     }
 
     /// One camera's subscription.

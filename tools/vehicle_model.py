@@ -13,24 +13,22 @@ Run it with pixi run python3 tools/vehicle_model.py [options] (no pixi task):
     --lqi                 TODO 3: the speed LQI's gains, as the Rust constants (paste
                           into speed_loop.rs)
 
-The maths: ros/ego/aav_ego/aav_ego/vehicle_model.py. The page: docs/vehicle-model.md.
+The maths: ros/control/aav_ego/aav_ego/vehicle_model.py. The page: docs/vehicle-model.md.
 The figures go to docs/img/vehicle-model-*.png, drawn with matplotlib (in Pixi's default
 environment, through ROS's rqt); without it, the tables only. No ROS needed.
 """
 
 import argparse
+import importlib.util
 import math
 from pathlib import Path
 import re
 import sys
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'ros' / 'ego' / 'aav_ego'))
-sys.path.insert(0, str(ROOT / 'ros' / 'bringup' / 'aav_description'))
-
-from aav_description import car_model as am  # noqa: E402, I100
-from aav_ego import vehicle_model as vm  # noqa: E402
-import numpy as np  # noqa: E402
+from _source_tree import ROOT
+from aav_description import car_model as am
+from aav_ego import vehicle_model as vm
+import numpy as np
 
 VEHICLE_YAML = ROOT / 'ros/bringup/aav_description/config/vehicle.yaml'
 # Ravensim's car behind the actuator model (sim-core's TwistFollower): its steering lag.
@@ -440,9 +438,7 @@ def main(argv=None):
     print()
     if args.no_figures:
         return 0
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError:
+    if importlib.util.find_spec('matplotlib') is None:
         print('no matplotlib here: the tables only (under pixi run, matplotlib is there)')
         return 0
     for f in figures(model, Path(args.out)):

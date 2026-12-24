@@ -75,7 +75,7 @@ jobs:
     # !cancelled(): runs even if the job changes failed (then the full run)
     if: ${{ !cancelled() && github.event_name != 'schedule' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.repository != 'AAV-2025-2026/ecolo-av') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 140
     env:
       DOCS_ONLY: ${{ needs.changes.outputs.docs_only }}
     steps:
@@ -125,11 +125,12 @@ jobs:
           rm -rf build/*/target/*/build/rclrs-* build/*/target/*/.fingerprint/rclrs-* \
                  build/*/target/*/build/rosidl_runtime_rs-* \
                  build/*/target/*/.fingerprint/rosidl_runtime_rs-*
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
         if: env.DOCS_ONLY != 'true'
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: Save the Rust cache, even if a later step fails
         if: always() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -142,6 +143,23 @@ jobs:
             build/*/target
             !**/target/*/incremental
           key: rust-${{ runner.arch }}-${{ runner.os }}-${{ hashFiles('**/Cargo.lock', 'pixi.lock') }}
+      # The contract on a live graph (TODO 19, T1.6): Ravensim's road world headless, no
+      # cameras (no GPU here), our whole stack up, then check_graph.py --profile road
+      # against docs/interfaces.yaml. A renamed or retyped topic fails the pull request
+      # here, not only the night's sim job. No drive, no sensor checks: 16 s on a Mac
+      # (14 Dec), so a minute or so here. Before the tests, so it answers first.
+      - name: The contract on a live graph (sim-check --no-cameras --contract-only)
+        if: env.DOCS_ONLY != 'true'
+        timeout-minutes: 10
+        env:
+          AAV_SIM_LOG: ${{ github.workspace }}/sim-logs/aav-sim-check-contract.log
+          ROS_LOG_DIR: ${{ github.workspace }}/sim-logs/ros-contract
+        run: |
+          mkdir -p sim-logs
+          pixi run --locked sim-check --no-cameras --contract-only 2>&1 | tee sim-logs/contract.log
+      - name: The contract's failures as annotations
+        if: failure() && hashFiles('sim-logs/contract.log') != '' && hashFiles('test.log') == ''
+        run: python3 tools/ci_annotate.py --sim sim-logs/contract.log sim-logs/aav-sim-check-contract.log
       # No cache for tools/test.sh's Rust folder (target/tests) here, only in arm (8 Dec).
       # On 8 Dec this job's tests took 27.2 min with it and 26.3 min without: it saved
       # nothing, and its 1.9 GB took the four Rust caches to 11.6 GB, past GitHub's 10 GB,
@@ -188,7 +206,7 @@ jobs:
   mac:
     if: (github.event_name == 'schedule' && github.repository == 'AAV-2025-2026/ecolo-av') || github.event_name == 'workflow_dispatch'
     runs-on: macos-15
-    timeout-minutes: 120
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v5
       - name: Install Pixi
@@ -216,10 +234,11 @@ jobs:
           echo "RUSTC_WRAPPER=$HOME/.pixi/bin/sccache" >> "$GITHUB_ENV"
           echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"
           echo "SCCACHE_CACHE_SIZE=6G" >> "$GITHUB_ENV"
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: sccache's hits after the build
         if: always()
@@ -263,7 +282,7 @@ jobs:
     # Skipped for a docs-only change; !cancelled(): runs even if changes failed.
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' && github.event_name != 'schedule' && (github.event_name != 'push' || github.ref == 'refs/heads/main' || github.repository != 'AAV-2025-2026/ecolo-av') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 120
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v5
       - name: Install Pixi
@@ -309,10 +328,11 @@ jobs:
           rm -rf build/*/target/*/build/rclrs-* build/*/target/*/.fingerprint/rclrs-* \
                  build/*/target/*/build/rosidl_runtime_rs-* \
                  build/*/target/*/.fingerprint/rosidl_runtime_rs-*
-      # The build on its own, with its own limit, so the tests keep their full 60 min.
+      # The build on its own, with its own limit (60 min: 34 and over 45 after the 20 Dec
+      # crate updates on a cold cache), so the tests keep their full 60 min.
       # pixi run test builds again first, but then nothing has changed (a minute or two).
       - name: pixi run build
-        timeout-minutes: 45
+        timeout-minutes: 60
         run: pixi run --locked build 2>&1 | tee build.log
       - name: Save the Rust cache, even if a later step fails
         if: always() && github.ref == 'refs/heads/main' && steps.rust-cache.outputs.cache-hit != 'true'
@@ -495,8 +515,8 @@ jobs:
           ~/aav-jazzy/aav.sh ros2 pkg list > pkgs.txt
           echo "$(grep -c '^aav' pkgs.txt) of our packages installed"
           # The Rust nodes the car runs by default (16 Nov) too, not only the screens.
-          for pkg in aav_bringup aav_hud aav_spine_bridge aav_ego_rs aav_behaviour_rs \
-                     aav_watchdog_rs aav_localization_health_rs; do
+          for pkg in aav_bringup aav_hud aav_spine aav_ego aav_behaviour \
+                     aav_watchdog aav_localization_health; do
             if ! grep -qx "$pkg" pkgs.txt; then
               echo "::error title=car kit::$pkg isn't installed"
               exit 1

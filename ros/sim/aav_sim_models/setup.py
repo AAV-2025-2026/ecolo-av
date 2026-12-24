@@ -22,7 +22,14 @@ setup(
         ('share/' + package_name + '/launch', glob('launch/*.launch.py')),
         ('share/' + package_name + '/worlds', glob('worlds/*.sdf') + glob('worlds/*.lanes.yaml')),
         *tree('worlds/proving_ground'),
+        # The road world's trees (tools/road_world.py).
+        *tree('worlds/road'),
+        # The lot world's trees (tools/lot_world.py): RUN ALL's lot.
+        *tree('worlds/lot'),
+        # The road world's lane layer (a tiles folder of its own: the lane layer plan, step 6).
+        *tree('worlds/road.lanemap'),
         *tree('models'),
+        *tree('robots'),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -33,13 +40,6 @@ setup(
     extras_require={'test': ['pytest']},
     entry_points={
         'console_scripts': [
-            'sim_adapter = aav_sim_models.sim_adapter:main',
-            'sim_imu = aav_sim_models.sim_imu:main',
-            'sim_gps = aav_sim_models.sim_gps:main',
-            'sim_radar = aav_sim_models.sim_radar:main',
-            'sim_camera_relay = aav_sim_models.sim_camera_relay:main',
-            'sim_lidar_relay = aav_sim_models.sim_lidar_relay:main',
-            'sim_esp32 = aav_sim_models.sim_esp32:main',
             'truth_localizer = aav_sim_models.truth_localizer:main',
         ],
     },

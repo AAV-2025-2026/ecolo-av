@@ -29,8 +29,8 @@ camera picture ─► rows below the horizon, 480 x 144 ─► the model (ONNX R
 | `crates/ufld-core` | the crop and scale (Pillow's, to the grey level), decoding, the ground, the lane; the model through `onnx-session` (feature `ort`) | no: `cargo test` |
 | `crates/ufld-node` | the node, binary `lane_finder` | yes (rclrs 0.8) |
 
-It shares `lane-core` (`aav_lane_finder_rs`: the lens, the mount, `fit_line`, `lane_from`)
-and `onnx-session` (`aav_detector_rs`: the provider, Core ML's cache, the coverage).
+It shares `lane-core` (`aav_lane_finder`: the lens, the mount, `fit_line`, `lane_from`)
+and `onnx-session` (`aav_detector`: the provider, Core ML's cache, the coverage).
 
 ### Node `lane_finder` (learned)
 

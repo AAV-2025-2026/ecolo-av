@@ -1,0 +1,34 @@
+[workspace]
+resolver = "2"
+# route-core: street_router's logic without ROS (route.py, osrm_route.py and
+#   campus_graph.py, ported; tests/vectors.json from gen_vectors.py): cargo test -p route-core
+# router-node: the ROS node (rclrs), binary `street_router`. colcon builds it through
+#   CMakeLists.txt.
+members = ["crates/route-core", "crates/router-node"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+# Clippy's pedantic lints we keep, as in every Rust package (aav_imu_yahboom's Cargo.toml).
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+# rclrs 0.8.0 and one fix, from Ben's fork, until ros2-rust releases it: a wait rcl_wait
+# ends early waits again (issue 741; docs/languages.md, "rclrs from Ben's fork"). Every
+# workspace that builds rclrs has this block, the same rev: tools/tests/test_rclrs_patch.py.
+[patch.crates-io]
+rclrs = { git = "https://github.com/zander1976/ros2_rust", rev = "a3aedca26f26486b571657f0537dbc8712952c11" }
+
+# A panic ends the program at once, loudly (its message on stderr): the watchdogs see it
+# gone and stop the car (navigation's nodes respawn). Never a node living on with a dead
+# thread (Ben, 22 Dec; rclrs #613).
+[profile.release]
+panic = "abort"

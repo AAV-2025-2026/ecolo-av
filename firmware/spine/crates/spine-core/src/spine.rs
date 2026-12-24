@@ -118,7 +118,7 @@ pub const ESTOP_STEERING: EstopSteering = EstopSteering::Hold;
 pub const IDLE_BRAKE: f32 = 0.0;
 
 /// The fastest the car may go forward (m/s), whoever drives, the RC transmitter too. The
-/// same as `ros/ego/aav_ego/config/ego.yaml`'s `max_speed` (Arsh, 6 Nov, T3.6): raise them
+/// same as `ros/control/aav_ego/config/ego.yaml`'s `max_speed` (Arsh, 6 Nov, T3.6): raise them
 /// together, per the test plan. test_vehicle.py checks they match.
 pub const MAX_SPEED: f32 = 1.0;
 
@@ -1286,13 +1286,20 @@ mod tests {
     }
 
     #[test]
-    fn lost_commands_brake_and_latch() {
+    fn lost_commands_brake_and_latch_at_the_timeout_not_later() {
         let mut car = Car::new();
         car.arm();
         car.drive(1.0, 0.0, true, 20);
+        // Silence a tick short of the 100 ms timeout: still driving (each tick is 10 ms).
         let mut out = car.tick(Inputs::default());
-        for _ in 0..25 {
-            out = car.tick(Inputs::default()); // 250 ms of silence
+        for _ in 0..8 {
+            out = car.tick(Inputs::default());
+        }
+        assert_eq!(out.faults & faults::CMD_TIMEOUT, 0, "{out:?}");
+        // Past it: full brake, throttle off, latched (audit 23 Dec: the test asserted only
+        // after 250 ms, so 240 ms would have passed it).
+        for _ in 0..3 {
+            out = car.tick(Inputs::default());
         }
         assert_eq!(out.brake, 1.0);
         assert_eq!(out.throttle.get(), 0.0);
@@ -2816,7 +2823,9 @@ mod tests {
             measured_speed: 1.3,
             ..Default::default()
         });
-        assert_eq!((out.throttle.get(), out.brake), (0.0, 0.5));
+        // At least the overspeed brake; the loop's own, on 0.8 m/s too fast, is harder.
+        assert_eq!(out.throttle.get(), 0.0);
+        assert!(out.brake >= 0.5, "{out:?}");
     }
 
     #[test]

@@ -7,7 +7,7 @@ each? PASS, WARN or FAIL per model (TODO 243, docs/onnx.md).
 
     pixi run measure onnx                    (the ml environment: ONNX Runtime, PyTorch)
     pixi run measure onnx --runs 50 --json log/onnx.json
-    pixi run measure onnx --models diffusion --no-torch
+    pixi run measure onnx --models lanes --no-torch
 
 For each model file there is (the float32 one and its _fp16 twin; a missing one is
 SKIP), on each provider this ONNX Runtime has (the CPU; Core ML on a Mac; TensorRT and
@@ -28,9 +28,6 @@ CUDA where built in):
 The tolerances (the same for FP16 as for float32):
   detector   every box over 0.5 has a twin of its label: IoU >= 0.95, score within 0.02
              (tools/onnx_check.py's rule), on detector-core's 7 test pictures
-  diffusion  16 paths on 10 made-up plans (a lot with boxes, training/measure.py's), in
-             the map: each point within 0.10 m, each heading within 0.05 rad, and
-             99 % of the points in the same gear
   lanes      the learned lane finder (TODO 262b) on lane-core's Ravensim frames and 30
              held-out pictures (models/lane-data): 98 % of the row decisions (a line or
              not) the same, and each line's column within 3 px (half a cell)
@@ -51,16 +48,11 @@ import time
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
-DIFFUSION = ROOT / 'ros' / 'drivers' / 'aav_diffusion_planner'
-sys.path.insert(0, str(ROOT / 'tools'))
-sys.path.insert(0, str(DIFFUSION))
-sys.path.insert(0, str(DIFFUSION / 'training'))
 
 PROVIDERS = {'cpu': 'CPUExecutionProvider', 'coreml': 'CoreMLExecutionProvider',
              'cuda': 'CUDAExecutionProvider', 'tensorrt': 'TensorrtExecutionProvider'}
 COREML_OPTIONS = {'ModelFormat': 'MLProgram', 'MLComputeUnits': 'ALL',
                   'RequireStaticInputShapes': '1'}
-DIFFUSION_POINT_M, DIFFUSION_HEADING, DIFFUSION_GEARS = 0.10, 0.05, 0.99
 LANE_ROWS, LANE_PX = 0.98, 3.0
 CAPABILITY = re.compile(r'number of partitions supported by \w+: (\d+) number of nodes in '
                         r'the graph: (\d+) number of nodes supported by \w+: (\d+)')
@@ -157,12 +149,12 @@ class Detector:
         import cv2
         import onnx_check
         self.check = onnx_check
-        from aav_detector.detectors import coco_names
+        from detection.detectors import coco_names
         self.names = coco_names()
         self.pictures = [cv2.imread(str(f)) for f in sorted(onnx_check.PICTURES.glob('*.png'))]
 
     def runner(self, sess):
-        from aav_detector.detr import input_size, preprocess
+        from detection.detr import input_size, preprocess
         first = sess.get_inputs()[0]
         height, width = input_size(first.shape)
         outputs = [o.name for o in sess.get_outputs()]
@@ -175,7 +167,7 @@ class Detector:
         return answers, lambda: sess.run(outputs, feeds[0])
 
     def boxes(self, raw):
-        from aav_detector.detr import decode, split_outputs
+        from detection.detr import decode, split_outputs
         out = []
         for bgr, r in zip(self.pictures, raw):
             boxes, logits = split_outputs(r)
@@ -213,83 +205,13 @@ class Detector:
         return boxes, ms
 
 
-class Diffusion:
-    """The diffusion planner's sampler: a crop, a cond and noise in, 16 paths out."""
-
-    name = 'diffusion'
-    files = ('models/diffusion/planner.onnx', 'models/diffusion/planner_fp16.onnx')
-    rule = (f'points within {DIFFUSION_POINT_M} m, headings within {DIFFUSION_HEADING} rad,'
-            f' {DIFFUSION_GEARS:.0%} same gear')
-
-    def __init__(self, plans=10):
-        import measure as dm
-        from aav_diffusion_planner import window
-        self.window = window
-        rng = np.random.default_rng(7)
-        self.feeds, self.windows = [], []
-        for grid, start, goal, rev in dm.made_up_plans(plans, seed=3):
-            win = window.window_for(start, goal)
-            self.windows.append(win)
-            self.feeds.append({
-                'crop': window.crop(grid, win)[None, None].astype(np.float32),
-                'cond': window.cond(win, start, goal, rev)[None],
-                'noise': rng.standard_normal((16, window.POINTS, window.CHANNELS)).astype(
-                    np.float32)})
-
-    def runner(self, sess):
-        def answers():
-            return [sess.run(['paths'], f)[0] for f in self.feeds]
-
-        return answers, lambda: sess.run(['paths'], self.feeds[0])
-
-    def reference(self, raw):
-        return raw
-
-    def compare(self, raw, reference):
-        worst_m, worst_h, same, total = 0.0, 0.0, 0, 0
-        for win, a, b in zip(self.windows, raw, reference):
-            pa, ga = self.window.decode_paths(win, a)
-            pb, gb = self.window.decode_paths(win, b)
-            worst_m = max(worst_m, float(np.max(np.hypot(pa[..., 0] - pb[..., 0],
-                                                         pa[..., 1] - pb[..., 1]))))
-            dh = np.angle(np.exp(1j * (pa[..., 2] - pb[..., 2])))
-            worst_h = max(worst_h, float(np.max(np.abs(dh))))
-            same += int(np.sum(np.sign(ga) == np.sign(gb)))
-            total += ga.size
-        share = same / total
-        ok = worst_m <= DIFFUSION_POINT_M and worst_h <= DIFFUSION_HEADING and \
-            share >= DIFFUSION_GEARS
-        return ok, f'{worst_m:.3f} m, {worst_h:.3f} rad, {share:.1%} same gear'
-
-    def compare_twin(self, raw, reference):
-        return self.compare(raw, reference)
-
-    def torch(self, device):
-        pt = ROOT / 'models' / 'diffusion' / 'planner.pt'
-        if not pt.exists():
-            return None
-        import model as net
-        import torch
-        m = net.FlowPlanner()
-        m.load_state_dict(torch.load(str(pt), map_location='cpu'))
-        sampler = net.Sampler(m.eval()).to(device)
-
-        def one(f):
-            with torch.no_grad():
-                out = sampler(*(torch.from_numpy(f[k]).to(device)
-                                for k in ('crop', 'cond', 'noise')))
-            return out.cpu().numpy()
-        raw = [one(f) for f in self.feeds]
-        return raw, median_ms(lambda: one(self.feeds[0]), 10)
-
-
 class Lanes:
     """The learned lane finder (TODO 262b): a picture in, each line's column at each row out."""
 
     name = 'lanes'
     files = ('models/lane-ufld.onnx', 'models/lane-ufld_fp16.onnx')
     rule = (f'{LANE_ROWS:.0%} of the rows the same (line or not), columns within {LANE_PX} px')
-    pictures = ROOT / 'ros' / 'perception' / 'aav_lane_finder_rs' / 'crates' / 'lane-core' / \
+    pictures = ROOT / 'ros' / 'perception' / 'aav_lane_finder' / 'crates' / 'lane-core' / \
         'tests' / 'pictures'
 
     def __init__(self, held=30):
@@ -351,7 +273,7 @@ class Lanes:
         return raw, median_ms(lambda: one(self.feeds[0]), 10)
 
 
-MODELS = {'detector': Detector, 'diffusion': Diffusion, 'lanes': Lanes}
+MODELS = {'detector': Detector, 'lanes': Lanes}
 
 
 # ---- the measuring ----------------------------------------------------------------------
@@ -398,7 +320,7 @@ def measure_model(kind, runs, torch_device):
                     model.runner(prof)[1]()
                     with open(prof.end_profiling()) as f:
                         row['cpu_ops'] = {} if provider == 'cpu' else cpu_ops(json.load(f))
-            except Exception as e:  # noqa: B902 - a provider that can't is a result
+            except Exception as e:  # a provider that can't is a result
                 row['error'] = str(e).splitlines()[0][:200]
                 continue
             if reference is None:       # the first: float32 on the CPU

@@ -282,7 +282,7 @@ The NDT match panel draws from the point cloud today, so it moves to the cubes o
 |---|---|
 | The LLM runs on the MacBook | `aav_language` runs there; `--car` is marked "only with a safety driver" |
 | It drives like any joystick | through `twist_mux`, never straight to ego, so the locks and a person still win |
-| TensorRT on the Orin | `tools/build_engine.py` builds a model; the diffusion planner's move is still TODO 78 |
+| TensorRT on the Orin | the detector's ONNX Runtime builds the engine (`build_engine.py` went 17 Dec); the diffusion planner's move is still TODO 78 |
 | Prediction | not built; it needs tracking, which is paused |
 
 **To check first (TODO 116):** if the Mac sends Nav2 a goal and then drops off, the car may carry
@@ -315,6 +315,6 @@ are taken above. Neither reviewer questioned the direction.
 
 ## Related
 
-[One developer window](2026-11-05_one-window.md), [one car](2026-11-04_one-car.md),
+[One developer window](2026-11-05_one-window.md), one car,
 [how the car stops](2026-11-05_how-the-car-stops.md), `ros/hud/aav_dev_window`, `docs/simulation.md`,
 TODO 93, 114-118. [Its reviews](#the-egm-reviews-5-nov).

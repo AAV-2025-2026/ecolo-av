@@ -85,7 +85,6 @@ def test_forward_only_by_default():
     s = settings()
     assert s['planner_server']['GridBased']['allow_reverse_expansion'] is False
     assert s['controller_server']['FollowPath']['allow_reversing'] is False
-    assert s['controller_server']['MPPI']['vx_min'] == 0.0
     assert s['velocity_smoother']['min_velocity'][0] == 0.0
     assert json.loads(given(nav_nodes()['navigator'])['settings'])['backup'] is None
 
@@ -94,7 +93,6 @@ def test_reversing_plans_follows_and_backs_up_at_the_cars_reverse_speed():
     s = settings(reversing='true')
     assert s['planner_server']['GridBased']['allow_reverse_expansion'] is True
     assert s['controller_server']['FollowPath']['allow_reversing'] is True
-    assert s['controller_server']['MPPI']['vx_min'] == pytest.approx(-REVERSE)
     assert s['velocity_smoother']['min_velocity'] == pytest.approx([-REVERSE, 0.0, -1.0])
     backup = json.loads(given(nav_nodes(reversing='true')['navigator'])['settings'])['backup']
     assert backup['speed'] == pytest.approx(REVERSE / 2)
@@ -105,25 +103,9 @@ def test_reversing_plans_follows_and_backs_up_at_the_cars_reverse_speed():
 
 def test_a_faster_follower_keeps_reversing_slow():
     s = settings(reversing='true', max_speed='3')
-    assert s['controller_server']['FollowPath']['vx_max'] == 3.0
+    assert s['controller_server']['FollowPath']['desired_linear_vel'] == 3.0
     assert s['velocity_smoother']['max_velocity'][0] == 3.0
     assert s['velocity_smoother']['min_velocity'][0] == pytest.approx(-REVERSE)
-
-
-def test_mppi_lag_reads_the_mppi_block():
-    s = settings(reversing='true', max_speed='3')
-    follow = s['controller_server']['FollowPath']
-    assert follow['plugin'] == 'nav2_mppi_controller::MPPIController'
-    # The car's turning circle reaches the MPPI block too, through vehicle.rewrite.
-    v = vehicle.load()['vehicle']
-    assert follow['AckermannConstraints']['min_turning_r'] == pytest.approx(
-        vehicle.min_turning_radius(v), abs=1e-3)
-    assert follow['vx_min'] == pytest.approx(-REVERSE)
-    assert follow['vx_max'] == 3.0
-    assert follow['enforce_path_inversion'] is True
-    assert sent_to_navigation(SIM)['controller'] == 'mppi'
-    with pytest.raises(ValueError, match='controller:=rpp'):
-        sent_to_navigation(SIM, controller='rpp')        # Regulated Pure Pursuit went
 
 
 def test_who_may_reverse():
@@ -168,6 +150,8 @@ def test_the_ghost_adds_its_own_layer_and_source_beside_the_real_sensors():
     assert local['obstacle_layer']['observation_sources'] == 'radar'
     assert local['lidar_layer']['observation_sources'] == 'lidar'
     assert len(ghost_nodes(ghost='true')) == 1
+    # Rust, the only one since 22 Dec (the Python one's tag: save/ghost-obstacle-py-2026-12-22).
+    assert [n._Node__package for n in ghost_nodes(ghost='true')] == ['aav_ghost']
 
 
 def test_the_ghost_alone_brings_the_stop_zone():
@@ -184,6 +168,8 @@ def test_who_may_have_a_ghost():
     assert sent_to_navigation(CAR, machine='all')['ghost'] == 'false'
     car = sent_to_navigation(CAR, machine='all', ghost='true')
     assert (car['ghost'], car['stop_zone']) == ('true', 'true')
+    # One ghost_obstacle (Rust): no switch to pass on.
+    assert 'ghost_impl' not in sim and 'ghost_impl' not in car
 
 
 def bench_lidar_parts(**args):
@@ -226,8 +212,13 @@ def test_the_camera_guards_the_stop_zone_only_where_asked():
 # --- the trials (docs/trials.md): tracker:= and amcl:= -----------------------------------
 
 def nav_nodes(**args):
-    """Return each node navigation.launch.py starts with these arguments, by name."""
-    context = context_for(NAV, **{'map': EMPTY_MAP, **args})
+    """
+    Return each node navigation.launch.py starts with these arguments, by name.
+
+    The lidar's and radar's nodes each as its own program (lidar_group:=false) unless the
+    test asks for the group: their own tests look at each one's Node.
+    """
+    context = context_for(NAV, **{'map': EMPTY_MAP, 'lidar_group': 'false', **args})
     # The follower is in part_follower.launch.py, which navigation includes: open it.
     return {a._Node__node_name: a for a in expand(NAV.nodes(context), context)
             if isinstance(a, Node)}
@@ -248,58 +239,34 @@ def given(node):
     return found
 
 
-def test_mppi_lag_follows_unless_another_tracker_is_asked_for():
+def test_the_mpc_follows():
+    # The MPC is the default since 13 Dec, the only follower since 15 Dec.
     nodes = nav_nodes()
-    assert 'mppi_lag' in nodes and 'track' not in nodes
-    assert given(nodes['mppi_lag'])['costmap_topic'] == '/drivers/nav/costmap/local_raw'
+    assert 'mpc' in nodes and 'mppi' not in nodes and 'track' not in nodes
     for nav2 in ('controller_server', 'planner_server', 'bt_navigator', 'behavior_server',
                  'waypoint_follower', 'collision_monitor', 'lifecycle_manager_navigation'):
         assert nav2 not in nodes, nav2
 
 
 def test_a_tracker_takes_follow_path_with_nav2s_own_checks():
-    nodes = nav_nodes(tracker='mpc_lag_rs', max_speed='3')
-    assert 'mppi_lag' not in nodes and 'track' not in nodes
-    p = given(nodes['mpc_lag_rs'])
+    nodes = nav_nodes(tracker='mpc', max_speed='3')
+    assert 'track' not in nodes
+    p = given(nodes['mpc'])
     assert p['cruise_speed'] == 3.0
     assert p['xy_goal_tolerance'] == 1.0 and p['yaw_goal_tolerance'] == 0.75
     assert p['odom_topic'] == '/localization/odom/local'
     assert p['stamped'] is True
 
 
-def test_diffusion_takes_compute_path_to_pose_with_our_planner_behind_it():
-    assert 'diffusion_planner' not in nav_nodes()
-    nodes = nav_nodes(planner='diffusion', reversing='true')
-    # Our planner keeps planning beside it, the fallback; the navigator asks the model.
-    assert 'planner' in nodes
-    assert ('compute_path_to_pose_lattice', vehicle.OWN_PLANNER_ACTION) in remaps(
-        nodes['diffusion_planner'])
-    assert len(remaps(nodes['diffusion_planner'])) == 1
-    assert given(nodes['navigator'])['planner_action'] == '/compute_path_to_pose'
-    assert given(nav_nodes()['navigator'])['planner_action'] == vehicle.OWN_PLANNER_ACTION
-    # Ours plans on its own topic then: /plan is the model's.
-    assert remaps(nodes['planner']) == [('/plan', '/drivers/nav/diffusion/lattice_plan')]
-    assert remaps(nav_nodes()['planner']) == []
-    p = given(nodes['diffusion_planner'])
-    v = vehicle.load()['vehicle']
-    assert p['reversing'] is True
-    assert p['min_radius'] == pytest.approx(0.95 * vehicle.min_turning_radius(v))
-    assert p['goal_xy'] == 1.0 and p['goal_yaw'] == 0.75
-    assert p['model'] == '' and p['provider'] == 'CPUExecutionProvider'
-    # The outline, padded as the global costmap pads it (0.05 m).
-    front = yaml.safe_load(p['footprint'])[0]
-    assert front[0] == pytest.approx(vehicle.footprint_points(v)[0][0] + 0.05, abs=1e-3)
-
-
 def test_bad_trackers_and_reversing_trackers_are_refused():
     with pytest.raises(ValueError, match='pick one of'):
         nav_nodes(tracker='none')                       # Nav2's controller_server went
-    # Every tracker reverses now: mpc_lag_rs too since 20 Nov (TODO 213).
-    rs = given(nav_nodes(tracker='mpc_lag_rs', reversing='true')['mpc_lag_rs'])
+    # Every tracker reverses now: mpc too since 20 Nov (TODO 213).
+    rs = given(nav_nodes(tracker='mpc', reversing='true')['mpc'])
     assert rs['max_reverse_speed'] > 0
-    assert given(nav_nodes(tracker='mpc_lag_rs')['mpc_lag_rs'])['max_reverse_speed'] == 0.0
-    # The Python MPCs went on 3 Dec (the one MPC).
-    for gone in ('mpc', 'mpc_full', 'mpc_lag'):
+    assert given(nav_nodes(tracker='mpc')['mpc'])['max_reverse_speed'] == 0.0
+    # The Python MPCs went on 3 Dec (the one MPC); the _lag names on 13 Dec; mppi 15 Dec.
+    for gone in ('mpc_full', 'mpc_lag', 'mpc_lag_rs', 'mppi_lag', 'mppi'):
         with pytest.raises(ValueError, match='pick one of'):
             nav_nodes(tracker=gone)
 
@@ -307,13 +274,12 @@ def test_bad_trackers_and_reversing_trackers_are_refused():
 def test_map_correction_newest_turns_the_followers_slew_off():
     # TODO 186: a switch of its own (a rate set here would lose to the node's own file).
     # slow is the default since 29 Nov (Ben: the straight-line wander cut 3 to 4 times).
-    for tracker, name in (('mppi_lag', 'mppi_lag'), ('mpc_lag_rs', 'mpc_lag_rs')):
-        p = given(nav_nodes(tracker=tracker)[name])
-        assert p['map_correction'] is True
-        p = given(nav_nodes(tracker=tracker, map_correction='newest')[name])
-        assert p['map_correction'] is False and 'map_correction_speed' not in p
+    p = given(nav_nodes(tracker='mpc')['mpc'])
+    assert p['map_correction'] is True
+    p = given(nav_nodes(tracker='mpc', map_correction='newest')['mpc'])
+    assert p['map_correction'] is False and 'map_correction_speed' not in p
     with pytest.raises(ValueError, match='slow or newest'):
-        nav_nodes(tracker='mpc_lag_rs', map_correction='fast')
+        nav_nodes(tracker='mpc', map_correction='fast')
     # The sim's stack picks it (15 Nov, TODO 168): slow for both since 29 Nov; by hand wins.
     assert sent_to_navigation(SIM)['map_correction'] == 'slow'
     assert sent_to_navigation(SIM, stack='best')['map_correction'] == 'slow'
@@ -324,19 +290,15 @@ def test_map_correction_newest_turns_the_followers_slew_off():
 
 def test_every_model_of_the_car_gets_the_speed_loop_asked_for():
     # TODO 163: the follower and the behaviour planner predict the loop the car runs.
-    for tracker, name, key in (('mppi_lag', 'mppi_lag', 'speed_loop'),
-                               ('mpc_lag_rs', 'mpc_lag_rs', 'mpc_lag.speed_loop')):
-        assert given(nav_nodes(tracker=tracker)[name])[key] == 'default', tracker
-        firm = nav_nodes(tracker=tracker, speed_loop='firm', behaviour='true')
-        assert given(firm[name])[key] == 'firm', tracker
-        assert given(firm['behaviour'])['speed_loop'] == 'firm'
-    # mppi_lag runs the LQI on the shared model; the MPC can't, so the launch says so.
-    assert given(nav_nodes(tracker='mppi_lag', speed_loop='lqi')['mppi_lag'])[
-        'speed_loop'] == 'lqi'
+    assert given(nav_nodes(tracker='mpc')['mpc'])['mpc.speed_loop'] == 'default'
+    firm = nav_nodes(tracker='mpc', speed_loop='firm', behaviour='true')
+    assert given(firm['mpc'])['mpc.speed_loop'] == 'firm'
+    assert given(firm['behaviour'])['speed_loop'] == 'firm'
+    # The MPC can't run the LQI, so the launch says so.
     with pytest.raises(ValueError, match='PI'):
-        nav_nodes(tracker='mpc_lag_rs', speed_loop='lqi')
+        nav_nodes(tracker='mpc', speed_loop='lqi')
     with pytest.raises(ValueError, match='speed_loop:=fast'):
-        nav_nodes(tracker='mppi_lag', speed_loop='fast')
+        nav_nodes(tracker='mpc', speed_loop='fast')
 
 
 def test_the_sim_and_the_bench_pass_their_speed_loop_on():
@@ -352,93 +314,76 @@ def test_the_sim_and_the_bench_pass_their_speed_loop_on():
                               speed_loop_model='default')['speed_loop'] == 'default'
 
 
-def test_patchwork_ground_runs_the_rust_voxels_node_with_it():
-    # TODO 215: ground:=patchwork, the Rust voxels node with ground patchwork; none: plane.
-    assert 'voxels' not in nav_nodes(lidar='true')
-    nodes = nav_nodes(lidar='true', ground='patchwork', voxels_impl='python')
-    assert nodes['voxels']._Node__package == 'aav_voxels_rs'
-    assert given(nodes['voxels'])['ground'] == 'patchwork'
-    with pytest.raises(ValueError, match='ground'):
-        nav_nodes(lidar='true', ground='ransac')
-
-
-def test_the_per_kind_tracker_reaches_the_things_node():
-    # TODO 217: things_tracker:=per_kind; none: the constant-velocity champion.
-    assert given(nav_nodes(lidar='true', things='true')['things'])['per_kind'] is False
-    p = given(nav_nodes(lidar='true', things='true', things_tracker='per_kind')['things'])
-    assert p['per_kind'] is True
-    with pytest.raises(ValueError, match='things_tracker'):
-        nav_nodes(lidar='true', things='true', things_tracker='imm')
-
-
-def test_smooth_sampling_reaches_mppi_lag():
-    # TODO 212: mppi_lag_sampling:=smooth, a challenger; none: the node's own (correlated).
-    assert 'sampling' not in given(nav_nodes(tracker='mppi_lag')['mppi_lag'])
+def test_the_mpcs_tube_and_barriers_are_its_own():
     # The tube (Ben, 21 Nov) and the barriers' gamma: the node's own yaml, no launch switch
     # (3 Dec, design F1).
-    fenced = given(nav_nodes(tracker='mpc_lag_rs')['mpc_lag_rs'])
-    for key in ('mpc_lag.tube', 'barriers.gamma', 'barriers.topic'):
+    fenced = given(nav_nodes(tracker='mpc')['mpc'])
+    for key in ('mpc.tube', 'barriers.gamma', 'barriers.topic'):
         assert key not in fenced, key
     # The ghost's circles only with the ghost (design F5): never subscribed on the car.
-    ghosted = given(nav_nodes(tracker='mpc_lag_rs', ghost='true')['mpc_lag_rs'])
+    ghosted = given(nav_nodes(tracker='mpc', ghost='true')['mpc'])
     assert ghosted['barriers.topic'] == '/safety/ghost/marker'
     # The corridor (Ben, 26 Nov; a challenger): off unless asked; then the lane map the
     # planner reads, and half the car's width from vehicle.yaml.
-    assert 'corridor.lane_map' not in given(nav_nodes(tracker='mpc_lag_rs')['mpc_lag_rs'])
+    assert 'corridor.lane_map' not in given(nav_nodes(tracker='mpc')['mpc'])
     lanes = os.path.join(get_package_share_directory('aav_sim_models'), 'worlds',
                          'road.lanes.yaml')
-    walls = given(nav_nodes(tracker='mpc_lag_rs', mpc_lag_corridor='true',
-                            lane_route=lanes)['mpc_lag_rs'])
+    walls = given(nav_nodes(tracker='mpc', mpc_corridor='true',
+                            lane_route=lanes)['mpc'])
     assert walls['corridor.lane_map'] == lanes
     # Without the planner's, the behaviour planner's lane map.
-    other = given(nav_nodes(tracker='mpc_lag_rs', mpc_lag_corridor='true',
-                            lane_map='/x/lanes.yaml')['mpc_lag_rs'])
+    other = given(nav_nodes(tracker='mpc', mpc_corridor='true',
+                            lane_map='/x/lanes.yaml')['mpc'])
     assert other['corridor.lane_map'] == '/x/lanes.yaml'
     width = vehicle.load()['vehicle']['body']['width']
     assert walls['corridor.half_width'] == width / 2.0
 
 
+def test_the_corridor_reads_the_lane_layer_with_lanemap(tmp_path):
+    # The lane layer plan, step 5: lanemap:= gives mpc's corridor the tiles' lane layer.
+    tiles = tmp_path / 'chunks-1'
+    tiles.mkdir()
+    (tiles / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    mpc = given(nav_nodes(tracker='mpc', mpc_corridor='true', lane_map='/x/lanes.yaml',
+                          lanemap=str(tiles))['mpc'])
+    assert mpc['corridor.lanemap'] == str(tiles) and 'corridor.lane_map' not in mpc
+    # Without mpc_corridor: no corridor, lane layer or not.
+    off = given(nav_nodes(tracker='mpc', lanemap=str(tiles))['mpc'])
+    assert 'corridor.lanemap' not in off
+
+
 def test_the_one_mpc_is_calm_and_fenced_from_its_own_yaml():
     # 3 Dec: no launch switch picks a variant; the node's yaml holds every part, on.
-    plain = given(nav_nodes(tracker='mpc_lag_rs')['mpc_lag_rs'])
-    for key in ('mpc_lag.reference', 'mpc_lag.lateral_jerk', 'barriers.topic',
+    plain = given(nav_nodes(tracker='mpc')['mpc'])
+    for key in ('mpc.reference', 'mpc.lateral_jerk', 'barriers.topic',
                 'barriers.things_topic'):
         assert key not in plain, key
-    path = os.path.join(get_package_share_directory('aav_mpc_lag'), 'config',
-                        'mpc_lag_rs.yaml')
+    path = os.path.join(get_package_share_directory('aav_mpc'), 'config',
+                        'mpc.yaml')
     with open(path) as f:
-        own = yaml.safe_load(f)['mpc_lag_rs']['ros__parameters']
-    assert own['mpc_lag']['reference'] == 'smooth'
-    assert own['mpc_lag']['lateral_jerk'] == 0.03
+        own = yaml.safe_load(f)['mpc']['ros__parameters']
+    assert own['mpc']['reference'] == 'smooth'
+    # The sideways jerk's weight, tuned 13 Dec (campus sway 0.106 to 0.093, its lane kept).
+    assert own['mpc']['lateral_jerk'] == 0.1
     assert 'topic' not in own['barriers']      # the launch's, with ghost:=true only
     assert own['barriers']['things_topic'] == '/world/things'
     # The tube, tuned 21 Nov (University Drive's sway 0.251 to 0.160), and the barriers'
     # share of the room a tick: tuned here now, the launch switches gone (design F1).
-    assert own['mpc_lag']['tube'] == 0.3
+    assert own['mpc']['tube'] == 0.3
     assert 0.0 < own['barriers']['gamma'] <= 1.0
     declared = [a.name for a in NAV.generate_launch_description().get_launch_arguments()]
-    for gone in ('mpc_lag_reference', 'mpc_lag_lateral_jerk', 'mpc_barriers', 'live_swap',
-                 'mpc_lag_tube', 'mpc_barrier_gamma'):
+    for gone in ('mpc_reference', 'mpc_lateral_jerk', 'mpc_barriers', 'live_swap',
+                 'mpc_tube', 'mpc_barrier_gamma'):
         assert gone not in declared, gone
     # No lane map: the tube only.
-    alone = given(nav_nodes(tracker='mpc_lag_rs', mpc_lag_corridor='true')['mpc_lag_rs'])
+    alone = given(nav_nodes(tracker='mpc', mpc_corridor='true')['mpc'])
     assert 'corridor.lane_map' not in alone
-    with pytest.raises(ValueError, match='mpc_lag_corridor'):
-        nav_nodes(tracker='mpc_lag_rs', mpc_lag_corridor='yes')
-    p = given(nav_nodes(tracker='mppi_lag', mppi_lag_sampling='smooth')['mppi_lag'])
-    assert p['sampling'] == 'smooth'
-    with pytest.raises(ValueError, match='mppi_lag_sampling'):
-        nav_nodes(tracker='mppi_lag', mppi_lag_sampling='jerky')
+    with pytest.raises(ValueError, match='mpc_corridor'):
+        nav_nodes(tracker='mpc', mpc_corridor='yes')
 
 
-def test_the_steering_gamma_and_the_strong_smoother_reach_their_nodes():
-    # TODO 168: mppi_lag_steer_gamma:= gives mppi_lag its steer_gamma (none: gamma's);
-    # plan_smoothing:=strong gives our planner the smoother's weights.
-    assert 'steer_gamma' not in given(nav_nodes(tracker='mppi_lag')['mppi_lag'])
-    p = given(nav_nodes(tracker='mppi_lag', mppi_lag_steer_gamma='0.05')['mppi_lag'])
-    assert p['steer_gamma'] == pytest.approx(0.05)
-    with pytest.raises(ValueError, match='mppi_lag_steer_gamma'):
-        nav_nodes(tracker='mppi_lag', mppi_lag_steer_gamma='-1')
+def test_the_strong_smoother_reaches_the_planner():
+    # TODO 168: plan_smoothing:=strong gives our planner the smoother's weights.
     s = json.loads(given(nav_nodes(planner='own')['planner'])['settings'])
     assert 'smoother' not in s
     s = json.loads(given(nav_nodes(planner='own', plan_smoothing='strong')['planner'])[
@@ -466,15 +411,6 @@ def test_the_behaviour_planner_slows_for_the_kerbs_with_kerbs_on():
     assert given(nav_nodes(behaviour='true', kerbs='true')['behaviour'])['kerbs'] is False
 
 
-def test_mppi_lag_batch_reaches_mppi_lag():
-    # TODO 152: mppi_lag_batch:=1000 gives mppi_lag its batch_size; none: nav2.yaml's.
-    assert given(nav_nodes(tracker='mppi_lag')['mppi_lag'])['batch_size'] == 2000
-    p = given(nav_nodes(tracker='mppi_lag', mppi_lag_batch='1000')['mppi_lag'])
-    assert p['batch_size'] == 1000
-    with pytest.raises(ValueError, match='mppi_lag_batch'):
-        nav_nodes(tracker='mppi_lag', mppi_lag_batch='0')
-
-
 def test_amcl_needs_the_lidar_and_never_publishes_map_to_odom():
     with pytest.raises(ValueError, match='lidar:=true'):
         nav_nodes(amcl='true')
@@ -492,7 +428,7 @@ def test_amcl_needs_the_lidar_and_never_publishes_map_to_odom():
     assert file['tf_broadcast'] is False
     assert file['scan_topic'] == '/sensors/lidar/scan' and file['base_frame_id'] == 'base_link'
     # Ours by default (TODO 231): a plain node, so no lifecycle manager at all.
-    assert amcl._Node__package == 'aav_amcl_rs'
+    assert amcl._Node__package == 'aav_amcl'
     assert 'lifecycle_manager_localization' not in nodes
     assert 'lifecycle_manager_navigation' not in nodes
     assert 'amcl_map_server' not in nodes and 'map_topic' not in start   # our /map
@@ -519,12 +455,12 @@ def test_amcl_impl_is_ours_only():
 
 
 def test_the_sim_passes_the_trials_on_and_checks_them():
-    # Ours by default (stack:=ours): mppi_lag, the champion too (stack:=best).
-    assert sent_to_navigation(SIM)['tracker'] == 'mppi_lag'
-    assert sent_to_navigation(SIM, stack='best')['tracker'] == 'mppi_lag'
+    # Ours by default (stack:=ours): the MPC, the champion too (stack:=best), 13 Dec.
+    assert sent_to_navigation(SIM)['tracker'] == 'mpc'
+    assert sent_to_navigation(SIM, stack='best')['tracker'] == 'mpc'
     assert 'live_swap' not in sent_to_navigation(SIM)     # went with aav_track, 3 Dec
-    # mpc_lag_rs reverses too since 20 Nov (TODO 213).
-    assert sent_to_navigation(SIM, tracker='mpc_lag_rs')['tracker'] == 'mpc_lag_rs'
+    # mpc reverses too since 20 Nov (TODO 213).
+    assert sent_to_navigation(SIM, tracker='mpc')['tracker'] == 'mpc'
     with pytest.raises(ValueError, match='world:=test_lot'):
         sent_to_navigation(SIM, amcl='true')            # the empty world: no real map
     with pytest.raises(ValueError, match='world:=test_lot'):
@@ -553,19 +489,6 @@ def test_our_planner_plans_for_the_navigator_on_our_global_costmap():
     assert p['is_path_valid_service'] == '/is_path_valid'
 
 
-def test_smooth_moves_reach_our_planner_with_its_smoother_off():
-    # lattice_moves:= (tools/lattice_smooth.py): another file, the same for Nav2's and ours.
-    s = json.loads(given(nav_nodes(planner='own', lattice_moves='smooth')['planner'])[
-        'settings'])
-    assert s['lattice_filepath'].endswith('lattice_ackermann_smooth.json')
-    assert os.path.exists(s['lattice_filepath'])
-    assert s['smooth_path'] is False
-    s = json.loads(given(nav_nodes(planner='own')['planner'])['settings'])
-    assert s['smooth_path'] is True
-    with pytest.raises(ValueError, match='16 headings only'):
-        nav_nodes(planner='own', lattice_moves='smooth', lattice_headings='32')
-
-
 def test_our_planner_always_joins_the_lane_smoothly(tmp_path):
     # Ben, 2 Dec: "Smooth seems like the best choice. Lets remove the others": the smooth
     # join, over about 3 s at max_speed, is the only one since 3 Dec; no lane_join:=.
@@ -581,28 +504,59 @@ def test_our_planner_always_joins_the_lane_smoothly(tmp_path):
         a.name for a in NAV.generate_launch_description().get_launch_arguments()]
 
 
-def test_lanes_from_tiles_gives_our_planner_the_tiles_beside_the_lanelet2_map(tmp_path):
-    # 2 Dec: lanes_from:=tiles, a challenger: the planner's lanes from the map tiles round
-    # the car; the .osm whole by default.
+def test_lane_graph_lanemap_gives_our_planner_the_lane_layers_folder(tmp_path):
+    # The lane layer plan, step 3: lane_graph:=lanemap (the default since step 9, 22 Dec):
+    # the planner reads a tiles folder's lanemap/ (lanemap:=, else the tiles beside the lane
+    # map). A folder typed by hand without a lane layer is refused at the start, as the
+    # planner itself would; the tiles beside without one: lanes.yaml's roads, said.
     folder = tmp_path / 'campus'
     (folder / 'chunks').mkdir(parents=True)
+    (folder / 'chunks-1').mkdir()
     lanes = folder / 'lanes.yaml'
     lanes.write_text('roads:\n- name: road\n  width: 4.5\n  points: [[0, 0], [50, 0]]\n')
-    (folder / 'campus.osm').write_text('<osm/>')
     (folder / 'chunks' / 'chunks.yaml').write_text('origin: [0, 0]\nsize: 64\n')
+    (folder / 'chunks-1' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
 
     def block(**args):
         return json.loads(given(nav_nodes(planner='own', lane_route=str(lanes), **args)[
             'planner'])['settings'])['lanes']
-    osm = str(folder / 'campus.osm')
-    assert 'tiles' not in block(lane_graph='lanelet2')
-    assert block(lane_graph='lanelet2')['lanelet2'] == osm
-    tiled = block(lane_graph='lanelet2', lanes_from='tiles')
-    assert tiled['lanelet2'] == osm and tiled['tiles'] == str(folder / 'chunks')
-    with pytest.raises(ValueError, match='needs lane_graph:=lanelet2'):
-        block(lanes_from='tiles')
-    with pytest.raises(ValueError, match='lanes_from:='):
-        block(lane_graph='lanelet2', lanes_from='cloud')
+    assert block(lane_graph='lanemap', lanemap=str(folder / 'chunks-1'))['lanemap'] == str(
+        folder / 'chunks-1')
+    with pytest.raises(ValueError, match='no lane layer there'):
+        block(lane_graph='lanemap', lanemap=str(folder / 'chunks'))
+    assert block(lane_graph='lanemap')['roads'][0]['name'] == 'road'
+    assert block()['roads'][0]['name'] == 'road'
+    (folder / 'chunks' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    assert block()['lanemap'] == str(folder / 'chunks')
+    # Lanelet2's .osm at run time went on 18 Dec (the lane layer plan's step 10).
+    with pytest.raises(ValueError, match='lane_graph:=lanelet2: one of lanes_yaml, lanemap'):
+        block(lane_graph='lanelet2')
+    assert 'lanes_from' not in [
+        a.name for a in NAV.generate_launch_description().get_launch_arguments()]
+
+
+def test_the_lane_layer_reaches_behaviour_and_the_costmap_with_the_planner(tmp_path):
+    # The lane layer plan, step 4: with lanemap:= (or lane_graph:=lanemap) behaviour's road
+    # ahead and stop lines and the costmap's lanes come from the same tiles folder.
+    folder = tmp_path / 'campus'
+    (folder / 'chunks-1').mkdir(parents=True)
+    lanes = folder / 'lanes.yaml'
+    lanes.write_text('roads:\n- name: road\n  width: 4.5\n  points: [[0, 0], [50, 0]]\n')
+    (folder / 'chunks-1' / 'chunks.yaml').write_text(
+        'origin: [0, 0]\nsize: 64\nlayers: {lanemap: 3}\n')
+    tiles = str(folder / 'chunks-1')
+    nodes = nav_nodes(planner='own', nav_group='false', behaviour='true', lane_route=str(lanes),
+                      lane_costs=str(lanes), lane_graph='lanemap', lanemap=tiles)
+    assert given(nodes['behaviour'])['lanemap'] == tiles
+    assert json.loads(given(nodes['costmap'])['global'])['lanes'] == {
+        'lanemap': tiles, 'source': 'map'}
+    assert json.loads(given(nodes['planner'])['settings'])['lanes']['lanemap'] == tiles
+    # Without it: lanes.yaml, as before.
+    plain = nav_nodes(planner='own', nav_group='false', behaviour='true', lane_costs=str(lanes))
+    assert given(plain['behaviour'])['lanemap'] == ''
+    assert 'roads' in json.loads(given(plain['costmap'])['global'])['lanes']
 
 
 def test_planner_search_hybrid_gives_our_planner_the_hybrid_a_star_block():
@@ -697,11 +651,30 @@ def test_the_stop_zone_sits_between_the_smoother_and_twist_mux():
     assert nav_nodes(stop_zone='false', radar='true').get('stop_zone') is None
 
 
+def test_the_guard_judges_every_program_beside_the_stop_zone():
+    # Ben, 24 Dec: the same zone on what twist_mux passes, for a lock over every program.
+    nodes = nav_nodes(radar='true', lidar='true')
+    guard = given(nodes['program_stop_zone'])
+    assert (guard['cmd_in'], guard['cmd_out'], guard['guard']) == ('/control/cmd_vel', '', True)
+    assert guard['state'] == '/safety/program_stop_zone/state'
+    assert guard['settings'] == given(nodes['stop_zone'])['settings'], 'the same box'
+    assert dict(remaps(nodes['program_stop_hold'])) == {
+        '/safety/stop_zone/state': '/safety/program_stop_zone/state',
+        '/safety/stop_hold/lock': '/safety/program_stop_hold/lock'}
+    assert 'program_stop_zone' not in nav_nodes(radar='true', program_zone='false')
+    assert 'program_stop_zone' not in nav_nodes(), 'no zone, no guard'
+    assert 'program_stop_zone' not in nav_nodes(stop_zone='false', program_zone='true')
+
+
 def test_the_car_runs_ours():
     sent = sent_to_navigation(CAR, machine='all')
     assert (sent['navigator'], sent['costmap'], sent['smoother'], sent['planner']) == (
         'own', 'own', 'own', 'own')
     assert sent['stop_zone'] == 'true'
+    # On the ground the guard runs; on stands the lidar sees the garage: off.
+    assert sent['program_zone'] == 'true'
+    assert sent_to_navigation(CAR, machine='all', stands='true')['program_zone'] == 'false'
+    assert sent_to_navigation(CAR, machine='all', target='stands')['program_zone'] == 'false'
     assert sent_to_navigation(CAR, machine='all', reversing='false')['planner'] == 'own'
 
 
@@ -715,7 +688,7 @@ def test_the_sim_passes_its_planner_and_the_car_only_ours():
     for planner in vehicle.PLANNERS:
         assert sent_to_navigation(SIM, planner=planner)['planner'] == planner
     for planner in set(vehicle.PLANNERS) - set(vehicle.CAR_PLANNERS):
-        with pytest.raises(ValueError, match='turning radius|diffusion_trial'):
+        with pytest.raises(ValueError, match='turning radius'):
             sent_to_navigation(CAR, machine='all', planner=planner)
 
 
@@ -726,43 +699,21 @@ def test_lattice_is_refused_on_a_map_with_other_cells(tmp_path):
         nav_nodes(map=str(fine))
 
 
-def test_the_car_refuses_diffusion_without_the_trial_switch():
-    with pytest.raises(ValueError, match='diffusion_trial:=true'):
-        sent_to_navigation(CAR, machine='all', planner='diffusion')
-    with pytest.raises(ValueError, match='diffusion_trial:=true'):
-        sent_to_navigation(CAR, machine='all', planner='diffusion', diffusion_trial='false')
-    # The switch is for the diffusion planner only: no other planner rides on it.
-    for planner in set(vehicle.PLANNERS) - {'diffusion'}:
-        with pytest.raises(ValueError, match='planner:=diffusion only'):
-            sent_to_navigation(CAR, machine='all', planner=planner, diffusion_trial='true')
-
-
-def test_the_diffusion_trial_holds_the_car_to_its_speed():
-    for asked, held in (('', '0.5'), ('0.3', '0.3'), ('0.5', '0.5')):
-        context = context_for(CAR, machine='all', planner='diffusion',
-                              diffusion_trial='true', max_speed=asked)
-        CAR.launch_setup(context)
-        # Every included file (ego, the geofence, navigation) reads this one cap.
-        assert context.launch_configurations['max_speed'] == held
-        sent = sent_to_navigation(CAR, machine='all', planner='diffusion',
-                                  diffusion_trial='true', max_speed=asked)
-        assert sent['planner'] == 'diffusion' and sent['max_speed'] == held
-    # The switch alone picks the diffusion planner.
-    assert sent_to_navigation(CAR, machine='all', diffusion_trial='true')['planner'] == (
-        'diffusion')
-    # Faster than the trial's cap, or nonsense: refused before anything starts.
-    for asked in ('0.6', '1.0', '0', '-0.3', 'fast'):
-        with pytest.raises(ValueError, match='max_speed'):
-            sent_to_navigation(CAR, machine='all', planner='diffusion',
-                               diffusion_trial='true', max_speed=asked)
-
-
 def test_the_scan_unless_voxels_is_asked_for():
     nodes = nav_nodes(lidar='true')
     assert 'lidar_scan' in nodes and 'voxels' not in nodes
     assert local_costmap(lidar='true')['lidar_layer']['observation_sources'] == 'lidar'
     with pytest.raises(ValueError, match='lidar:=true'):
         nav_nodes(voxels='true')                        # no lidar: no cubes
+
+
+def test_the_voxel_map_gives_the_planner_coarse_far_cubes():
+    # Fine near, coarse far (TODO 22): the node's 0.5 m cubes from 12 to 30 m, for the
+    # planner's costmap; none without plan_around (the planner sees no sensor then).
+    s = given(nav_nodes(lidar='true', voxel_map='true')['voxel_map'])
+    assert (s['far_from'], s['far_to']) == (12.0, 30.0)
+    alone = nav_nodes(lidar='true', voxel_map='true', plan_around='false')['voxel_map']
+    assert 'far_to' not in given(alone)
 
 
 def test_voxels_swaps_the_scan_for_cubes_in_the_costmap_and_the_stop_zone():
@@ -810,13 +761,13 @@ def test_the_sim_and_the_car_pass_voxels_on():
     assert car['voxels'] == 'false'
 
 
-def test_the_rust_voxels_unless_python_is_asked_for():
+def test_the_rust_voxels_the_only_one():
+    # The Python (aav_voxels_py) went on 15 Dec (git tag save/python-fallbacks-2026-12-15).
+    with pytest.raises(ValueError, match='voxels_impl:=python'):
+        nav_nodes(lidar='true', voxels='true', voxels_impl='python')
     for args in ({'voxels': 'true'}, {'screen_cubes': 'true'}):
-        python = nav_nodes(lidar='true', voxels_impl='python', **args)['voxels']
-        assert python._Node__package == 'aav_voxels'
-        assert 'lidar_xyz' not in given(python)       # it reads vehicle.yaml itself
         rust = nav_nodes(lidar='true', **args)['voxels']
-        assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels_rs', 'voxels')
+        assert (rust._Node__package, rust._Node__node_executable) == ('aav_voxels', 'voxels')
         # The same nav2.yaml block, and the car's numbers the Python works out for itself.
         assert any(isinstance(x, ParameterFile) for x in rust._Node__parameters)
         cfg = vehicle.load()
@@ -851,8 +802,8 @@ def test_lidar_scan_and_things_are_rust():
     assert nodes['things']._Node__package == vehicle.THINGS_IMPLS[vehicle.DEFAULT_THINGS_IMPL]
     rust = nav_nodes(lidar='true', things='true', lidar_impl='rust', things_impl='rust')
     scan, things = rust['lidar_scan'], rust['things']
-    assert (scan._Node__package, scan._Node__node_executable) == ('aav_lidar_rs', 'lidar_scan')
-    assert (things._Node__package, things._Node__node_executable) == ('aav_things_rs', 'things')
+    assert (scan._Node__package, scan._Node__node_executable) == ('aav_lidar', 'lidar_scan')
+    assert (things._Node__package, things._Node__node_executable) == ('aav_things', 'things')
     # The Rust scan reads no vehicle.yaml: the lidar's mount and the outline come with it.
     cfg = vehicle.load()
     assert list(given(scan)['lidar_xyz']) == pytest.approx(cfg['sensors']['lidar_link']['xyz'])
@@ -888,7 +839,7 @@ def test_kerbs_run_the_rust_voxels_node_with_its_step_finder():
     nodes = nav_nodes(lidar='true', kerbs='true')
     # The scan stays; the Rust node runs beside it, even if voxels_impl says python.
     assert {'voxels', 'lidar_scan'} <= set(nodes)
-    assert nodes['voxels']._Node__package == 'aav_voxels_rs'
+    assert nodes['voxels']._Node__package == 'aav_voxels'
     assert given(nodes['voxels'])['steps'] is True
     local = local_costmap(lidar='true', kerbs='true')
     assert 'kerb_layer' in local['plugins']
@@ -903,25 +854,22 @@ def test_the_sim_passes_kerbs_on():
 
 def test_the_car_command_travels_beside_the_twist_only_when_asked():
     # 1 Dec (the trajectories design, option C): off, no node sends or reads it.
-    off = nav_nodes(tracker='mppi_lag', radar='true')
-    assert given(off['mppi_lag'])['car_topic'] == ''
+    off = nav_nodes(tracker='mpc', radar='true')
+    assert given(off['mpc'])['car_topic'] == ''
     assert given(off['velocity_smoother'])['car_command'] is False
     assert given(off['stop_zone'])['car_in'] == ''
     # On: follower -> smoother -> stop zone -> /drivers/nav/car_cmd, beside the twists.
-    on = nav_nodes(tracker='mppi_lag', radar='true', car_command='true')
-    assert given(on['mppi_lag'])['car_topic'] == '/drivers/nav/follower/car_cmd'
+    on = nav_nodes(tracker='mpc', radar='true', car_command='true')
+    assert given(on['mpc'])['car_topic'] == '/drivers/nav/follower/car_cmd'
     assert given(on['velocity_smoother'])['car_command'] is True
     assert ('cmd_car', '/drivers/nav/follower/car_cmd') in remaps(on['velocity_smoother'])
     assert ('car_cmd_smoothed', '/control/car_cmd_smoothed') in remaps(on['velocity_smoother'])
     zone = given(on['stop_zone'])
     assert (zone['car_in'], zone['car_out']) == ('/control/car_cmd_smoothed',
                                                  '/drivers/nav/car_cmd')
-    # The Rust MPC sends one too; a follower that doesn't is refused.
-    rs = nav_nodes(tracker='mpc_lag_rs', car_command='true')
-    assert given(rs['mpc_lag_rs'])['car_topic'] == '/drivers/nav/follower/car_cmd'
+    # Without the stop zone, straight to /drivers/nav/car_cmd.
+    rs = nav_nodes(tracker='mpc', car_command='true')
     assert ('car_cmd_smoothed', '/drivers/nav/car_cmd') in remaps(rs['velocity_smoother'])
-    with pytest.raises(ValueError, match='car_command:=true needs tracker'):
-        nav_nodes(tracker='mpc_data', car_command='true')
     with pytest.raises(ValueError, match='car_command:='):
         nav_nodes(car_command='yes')
 
@@ -934,14 +882,140 @@ def test_the_follower_tracks_the_trajectory_s_speed_by_default():
         assert given(on[tracker])['trajectory_topic'] == '/world/trajectory'
         assert given(on['behaviour'])['trajectory'] is True
     # reference:=path and trajectory:=false, the fallback: the path's speed.
-    off = nav_nodes(tracker='mppi_lag', behaviour='true', reference='path')
-    assert given(off['mppi_lag'])['trajectory_topic'] == ''
-    off = nav_nodes(tracker='mppi_lag', behaviour='true', trajectory='false')
-    assert given(off['mppi_lag'])['trajectory_topic'] == ''
+    off = nav_nodes(tracker='mpc', behaviour='true', reference='path')
+    assert given(off['mpc'])['trajectory_topic'] == ''
+    off = nav_nodes(tracker='mpc', behaviour='true', trajectory='false')
+    assert given(off['mpc'])['trajectory_topic'] == ''
     assert given(off['behaviour'])['trajectory'] is False
     # Nothing writes one (no behaviour planner), or the follower can't read it: the
     # path's speed, not a refusal.
-    assert given(nav_nodes(tracker='mppi_lag')['mppi_lag'])['trajectory_topic'] == ''
+    assert given(nav_nodes(tracker='mpc')['mpc'])['trajectory_topic'] == ''
     # (A follower that can't read one: vehicle.check_reference, test_vehicle.py.)
     with pytest.raises(ValueError, match='path or trajectory'):
         nav_nodes(reference='speed')
+
+
+# --- the lidar group (docs/designs/2026-12-13_lidar-merge.md) ------------------------------
+
+PERCEPTION = ('lidar_scan', 'voxels', 'things', 'radar_clusters')
+
+
+def nav_actions(**args):
+    """Return every node and include navigation.launch.py makes, the follower's opened."""
+    context = context_for(NAV, **{'map': EMPTY_MAP, **args})
+    return list(expand(NAV.nodes(context), context))
+
+
+def the_group(**args):
+    """Return (the lidar group's Node or None, its --nodes list, its blocks by node name)."""
+    groups = [a for a in nav_actions(**args)
+              if isinstance(a, Node) and a._Node__node_executable == 'lidar_group']
+    if not groups:
+        return None, [], {}
+    (group,) = groups
+    context = LaunchContext()
+
+    def text(w):
+        return w if isinstance(w, str) else perform_substitutions(context, w)
+
+    words = [text(w) for w in group._Node__arguments]
+    assert words[0] == '--nodes'
+    (path,) = [p.evaluate(context) for p in group._Node__parameters]
+    with open(path) as f:
+        blocks = {k.lstrip('/'): v['ros__parameters'] for k, v in yaml.safe_load(f).items()}
+    return group, words[1].split(','), blocks
+
+
+def alone(node):
+    """Return a node's parameters as it would get them alone: its files' blocks, then dicts."""
+    name = node._Node__node_name
+    found = {}
+    for p in evaluate_parameters(LaunchContext(), node._Node__parameters):
+        if isinstance(p, dict):
+            found.update(p)
+        else:
+            path = p.evaluate(LaunchContext()) if isinstance(p, ParameterFile) else p
+            with open(str(path)) as f:
+                loaded = yaml.safe_load(f) or {}
+            for key in (name, '/' + name):
+                found.update((loaded.get(key) or {}).get('ros__parameters') or {})
+    # Lists as the group's file holds them (launch gives tuples).
+    return json.loads(json.dumps(found))
+
+
+def test_the_group_is_the_default_and_holds_the_nodes_that_run():
+    group, names, _ = the_group(lidar='true')
+    assert group._Node__package == 'aav_lidar_group' and names == ['lidar_scan']
+    # No name=: it would rename all four nodes; theirs are their own.
+    assert group._Node__node_name is None
+    names = the_group(lidar='true', voxels='true', things='true', kerbs='true', amcl='true',
+                      radar='true', radar_clusters='true')[1]
+    assert names == list(PERCEPTION)
+    started = {a._Node__node_name for a in nav_actions(
+        lidar='true', voxels='true', things='true', radar='true', radar_clusters='true')
+        if isinstance(a, Node)}
+    assert not started & set(PERCEPTION)
+
+
+def test_each_node_in_the_group_gets_the_parameters_it_gets_alone():
+    args = {'lidar': 'true', 'voxels': 'true', 'things': 'true', 'kerbs': 'true',
+            'amcl': 'true', 'radar': 'true', 'radar_clusters': 'true',
+            'radar_minimum_points': '5', 'use_sim_time': 'true', 'things_names': 'true'}
+    _, names, blocks = the_group(**args)
+    separate = nav_nodes(**args, lidar_group='false')
+    for name in ('lidar_scan', 'voxels', 'things'):
+        assert blocks[name] == alone(separate[name]), name
+    assert blocks['radar_clusters'] == {'eps': 0.8, 'minimum_points': 5}
+    assert blocks['voxels']['steps'] is True and blocks['things']['radar'] is True
+
+
+def test_without_the_group_each_runs_alone_as_before():
+    assert the_group(lidar='true', things='true', lidar_group='false')[0] is None
+    nodes = nav_nodes(lidar='true', things='true', lidar_group='false')
+    assert {'lidar_scan', 'voxels', 'things'} <= set(nodes)
+
+
+def test_the_radar_alone_runs_from_its_own_launch_file():
+    # No lidar: no group; radar_clusters from its own launch file, as the profiles did.
+    assert the_group(radar='true', radar_clusters='true')[0] is None
+    for group in ('true', 'false'):
+        nodes = nav_nodes(radar='true', radar_clusters='true', lidar_group=group)
+        assert nodes['radar_clusters']._Node__package == 'aav_radar_clusters'
+    # Not asked for: none (the profiles start it where they always did).
+    assert 'radar_clusters' not in nav_nodes(radar='true', lidar_group='true')
+    # With the lidar, and lidar_group:=false: alone too.
+    assert 'radar_clusters' in nav_nodes(lidar='true', radar='true', radar_clusters='true')
+
+
+def test_without_virtual_things_the_stop_zone_and_costmap_are_exactly_todays():
+    # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md): a lock's inputs. With
+    # the switch off (the default), the stop zone's sources and the costmap's layers are
+    # what they were before it existed.
+    for args in ({'radar': 'true'}, {'radar': 'true', 'lidar': 'true'},
+                 {'lidar': 'true', 'ghost': 'true'}):
+        today = settings(**args)
+        off = settings(virtual_things='false', **args)
+        assert off['collision_monitor']['observation_sources'] == \
+            today['collision_monitor']['observation_sources']
+        assert 'virtual' not in off['collision_monitor']['observation_sources']
+        layers = local_costmap(**args)['plugins']
+        assert 'virtual_layer' not in layers
+        assert local_costmap(virtual_things='false', **args)['plugins'] == layers
+    assert settings(radar='true')['collision_monitor']['observation_sources'] == ['radar']
+
+
+def test_virtual_things_add_their_own_source_and_layer_only():
+    s = settings(radar='true', lidar='true', virtual_things='true')
+    assert s['collision_monitor']['observation_sources'] == ['radar', 'lidar', 'virtual']
+    assert s['collision_monitor']['virtual']['topic'] == '/safety/virtual/scan'
+    local = local_costmap(radar='true', lidar='true', virtual_things='true')
+    assert local['plugins'].index('virtual_layer') < local['plugins'].index('inflation_layer')
+    assert local['virtual_layer']['observation_sources'] == 'virtual'
+    assert local['obstacle_layer']['observation_sources'] == 'radar'
+    assert local['lidar_layer']['observation_sources'] == 'lidar'
+    # The behaviour's second tracker and the MPC's circles, only with the switch.
+    assert given(nav_nodes(tracker='mpc', virtual_things='true')['mpc'])[
+        'barriers.virtual_things_topic'] == '/world/virtual/things'
+    assert 'barriers.virtual_things_topic' not in given(nav_nodes(tracker='mpc')['mpc'])
+    assert given(nav_nodes(behaviour='true', virtual_things='true')['behaviour'])[
+        'virtual_things'] is True

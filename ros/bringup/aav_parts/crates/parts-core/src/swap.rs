@@ -286,6 +286,11 @@ impl Keeper {
     }
 
     /// A swap asked for (`/system/swap_part`): refused with why, or begun.
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`] when the car is the real one, or the slot is unknown, not held, busy, already
+    /// that part, or the part is not allowed there.
     pub fn request(
         &mut self,
         slot: &str,
@@ -544,8 +549,8 @@ mod tests {
             })
         );
         assert_eq!(
-            k.request("wheels", "x", "web", 2.0, &none),
-            Err(Refusal::NoSlot("wheels".into()))
+            k.request("wings", "x", "web", 2.0, &none),
+            Err(Refusal::NoSlot("wings".into()))
         );
         assert_eq!(
             k.request("localization", "gps_ekf", "web", 2.0, &none),
@@ -708,16 +713,16 @@ mod tests {
     #[test]
     fn a_follower_is_live_once_it_publishes() {
         let mut k = keeper(Kind::Virtual);
-        k.start("follower", Some("mpc_lag_rs"), 0.0);
+        k.start("follower", Some("mpc"), 0.0);
         assert_eq!(
             k.tick("follower", 0.0, &seen(false, &[])),
-            [Order::Start("mpc_lag_rs".into())]
+            [Order::Start("mpc".into())]
         );
         assert!(k.tick("follower", 1.0, &seen(true, &[])).is_empty());
         assert_eq!(view(&k, "follower").state, State::Swapping);
-        k.tick("follower", 2.0, &seen(true, &["mpc_lag_rs"]));
+        k.tick("follower", 2.0, &seen(true, &["mpc"]));
         let v = view(&k, "follower");
-        assert_eq!((v.state, v.part.as_str()), (State::Live, "mpc_lag_rs"));
+        assert_eq!((v.state, v.part.as_str()), (State::Live, "mpc"));
         assert_eq!(v.swapped_at, None, "the car started with it");
     }
 
@@ -725,8 +730,9 @@ mod tests {
     fn the_announcer_shows_the_car_file_read_only() {
         let slots = slots_from_yaml(VIRTUAL).expect("reads");
         let views = SlotView::from_car_file(&slots, Kind::Virtual);
-        assert_eq!(views.len(), 4);
-        assert_eq!(views[2].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
+        // follower, gps, imu, lidar, localization, radar, wheels (RavenBody step 4).
+        assert_eq!(views.len(), 8);
+        assert_eq!(views[3].component, "imu_yahboom, imu_link, 200 Hz, seed 11");
         assert!(views
             .iter()
             .all(|v| v.state == State::Live && v.allowed.is_empty() && v.source == SIM));

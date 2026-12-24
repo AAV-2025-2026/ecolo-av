@@ -146,16 +146,16 @@ mod tests {
                     - id: 3\n  class: parked_car\n  region: {centre_m: [1, 2], size_m: [3, 4]}\n\
                     - id: 4\n  class: tree\n  region: {centre_m: [0, 0], size_m: [1, 1], yaw_rad: 0.5}\n  \
                     source: camera\n  confidence: 0.8\n  seen_in: [drive_a]\n";
-        let file: LabelsFile = serde_yaml_ng::from_str(text).expect("reads");
+        let file: LabelsFile = serde_saphyr::from_str(text).expect("reads");
         assert_eq!(file.labels[0].class, LabelClass::ParkedCar);
         assert_eq!(file.labels[0].source, LabelSource::Person);
         assert_eq!(file.labels[1].confidence, Some(0.8));
         let again: LabelsFile =
-            serde_yaml_ng::from_str(&serde_yaml_ng::to_string(&file).expect("writes"))
+            serde_saphyr::from_str(&serde_saphyr::to_string(&file).expect("writes"))
                 .expect("reads");
         assert_eq!(again, file);
         // A person's label writes no empty future fields.
-        let written = serde_yaml_ng::to_string(&LabelsFile::new(vec![file.labels[0].clone()]))
+        let written = serde_saphyr::to_string(&LabelsFile::new(vec![file.labels[0].clone()]))
             .expect("writes");
         assert!(!written.contains("confidence") && !written.contains("seen_in"));
     }
@@ -166,7 +166,7 @@ mod tests {
                     region: {centre_m: [22.1, -5.4], size_m: [4.5, 0.5], yaw_rad: 0.0}\n  \
                     band: {min_m: 0.3, max_m: 2.0}\n  source: passes\n  \
                     seen_in: [2026-11-19_180523_simbox]\n";
-        let file: LabelsFile = serde_yaml_ng::from_str(text).expect("reads");
+        let file: LabelsFile = serde_saphyr::from_str(text).expect("reads");
         assert_eq!(file.labels[0].source, LabelSource::Passes);
         assert_eq!(
             file.labels[0].seen_in,
@@ -178,6 +178,6 @@ mod tests {
     fn an_unknown_class_is_refused() {
         let text = "version: 1\nframe: map\nlabels:\n- id: 1\n  class: dragon\n  \
                     region: {centre_m: [0, 0], size_m: [1, 1]}\n";
-        assert!(serde_yaml_ng::from_str::<LabelsFile>(text).is_err());
+        assert!(serde_saphyr::from_str::<LabelsFile>(text).is_err());
     }
 }

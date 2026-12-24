@@ -138,6 +138,9 @@ pub struct TopicFacts {
     pub fix: Option<FixFacts>,
     /// The ESP32 uplink's counts.
     pub link: Option<LinkFacts>,
+    /// The camera status says NO CAMERA (`/perception/camera/status`): a camera part
+    /// didn't start, so no stop sign is seen.
+    pub no_camera: bool,
 }
 
 /// The latest GPS fix.
@@ -372,6 +375,27 @@ pub fn judge(contract: &Contract, profile: &str, graph: Option<Graph<'_>>, facts
             }
         })
         .collect();
+    // NO CAMERA (the camera is optional, so its status is no needed topic): a row of its
+    // own, red, under the node that said it.
+    for (name, f) in facts {
+        let listed = rows
+            .iter()
+            .any(|r| r.topics.iter().any(|t| &t.name == name));
+        if !f.no_camera || listed {
+            continue;
+        }
+        let topic = topic(name, false);
+        rows.push(NodeRow {
+            names: topic.publishers.clone(),
+            one_of: topic.publishers.len() > 1,
+            state: NodeState::Running,
+            seen_as: Vec::new(),
+            topics: vec![topic],
+            why: Vec::new(),
+            problem: true,
+            warning: false,
+        });
+    }
     rows.sort_by(|a, b| {
         (b.problem, b.warning)
             .cmp(&(a.problem, a.warning))
@@ -422,6 +446,14 @@ pub fn troubles(
     f: &TopicFacts,
 ) -> Vec<Hint> {
     let hint = |t: Trouble, said: String| why::hint(name, t, said);
+    // Said on a latched topic the profile may not need (the camera is optional): shown
+    // whatever the ROS tab's verdict.
+    if f.no_camera {
+        return vec![hint(
+            Trouble::NoCamera,
+            "a camera part didn't start: no stop sign is seen".into(),
+        )];
+    }
     match verdict {
         Verdict::Missing => return vec![hint(Trouble::NoPublisher, String::new())],
         Verdict::WrongType => {
@@ -702,6 +734,7 @@ topics:
                 sigma_m: Some(2.0),
             }),
             link: None,
+            no_camera: false,
         };
         assert!(words(ok).is_empty());
         assert_eq!(
@@ -736,6 +769,44 @@ topics:
         assert!(troubles("/x", Verdict::Quiet, None, None, &ok).is_empty());
         let wrong = troubles("/x", Verdict::WrongType, None, Some(&&gps), &ok);
         assert!(wrong[0].seen.contains("NavSatFix"));
+    }
+
+    #[test]
+    fn no_camera_is_a_red_row_of_its_own() {
+        let c = contract();
+        let nodes = names(&["camera_status_orin"]);
+        let topics = [seen(
+            "/perception/camera/status",
+            "diagnostic_msgs/msg/DiagnosticStatus",
+            &["camera_status_orin"],
+        )];
+        let mut facts = Facts::new();
+        let said = |no_camera| TopicFacts {
+            heard: Some(Heard::Ok),
+            no_camera,
+            ..TopicFacts::default()
+        };
+        facts.insert("/perception/camera/status".into(), said(true));
+        let graph = Some(Graph {
+            topics: &topics,
+            nodes: &nodes,
+        });
+        let v = judge(&c, "car", graph, &facts);
+        let row = v
+            .rows
+            .iter()
+            .find(|r| r.names == names(&["camera_status_orin"]))
+            .expect("a NO CAMERA row");
+        assert!(row.problem);
+        assert_eq!(row.topics[0].why[0].trouble, Trouble::NoCamera);
+        assert_eq!(row.topics[0].why[0].label, "NO CAMERA");
+        // The camera looks: no row (the camera is optional, nothing to show).
+        facts.insert("/perception/camera/status".into(), said(false));
+        let v = judge(&c, "car", graph, &facts);
+        assert!(v
+            .rows
+            .iter()
+            .all(|r| r.names != names(&["camera_status_orin"])));
     }
 
     #[test]
@@ -870,6 +941,11 @@ topics:
         let f = timed(&odom, false, now);
         assert_eq!(f.heard, Some(Heard::Ok));
         assert!((f.rate_hz.expect("a rate") - 20.0).abs() < 1.0);
+        // 50 Hz, as the sim's /vehicle/odom: the arrivals panel-feed keeps (HEARD_KEPT,
+        // 400) hold its 2 s; 64 of them read 32 Hz (20 Dec).
+        let fifty: Vec<Instant> = (0..400).rev().map(|i| ms(i * 20)).collect();
+        let f = timed(&fifty, false, now);
+        assert!((f.rate_hz.expect("a rate") - 50.0).abs() < 1.0);
         assert_eq!(timed(&[], false, now).heard, Some(Heard::Never));
         assert_eq!(timed(&[ms(5000)], false, now).heard, Some(Heard::Stale));
         // The map came once, a minute ago: latched, still fine.
@@ -890,7 +966,7 @@ topics:
             assert!(w.contains(&(t.to_owned(), false)), "{t}");
         }
         assert!(w.contains(&("/map".to_owned(), true)));
-        assert!(w.iter().filter(|(_, latched)| *latched).count() == 1);
+        assert_eq!(w.iter().filter(|(_, latched)| *latched).count(), 1);
     }
 
     #[test]

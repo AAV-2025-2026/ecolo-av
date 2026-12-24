@@ -26,7 +26,7 @@ Who uses it (each test in test_stop_law.py checks the answer is the same or more
 |---|---|
 | `aav_drive_to_point` approach.py | `stop_law:=hybrid` (default `approach`, until it wins) |
 | ego's log (dynamics.describe) | the stopping distance it prints |
-| `aav_behaviour_rs` | the speed cap it sends Nav2 |
+| `aav_behaviour` | the speed cap it sends Nav2 |
 | `tools/sim_check.py --stop-point` | `stop_point`: where the model says the car stops |
 
 Not used by the locks: `aav_safety` geofence.py keeps its own law, on purpose (Simplex).
@@ -132,7 +132,7 @@ def from_car_model(cfg: ActuatorConfig = ActuatorConfig(), ego_max_deceleration:
     Return the curve for this car: the car model's brake and speed loop, ego's limits.
 
     loop: the speed loop between the set speed and the pedals (the spine's 'default'
-    profile, as in Gazebo's adapter and on the car); None for a car that brakes exactly as
+    profile, as in Ravensim's adapter and on the car); None for a car that brakes exactly as
     asked (the design's first numbers, ρ 0.35).
     """
     a = planned_braking(ego_max_deceleration, cfg.max_brake)
@@ -156,7 +156,7 @@ def nav2_cap(left: float, curve: StopCurve, base: float, floor: float = FLOOR) -
     Return the speed limit to send Nav2 for a stop `left` m ahead: m/s, never in (0, floor).
 
     Nav2 reads 0.0 as no limit, so a cap is either 0.0 (it doesn't bind: no limit) or at
-    least the floor, and never above `base` (a higher limit raises MPPI's envelope).
+    least the floor, and never above `base` (a higher limit raises the follower's).
     """
     v = curve.cap(left)
     if not math.isfinite(v) or v >= base:

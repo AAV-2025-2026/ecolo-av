@@ -134,7 +134,7 @@ struct LaneMap {
 ///
 /// The YAML's own error, in words, if the text isn't a lane map.
 pub fn from_lanes_yaml(text: &str) -> Result<Vec<Marking>, String> {
-    let map: LaneMap = serde_yaml_ng::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
+    let map: LaneMap = serde_saphyr::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
     // Every carriageway: the painted roads first (their index is theirs), then the
     // unpainted side roads, whose mouths break the painted roads' edge lines too.
     let all: Vec<Road> = map.roads.iter().chain(&map.sides).cloned().collect();
@@ -306,7 +306,7 @@ fn clear_runs(line: &[[f64; 2]], crosses: &dyn Fn([f64; 2]) -> bool) -> Vec<Vec<
 ///
 /// The YAML's own error, in words, if the text isn't a lane map.
 pub fn lane_centres_from_yaml(text: &str) -> Result<Vec<Vec<[f64; 2]>>, String> {
-    let map: LaneMap = serde_yaml_ng::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
+    let map: LaneMap = serde_saphyr::from_str(text).map_err(|e| format!("lanes.yaml: {e}"))?;
     Ok(map.roads.iter().flat_map(lane_centres).collect())
 }
 

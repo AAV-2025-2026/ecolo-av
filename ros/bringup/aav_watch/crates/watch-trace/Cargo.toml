@@ -1,0 +1,18 @@
+[package]
+name = "watch-trace"
+description = "Merge each node's trace into one Perfetto timeline, an arrow from each publish to its take"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "watch-trace"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+watch-core = { path = "../watch-core" }
+
+[lints]
+workspace = true

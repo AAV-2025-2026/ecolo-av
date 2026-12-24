@@ -1,6 +1,6 @@
 //! The CAN frames of firmware/can/aav.dbc.
 //!
-//! Keep in step with ros/can_bridge/aav_spine/aav_spine/can_codec.py:
+//! Keep in step with ros/spine/aav_spine_py/aav_spine_py/can_codec.py:
 //! tests/vectors.rs (generated from the Python codec) checks both put the same
 //! bytes on the bus. Signals are little-endian; the last byte of each frame is
 //! a CRC-8/SAE-J1850 over the ID (low byte, high byte) and the other bytes.
@@ -305,8 +305,8 @@ impl EstopCmd {
     #[must_use]
     pub fn encode(&self) -> [u8; 2] {
         let mut w = 0;
-        put(&mut w, 0, 1, self.estop_request as u64);
-        put(&mut w, 4, 4, self.counter as u64);
+        put(&mut w, 0, 1, u64::from(self.estop_request));
+        put(&mut w, 4, 4, u64::from(self.counter));
         finish(ESTOP_CMD_ID, w)
     }
 
@@ -333,8 +333,8 @@ impl DriveCmd {
         put(&mut w, 16, 16, raw_signed(self.steering_angle, 10000.0, 16));
         put(&mut w, 32, 8, raw_unsigned(self.accel_limit, 20.0, 8));
         put(&mut w, 40, 8, raw_unsigned(self.steer_rate_limit, 50.0, 8));
-        put(&mut w, 48, 1, self.armed as u64);
-        put(&mut w, 52, 4, self.counter as u64);
+        put(&mut w, 48, 1, u64::from(self.armed));
+        put(&mut w, 52, 4, u64::from(self.counter));
         finish(DRIVE_CMD_ID, w)
     }
 
@@ -368,8 +368,8 @@ impl VehicleFeedback {
             16,
             raw_signed(self.measured_steering_angle, 10000.0, 16),
         );
-        put(&mut w, 32, 16, self.wheel_ticks as u64);
-        put(&mut w, 52, 4, self.counter as u64);
+        put(&mut w, 32, 16, u64::from(self.wheel_ticks));
+        put(&mut w, 52, 4, u64::from(self.counter));
         finish(VEHICLE_FEEDBACK_ID, w)
     }
 
@@ -395,12 +395,12 @@ impl VehicleStatus {
     pub fn encode(&self) -> [u8; 8] {
         let mut w = 0;
         put(&mut w, 0, 2, self.mode as u64);
-        put(&mut w, 2, 1, self.armed as u64);
-        put(&mut w, 3, 1, self.estop_active as u64);
+        put(&mut w, 2, 1, u64::from(self.armed));
+        put(&mut w, 3, 1, u64::from(self.estop_active));
         put(&mut w, 8, 8, raw_unsigned(self.throttle, 2.0, 8));
         put(&mut w, 16, 8, raw_unsigned(self.brake, 2.0, 8));
-        put(&mut w, 24, 16, self.faults as u64);
-        put(&mut w, 52, 4, self.counter as u64);
+        put(&mut w, 24, 16, u64::from(self.faults));
+        put(&mut w, 52, 4, u64::from(self.counter));
         finish(VEHICLE_STATUS_ID, w)
     }
 
@@ -429,9 +429,9 @@ impl WheelSpeed {
     pub fn encode(&self) -> [u8; 8] {
         let mut w = 0;
         put(&mut w, 0, 16, raw_signed(self.wheel_speed, 1000.0, 16));
-        put(&mut w, 16, 16, self.pulse_count as u64);
-        put(&mut w, 32, 1, self.direction_known as u64);
-        put(&mut w, 52, 4, self.counter as u64);
+        put(&mut w, 16, 16, u64::from(self.pulse_count));
+        put(&mut w, 32, 1, u64::from(self.direction_known));
+        put(&mut w, 52, 4, u64::from(self.counter));
         finish(self.wheel.id(), w)
     }
 

@@ -5,10 +5,8 @@ import subprocess
 import sys
 import time
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-
-import pytest  # noqa: E402
-import screens  # noqa: E402
+import pytest
+import screens
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SIM_HEARD = {'simulator': True, 'message': ''}
@@ -56,7 +54,7 @@ def test_which_car_from_system_source():
     assert screens.which_car(NOTHING, REAL)[0] == screens.CAR
     assert screens.which_car(REAL, None)[0] == screens.CAR
     car, why = screens.which_car(NOTHING, NOTHING)
-    assert car is None and 'pixi run sim' in why
+    assert car is None and 'pixi run virtualcar' in why
     car, why = screens.which_car(NOTHING, SIM_HEARD)
     assert car is None and 'another computer' in why
     assert screens.which_car(None, None)[0] is None

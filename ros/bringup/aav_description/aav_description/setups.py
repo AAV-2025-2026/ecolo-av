@@ -5,18 +5,17 @@ No ROS. docs/wrap-up.md section 3: "sim.launch.py's switches become a short list
 set-ups (as stacks.yaml does for algorithms)". stacks.yaml names the algorithms; a set-up
 names the world around them.
 
-    pixi run virtualcar             = sim.launch.py setup:=car (the virtual car; pixi run
-                                      sim is its old name)
+    pixi run virtualcar             = sim.launch.py setup:=car (the virtual car)
     pixi run virtualcar world:=road the car's set-up, in the road world: yours wins
     ros2 launch aav_bringup sim.launch.py      no set-up: each switch's own default
 
 | Set-up | Switches | What it is |
 |---|---|---|
 | (none) | world:=empty esp32:=false | the launch file's defaults, as |
-|        | perception:=false detector_impl:=auto | every test starts it |
+|        | perception:=false detector_impl:=rust | every test starts it |
 |        | web:=false |  |
 | car | world:=campus esp32:=true | everything the car provides, on Carleton's |
-|     | perception:=true detector_impl:=auto | campus (the street map's place): every |
+|     | perception:=true detector_impl:=rust | campus (the street map's place): every |
 |     | web:=true               | topic the car has (pixi run check virtual), |
 |     |                         | and the Orin's web page on 127.0.0.1:8780 |
 
@@ -36,7 +35,7 @@ from aav_description.vehicle import DEFAULT_DETECTOR_IMPL
 
 NONE = ''        # setup:= empty: no set-up, each switch's own default
 CHOSEN = ''      # a set-up switch's declared default: "the set-up's choice"
-CAR = 'car'      # what pixi run sim passes (Ben, 25 Nov: "pixi run sim" is the virtual car)
+CAR = 'car'      # what pixi run virtualcar passes (Ben, 25 Nov: it is the virtual car)
 
 # What each switch is with no set-up and nothing given by hand.
 FALLBACK = {'world': 'empty', 'esp32': 'false', 'perception': 'false',
@@ -49,7 +48,7 @@ SETUPS = {
                   "check virtual); and the Orin's web page (aav_web, 127.0.0.1:8780); the car "
                   'starts in the lot outside the Engineering Design Center (spot:=edc); '
                   "the camera and lidar through their relays, so car-test's faults work",
-          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'auto',
+          'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'rust',
           'web': 'true', 'spot': 'edc', 'faults': 'true'},
 }
 

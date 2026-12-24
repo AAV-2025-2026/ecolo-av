@@ -25,13 +25,18 @@ def render(spec):
            '`pixi run check <turtle|sim|road|spine|car|replay|bench>`.',
            '`road` is the sim in its road world (`world:=road`): what is live in `sim` must be '
            'live there too. `spine` is the road world with the spine in the loop '
-           '(`spine:=true`): what is live in `road` must be live there too.',
+           '(`spine:=true`): what is live in `road` must be live there too. '
+           "A topic marked **world domain** is on domain 101, the peer-to-peer world's own "
+           "graph, not a car's.",
            '', '## Topics', '',
            '| Topic | Type | Publishers | Subscribers | Must be live in | Notes |',
            '|---|---|---|---|---|---|']
     for name, t in spec['topics'].items():
+        note = t.get('note', '')
+        if t.get('domain') == 'world':
+            note = f'**World domain (101).** {note}'
         out.append(f"| `{name}` | `{t['type']}` | {cell(t.get('pub'))} | {cell(t.get('sub'))} "
-                   f"| {', '.join(t.get('live', [])) or '-'} | {t.get('note', '')} |")
+                   f"| {', '.join(t.get('live', [])) or '-'} | {note} |")
     for section in ('services', 'actions'):
         out += ['', f'## {section.capitalize()}', '', '| Name | Type | Server | Notes |',
                 '|---|---|---|---|']

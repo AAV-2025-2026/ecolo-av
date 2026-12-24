@@ -37,6 +37,8 @@ Reading notes:
 - [29 November: the website's look and control](#29-november-the-websites-look-and-control)
 - [2-7 December: the real gyro's bias (T6.3)](#2-7-december-the-real-gyros-bias-t63)
 - [8-9 December: the sensor frames (T6.1)](#8-9-december-the-sensor-frames-t61)
+- [13 December: how the MPC avoids, and MPPI by hand on the car](#13-december-how-the-mpc-avoids-and-mppi-by-hand-on-the-car)
+- [13-15 December: one world, the parts, Places and Tests](#13-15-december-one-world-the-parts-places-and-tests)
 - [17 December: the IMU's noise (T6.5)](#17-december-the-imus-noise-t65)
 - [Open threads](#open-threads)
 
@@ -878,7 +880,7 @@ Ben's brief, over several messages:
 - **How it connects:** our own `carla_adapter`, through CARLA's Python client (TCP), not CARLA's ROS 2 link, which stalls on Jazzy (issue 9551), and not carla-ros-bridge (no Jazzy release; last commit 2022). The same adapter runs 0.10 and 0.9.16.
 - **What UE5 lacks today:** only Town10 and Mine01, daylight only, no OpenDRIVE or OpenStreetMap import, no Digital Twin Tool.
 - **Ottawa:** no ready-made map. We build Carleton's from OpenStreetMap, round our navsat datum, so CARLA's GPS lines up with Nav2 and the map window (`pixi run get-carla-osm`, then `osm:=`). That needs CARLA 0.9.16 (Unreal Engine 4) until UE5 imports maps.
-- **State:** built and tested without a server; never run. [CARLA](../carla.md).
+- **State:** built and tested without a server; never run. [CARLA](lessons-learned.md).
 
 ## Documentation requests and the hardware list
 
@@ -1463,7 +1465,7 @@ Ben: "All the perception stack maybe, what part does what. When sitting at the c
 ### "Are we doing too much, and in the right order?" Too much: a small 0.2, and car day in two.
 
 - **The review:** three reviewers (scope, design, "could a student run car day alone?")
-  read [the road to 0.2](../designs/2026-11-01_road-to-0.2.md) against the repo.
+  read the road to 0.2 against the repo.
 - **Ben's answers:** split car day; a small 0.2; keep every idea for 0.3 and later.
 
 | What changed | Where |
@@ -1562,11 +1564,11 @@ filter goes beside the locks, never instead). Everything in one place:
 ### "please continue writing everything"
 
 Five designs, for the EGM review: [one window](../designs/2026-11-05_one-window.md)
-(Gazebo headless, one Rust Drive window; TODO 107), [the car that knows itself](../designs/2026-11-05_knows-itself.md)
+(Gazebo headless, one Rust Drive window; TODO 107), the car that knows itself
 (research A: measured numbers with error bars, a brake-health monitor, the safety filter in
 ego beside the locks, speed only first; TODO 104), [the behaviour layer and one speed profile](../designs/2026-11-05_behaviour-and-speed.md)
 (stop at X through Nav2's stock `speed_limit` topic; the lock stays as the guard; TODO 102),
-[tracks and memory](../designs/2026-11-05_tracks-and-memory.md) (the radar's own tracking
+tracks and memory (the radar's own tracking
 mode, a person lock, the blind-zone memory in the cubes node; TODO 103, 93) and
 [shadow mode](../designs/2026-11-05_shadow-mode.md) (a SHADOW lock, the bag, a scorer; TODO 108).
 
@@ -1882,6 +1884,15 @@ or virtual part. URDF import and a written contract for partner teams. Order: IM
 gravity, GPS noise, the car editor (the browser's Parts tab), Rapier, URDF
 ([the design, 6 Dec](../designs/2026-12-06_physics-and-sensor-parts.md)).
 
+**Q (Ben, 18 Dec):** Rapier out: "do the work ourselves".
+
+**A:** Rapier (built 17 Dec, only pushing a cone, never on) went: tag
+`save/rapier-2026-12-18`, [lessons learned](lessons-learned.md). Its planned job, the
+ride, is our own [body on springs](../vehicle-model.md#the-body-on-springs): pitch, roll
+and heave as spring-dampers in `car-model`, a mast's swing on top, the simulator's
+sensors on the moving body (`body_springs:=true`, off by default), and
+`tools/fit_springs.py` to read the numbers off a drive.
+
 ## 2-7 December: the real gyro's bias (T6.3)
 
 Betsi's questions, in a Claude Code session; the numbers and their limits are in
@@ -1986,6 +1997,122 @@ to accept it.
 | 5 | T6.1 stays 🔧 until the final tape session passes the check |
 | 6 | Reuse before adding (10 Dec): the tape check goes in `measure_map.py`, TF through `tf2_echo` |
 
+## 13 December: how the MPC avoids, and MPPI by hand on the car
+
+**Q (Ben):** How does the MPC navigate without a costmap?
+
+**A:** Through the planner. Ben, 13 Dec: the planner already plans round the costmap
+(`plan_around:=true`, replanning each second and when the path is blocked), so the MPC
+reading it again would duplicate it. The layers: the planner for everything still or slow
+(the map, walls, kerbs, parked things); the MPC follows that path and keeps out of a
+circle round each thing that moves; the stop zone is the last resort. Two gaps found and
+fixed: the kerbs reached only the local costmap (now the planner's too), and a parked
+car's circle was wider than the planner's pass, so the MPC stood behind it (now each
+thing is a pill by its kind, Ben's choice, and the pass keeps 1.0 m more, not 0.5). Scores:
+[league results](../league-results-2026-12-13.md#how-the-mpc-avoids-13-dec).
+
+**Q (Ben):** Allow MPPI fallback?
+
+**A:** Yes: the car runs the MPC, and `tracker:=mppi` by hand; no other follower.
+
+## 13-15 December: one world, the parts, Places and Tests
+
+Ben's words: [messages, 13-15 Dec](messages-2026-12-13.md).
+
+### The world: peer to peer, no server
+
+**Q (Ben):** Can cars run on several computers, and the real car, and all know about each
+other?
+
+**A:** Yes, with no server in the middle
+([design](../designs/2026-12-14_p2p-world.md)). Decided 13-14 Dec:
+
+| # | Decision |
+|---|---|
+| 1 | Each body (virtual car, real car, later a drone) runs its own physics and shares only its place and speed |
+| 2 | The shared world is ROS domain 101; each car's own stack stays in its own domain, so nobody sees inside |
+| 3 | Peers find each other through a Cyclone DDS peer list (Zenoh dropped) |
+| 4 | The real car drives round virtual things (Ben, 14 Dec; this replaced 13 Dec's "publishes only") |
+| 5 | Virtual things may only add caution, never remove a real obstacle; the safety locks are unchanged |
+| 6 | On the real car both switches are off by default |
+
+### The parts' names: RavenVirtual, RavenState, ego
+
+**Q (Ben, 14 Dec):** With no central simulator, what is RavenSim?
+
+**A:** **RavenVirtual**: one virtual vehicle's body (its physics and virtual sensors), one per
+virtual car or drone, never on the real car
+([design](../designs/2026-12-15_raven-body.md)). **RavenState** is a word, not a part: one
+vehicle's own belief (pose, things, the map near it, its decision, its health), private to
+its domain. `ego` stays in RavenControl. ego + RavenVirtual = a virtual car. Still nine parts.
+
+### RavenBody, and what goes for good (17 Dec)
+
+**Q (17 Dec):** What is RavenVirtual called now, and what do we drop?
+
+**A (Ben):**
+
+| # | Decision |
+|---|---|
+| 1 | RavenVirtual is now **RavenBody**: the virtual vehicle's body kit (physics, sensors as parts, a vehicle file). Real car = ego + RavenSpine; virtual car = ego + RavenBody |
+| 2 | RavenBody is built in **0.7**, with the map joiner, the lane layer and profiling. 0.6 = feature complete, or close to it |
+| 3 | Dropped for good, each with a `save/<name>-2026-12-17` tag: CARLA, the data-driven MPC, the diffusion planner, Foxglove and Lichtblick ([lessons learned](lessons-learned.md)) |
+| 4 | `TODO.md` keeps only what is left; designs for removed work are deleted (`save/designs-2026-12-17`) |
+
+### Places and Tests
+
+**Q (Ben, 14 Dec):** How should the web page's tabs be laid out?
+
+**A (Ben, final):**
+
+| Tab | Holds |
+|---|---|
+| **Places** | Lab, Hall, Campus. Campus has areas: the road between two junctions, and every lot; each mapped or not yet, with Record and a live lidar view |
+| **Tests** | Bench, Hall, Lot (P1-P15, Real or Virtual). A test runs only where its place is mapped. The simulator's ladder lives under Lot |
+
+**Q (19 Dec, the Places design's review):** On the real car, should RUN ALL wait for a
+person's NEXT before each test?
+
+**A (Ben, 19 Dec):** No, straight through: "The car may need to turn around and stuff before
+it does the next step. So I guess we need to know the size of the parking lot and make that
+part of the test." Built: the lot's area is RUN ALL's input; every run is planned to fit
+(start, drive, stopping room from the stopping law, a margin), a test shortened or skipped
+when it doesn't, the report says which; between runs the car drives itself to the next start
+(our planner, slowly, inside the fence), then stands 3 s. Any safety event ends it.
+
+**Q (19 Dec):** The stop check refuses a fitted brake quicker than the stopping law assumes.
+Keep it?
+
+**A (Ben, 19 Dec):** "I assume the rule is there because thats all the brakes can handle. so
+set that to the max. It still gives us what that force is." Built: a quicker brake is taken
+at the stopping law's numbers (the cap: what the locks plan around); the measured ones are
+always saved and shown (what the brakes did).
+
+### One voxel map
+
+**Q (Ben, 14 Dec):** One map for the costmap, NDT, the bakes and the things?
+
+**A:** Yes, as a challenger ([design](../designs/2026-12-14_one-voxel-map.md)): hashed blocks;
+each level holds the sums of its children (count, mean, spread), so NDT stays exact; finer near
+the car, coarser far away; RavenTiles' chunks are the top level. The safety locks keep the raw
+cloud. Scored 15 Dec: 99.8 % the same cells as today's costmap, no win yet (TODO 22).
+
+### The MPC, MPPI and the safety filter
+
+**A (13-14 Dec):** The MPC is the default follower (lot 0.021 against MPPI's 0.038, 30 of 30
+legs; [league](../league-results-2026-12-13.md)). MPPI stays, by hand only
+(`tracker:=mppi`). The safety filter is **off by default**: with it the MPC reached 9 of 12
+legs, without it 12 of 12. Keep or strip it waits on more league data.
+
+### RTK
+
+**A (14 Dec):** The NEO-M9N does DGNSS only. RTK needs a ZED-F9P or F9R, a caster and
+`ublox_dgnss`. The RTK node is built and off (`rtk:=true`); buying the receiver is the hardware
+lead's call ([hardware layer](../hardware-layer.md)).
+
+### `pixi run sim` becomes `pixi run virtualcar`
+
+**A (Ben, 15 Dec):** Renamed everywhere, and `sim` removed (TODO 32).
 ## 17 December: the IMU's noise (T6.5)
 
 Betsi's questions, in a Claude Code session in the lab; the results are in
@@ -2032,9 +2159,46 @@ with it on, the same for both IMUs). Simulated only: no claim about the car.
 | 7 | The EKF check is the simulated replay, both GPS models shown; the drift-on runs are not T6.3's test |
 | 8 | T6.5 stays 🔧 (95 %) until the team says which file is "the IMU's parameter file" |
 
+## 23 December: the audit, and the car's pass
+
+**Q:** The audit asked whether the real car should reverse at all, with no rear sensor
+checked on the car. Keep it?
+
+**A:** Ben: "We need reverse on the car becasue it has terrible turning". `reversing:=true`
+stays on the car. Its guard is the lidar behind and the 0.5 m/s cap; the navigator's
+back-up line is not checked against the costmap (TODO, Audit 23 Dec).
+
+**Q:** On a road, the behaviour planner passes a box, a parked car or a person standing in
+the lane. On the real car, pass or wait behind?
+
+**A:** Wait behind (Ben's pick). `go_round:=false` on the car: a person or an animal waits as
+such, anything else as "something standing in the lane (passing is off)". On a lot, with
+no lanes, it still goes round. The simulator keeps passing (`go_round:=true`) so the pass is
+still scored.
+
+**Q:** The things tracker going silent read as "nothing there". Should it?
+
+**A:** No (the audit): silent things now hold the car ("things silent") until they speak,
+as a silent virtual sensor already did.
+
 ## Open threads
 
 Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **Closed**, **Folded** and **Dead** threads keep their old text, with what ended them.
+
+- **The audit (23 Dec):** the small fixes in 0.9; the rest in `TODO.md`'s "Audit, 23 Dec".
+  Open: the e-stop as a state, the joystick in the watchdog, the MPC's fallback, the
+  RC failsafe on the bench.
+- **The P2P world (13-15 Dec):** steps 0-5 and 7 built; two virtual cars see each other on
+  one laptop. Open: two computers, the real car (step 6, switches off), the HUD's VIRTUAL bar on
+  screen, clocks and latency between peers, discovery over Mac WiFi.
+- **RavenBody (15 Dec; was RavenVirtual until 17 Dec):** designed, not built, not yet reviewed; 0.7.
+- **The safety filter (14 Dec):** **Closed 15 Dec:** stripped (`save/safety-filter-2026-12-15`).
+- **Places and Tests (14 Dec):** the Lab page is built; Hall, Lot and Campus areas in progress.
+  Open: the Lab page on the real car (steering and accelerate need the Rust ESP32 flashed).
+  RUN ALL straight through in a lot's area (19 Dec) is proven in Ravensim; open: the real
+  car's RUN ALL, once the Test track place (step 7) gives its mapped area.
+- **One voxel map (14-15 Dec):** built as a challenger; no win yet. Open: memory, cones too close.
+- **RTK:** open until the hardware lead chooses a receiver.
 
 - **Physics and sensor parts (5-6 Dec):** designed, not built
   ([the design](../designs/2026-12-06_physics-and-sensor-parts.md)). Open for Ben: PQ1-PQ7
@@ -2094,7 +2258,7 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **D3, the muxes (23 Oct):** built and tested in every profile; for the team: agree
   "check, not copy", and whether a bench with a real spine board and pretend sensors needs
   a deliberate exception (today the output mux refuses it). On the car next.
-- **CARLA (15 Oct, Q31 reopened):** the adapter and Carleton's map download are ready and tested without a server. Left: run it on the NVIDIA computer (0.10 for Town10, 0.9.16 for Carleton's streets), and check the IMU's roll and pitch signs, the radar's speed sign and the GPS line-up ([CARLA](../carla.md)). **Update, 1 Nov:** Ben: the lab's Ubuntu desktop already runs CARLA; its version is unknown. Still never run with our adapter.
+- **CARLA (15 Oct, Q31 reopened):** the adapter and Carleton's map download are ready and tested without a server. Left: run it on the NVIDIA computer (0.10 for Town10, 0.9.16 for Carleton's streets), and check the IMU's roll and pitch signs, the radar's speed sign and the GPS line-up ([CARLA](lessons-learned.md)). **Update, 1 Nov:** Ben: the lab's Ubuntu desktop already runs CARLA; its version is unknown. Still never run with our adapter.
 - **Plain English (15 Oct):** works in Gazebo and the turtle; untested on the bench and
   the car. Before the car: the scripted driver on stands, steering feedback, a safety
   driver on the joystick.
@@ -2124,7 +2288,7 @@ Checked 13 Nov against the code, `TODO.md`, the audits and the pull requests. **
 - **2024–25 repos:** cloning and surveying `emergency-stop`, `Simulation`, `camera_Yolo_detection`, `Braking` and `Power-Management-Documentation-2024-25` was offered, not done. Only `GNSS` has been read in depth. **Dead:** the repos are in `archive/` for reference; no survey is planned.
 - **`ros2-rust/`:** keep or delete is undecided; the recommendation is keep. **Closed 10 Oct:** kept, in `vendor/`.
 - **The claude.ai chat (fe09d020…):** Ben to paste the key parts. **Dead:** never pasted; the design moved on.
-- **CARLA:** parked this year (10-10). It comes back on the NVIDIA Linux machine if it ever supports Jazzy (Q31). **Folded** into the CARLA thread of 15 Oct, above.
+- **CARLA:** parked this year (10-10). It comes back on the NVIDIA Linux machine if it ever supports Jazzy (Q31). **Folded** into the CARLA thread of 15 Oct, above. **Dead 17 Dec:** dropped for good (Ben; `save/carla-2026-12-17`).
 - **The NVIDIA Linux machine:** which one, and access to it, to find `best.pt`. **Update, 1 Nov:** it is the lab's Ubuntu desktop. `best.pt` is still not found.
 - **The board:** a photo of the ESP32 board, and a spare Pico 2 with a 3.3 V MCP2515 module, to test the spine on a desk. **Closed** for the photo (14 Oct). The spare Pico 2 is **dead**: the spine stays on the ESP32, tested in QEMU.
 - **Team decisions:**

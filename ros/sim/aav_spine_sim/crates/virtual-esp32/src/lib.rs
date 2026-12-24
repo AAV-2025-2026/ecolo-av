@@ -35,17 +35,19 @@ use bench_core::controls::{Car, Controls, Press, Where};
 use bench_core::hardware::{judge, BenchTest, Progress, Run, Verdict};
 use bench_core::live::{Live, Point};
 use bench_core::measure::Measure;
+use bench_core::shared::{write_echo_json, write_pages_json, Echo, Message, Shared};
 use bench_core::step::{respond, steps, Response};
 use bench_core::trace::{Recorder, Sample};
 use legacy_link::CalState;
 use spine_board::{
     Calibration, DeviceCheck, Devices, LegacyLink, LinkHealth, SpineBoard, StandInBus,
 };
-use spine_core::{Outputs, SpeedFeedback, SpineConfig, TestRequest};
+use spine_core::{Outputs, SpeedFeedback, SpineConfig, TestRequest, MAX_SPEED};
 use std::sync::{Arc, Mutex};
 
 /// Which frames the bridge sends (`spine-board`'s).
 pub use bench_core::controls::Beat;
+pub use bench_core::shared::PageId;
 pub use spine_board::FrameVersion;
 
 use parts::{BusHandle, ByteQueue, ByteSink, LaptopBoard, NoReceiver};
@@ -71,6 +73,19 @@ pub struct Settings {
     /// The spine measures the speed from its wheel counter (true), or not, as today's
     /// board (false: the test mode's throttle is then refused, as on the board).
     pub wheel_speed: bool,
+    /// Which way a frame's +1 (the steering Jrk's 3500) turns the wheels: +1 left, as
+    /// `Calibration::TODAY` takes it, or -1 right, as `legacy_uart_bridge`'s
+    /// `steering_sign` (legacy.yaml: -1) says. The simulated car turns its wheels the way
+    /// the bridge means, as the Python stand-in did (TODO 10a, 17 Dec: with +1 the
+    /// Rust one steered every course the wrong way). Which is true on the car is Q2.
+    pub steering_sign: f32,
+    /// The simulator's own top speed (m/s, `sim.launch.py sim_speed:=`), or `None`: the
+    /// firmware's (`MAX_SPEED`, 1.0). ego drives up to `sim_speed:=` in a simulator; with
+    /// the firmware's 1.0 here its overspeed rule tripped at 1.25 m/s and braked to under
+    /// 1.0, again and again: the s-course (1.5 m/s) drove a saw tooth of 0.5 to 1.3 m/s
+    /// and the sensor watchdog warned "speed OVER" (18 Dec). Only ever raises the cap, as
+    /// ego's `sim_max_speed`; the rule itself and its margin stay the firmware's.
+    pub sim_max_speed: Option<f32>,
 }
 
 impl Default for Settings {
@@ -78,6 +93,8 @@ impl Default for Settings {
         Settings {
             frame_version: FrameVersion::V1,
             wheel_speed: true,
+            steering_sign: 1.0,
+            sim_max_speed: None,
         }
     }
 }
@@ -126,6 +143,9 @@ pub struct TickOut {
     pub uplink: Vec<u8>,
     /// The status lines this tick made (`firmware/status`), one JSON object each.
     pub lines: Vec<String>,
+    /// For every direct socket: the echoes (`{"echo":...}`) and who is connected
+    /// (`{"pages":...}`), one JSON object each (bench-core's shared).
+    pub direct: Vec<String>,
 }
 
 /// Why a test didn't start.
@@ -178,7 +198,10 @@ pub struct VirtualEsp32 {
     config: SpineConfig,
     health: LinkHealth,
     reporter: Reporter,
-    controls: Controls,
+    shared: Shared,
+    /// Lines for every direct socket: the echoes and who is connected.
+    direct_out: Vec<String>,
+    pages_seen: (usize, Option<String>),
     test: Option<TestRun>,
     outcome: Option<Outcome>,
     recorder: Recorder<TRACE_SAMPLES>,
@@ -207,7 +230,11 @@ impl VirtualEsp32 {
     pub fn new(settings: Settings, boot_id: u32) -> Self {
         // Today's numbers. (The board program also scales the RC's right turns; with no
         // receiver here, that changes nothing.)
-        let cal = Calibration::TODAY;
+        let mut cal = Calibration::TODAY;
+        // The bridge's sign: the same counts, read as a turn the other way when -1.
+        if settings.steering_sign < 0.0 {
+            cal.steering.counts_per_rad = -cal.steering.counts_per_rad;
+        }
         let config = SpineConfig {
             speed_feedback: if settings.wheel_speed {
                 SpeedFeedback::Wheel
@@ -220,6 +247,9 @@ impl VirtualEsp32 {
             },
             idle_brake: IDLE_BRAKE,
             rc_fitted: false,
+            max_speed: settings
+                .sim_max_speed
+                .map_or(MAX_SPEED, |sim| sim.max(MAX_SPEED)),
             ..SpineConfig::default()
         };
         let bus = Arc::new(Mutex::new(StandInBus::new(&cal)));
@@ -248,7 +278,7 @@ impl VirtualEsp32 {
             config,
             health: LinkHealth::new(config.cmd_timeout_ms),
             reporter,
-            controls: Controls::new(CalSettings {
+            shared: Shared::new(Controls::new(CalSettings {
                 jog_min: cal.steering.min.min(cal.steering.max),
                 jog_max: cal.steering.max.max(cal.steering.min),
                 left_sign: if cal.steering.counts_per_rad >= 0.0 {
@@ -257,7 +287,9 @@ impl VirtualEsp32 {
                     -1
                 },
                 ..CalSettings::default()
-            }),
+            })),
+            direct_out: Vec::new(),
+            pages_seen: (0, None),
             test: None,
             outcome: None,
             recorder: Recorder::default(),
@@ -281,25 +313,26 @@ impl VirtualEsp32 {
         if self.stop_running_test() && press != Press::Estop {
             return;
         }
-        self.controls
+        self.shared
+            .controls_mut()
             .press(press, now_ms, self.config.max_steering_angle);
     }
 
     /// GO's heartbeat (every 50 ms while held). Ignored while a test runs.
     pub fn go(&mut self, now_ms: u32) {
         if self.test.is_none() {
-            self.controls.go(now_ms);
+            self.shared.controls_mut().go(now_ms);
         }
     }
 
     /// GO let go.
     pub fn let_go(&mut self, now_ms: u32) {
-        self.controls.let_go(now_ms);
+        self.shared.controls_mut().let_go(now_ms);
     }
 
     /// The page is there (its heartbeat, every 250 ms on the Drive and Calibration tabs).
     pub fn alive(&mut self, now_ms: u32) {
-        self.controls.alive(now_ms);
+        self.shared.controls_mut().alive(now_ms);
     }
 
     /// One message on the page's drive socket (`go`, `up`, `alive`): as [`Self::go`],
@@ -315,7 +348,7 @@ impl VirtualEsp32 {
     /// The page's drive socket closed, or went a second quiet: out of the test mode, the
     /// asked speed forgotten (bench-core's `page_closed`).
     pub fn page_closed(&mut self, now_ms: u32) {
-        self.controls.page_closed(now_ms);
+        self.shared.controls_mut().page_closed(now_ms);
     }
 
     /// A press on the Calibration tab. Stops a running test instead.
@@ -324,12 +357,12 @@ impl VirtualEsp32 {
             return;
         }
         let car = self.car();
-        self.controls.cal_press(press, now_ms, &car);
+        self.shared.controls_mut().cal_press(press, now_ms, &car);
     }
 
     /// The page let go (closed, or left a tab): the calibration ends, out of the test mode.
     pub fn leave(&mut self, now_ms: u32) {
-        self.controls.leave(now_ms);
+        self.shared.controls_mut().leave(now_ms);
     }
 
     /// The Measure tab's RESET.
@@ -385,7 +418,7 @@ impl VirtualEsp32 {
         if !test.may_start(self.place()) {
             return Err(TestRefused::NotOnStands);
         }
-        self.controls.leave(now_ms);
+        self.shared.controls_mut().leave(now_ms);
         self.outcome = None;
         self.test = Some(TestRun {
             test,
@@ -422,8 +455,11 @@ impl VirtualEsp32 {
         let car = self.car();
         // The page's e-stop and its tabs: Controls checks the spine took each entry, and
         // starts again (Exit, Enter) when it left, so no move goes into nothing.
-        let page = self.controls.tick(now_ms, &car);
+        let mut echoes = Vec::new();
+        let page = self.shared.tick(now_ms, &car, |e| echoes.push(e));
         self.spine.page_estop(page.estop);
+        // While a page sends, the computer's drive frames wait (bench-core's shared).
+        self.spine.hold_computer(self.shared.computer_held(now_ms));
         let (test, cal) = match self.test.as_mut() {
             Some(t) => (t.next(now_ms, &mut self.recorder), None),
             None => (page.test, page.cal),
@@ -435,17 +471,24 @@ impl VirtualEsp32 {
             self.spine.link().request_calibration(request, now_ms);
         }
         let outputs = self.spine.tick();
+        if let Some(moving) = self.spine.computer_asked() {
+            echoes.extend(self.shared.computer(moving, now_ms));
+        }
+        for e in &echoes {
+            self.push_echo(e);
+        }
+        self.push_pages(now_ms);
         self.estop = self.spine.state().safety == spine_core::Safety::Estop;
         self.record(now_ms, &outputs, test);
         self.live.push(Point {
             at_ms: now_ms,
-            speed_asked: if self.controls.driving(now_ms) {
-                self.controls.asked_speed()
+            speed_asked: if self.shared.controls().driving(now_ms) {
+                self.shared.controls().asked_speed()
             } else {
                 0.0
             },
             speed: measured.speed,
-            steer_asked: self.controls.asked_steer(),
+            steer_asked: self.shared.controls().asked_steer(),
             steer: measured.steering,
             throttle: outputs.throttle.get(),
             brake_asked: outputs.brake,
@@ -507,6 +550,7 @@ impl VirtualEsp32 {
             drive,
             uplink: self.tx.take(),
             lines,
+            direct: std::mem::take(&mut self.direct_out),
         }
     }
 
@@ -569,7 +613,70 @@ impl VirtualEsp32 {
     /// The Drive and Calibration tabs' state.
     #[must_use]
     pub fn controls(&self) -> &Controls {
-        &self.controls
+        self.shared.controls()
+    }
+
+    /// The bench shared by the direct sockets' pages.
+    #[must_use]
+    pub fn shared(&self) -> &Shared {
+        &self.shared
+    }
+
+    /// A direct socket opened at `now_ms`: its page, or `None` when all slots are taken.
+    pub fn open_page(&mut self, now_ms: u32) -> Option<PageId> {
+        let id = self.shared.open(now_ms).ok();
+        self.push_pages(now_ms);
+        id
+    }
+
+    /// One text message from a direct socket's page (bench-core's `Message`: `hello`,
+    /// `go`, `up`, `alive`, `press <name>`, `throttle`, `stop`). Unknown text is ignored.
+    /// The echo goes to every direct socket at the next tick.
+    pub fn page_text(&mut self, id: PageId, text: &str, now_ms: u32) {
+        let Some(msg) = Message::parse(text) else {
+            return;
+        };
+        if self.test.is_some() && !matches!(msg, Message::Alive | Message::Hello(_)) {
+            // A test runs: any command stops it, as a press on the bench page does.
+            self.stop_running_test();
+            return;
+        }
+        let car = self.car();
+        let max = self.config.max_steering_angle;
+        if let Some(e) = self.shared.message(id, msg, now_ms, &car, max) {
+            self.push_echo(&e);
+        }
+        self.push_pages(now_ms);
+    }
+
+    /// A direct socket closed: every press ends.
+    pub fn close_page(&mut self, id: PageId, now_ms: u32) {
+        if let Some(e) = self.shared.close(id, now_ms) {
+            self.push_echo(&e);
+        }
+        self.push_pages(now_ms);
+    }
+
+    fn push_echo(&mut self, e: &Echo) {
+        let mut line = String::new();
+        if write_echo_json(&mut line, e).is_ok() {
+            self.direct_out.push(line);
+        }
+    }
+
+    /// Who is connected, when it changed or every half second.
+    fn push_pages(&mut self, now_ms: u32) {
+        let seen = (
+            self.shared.pages(),
+            self.shared.last_sender().map(|n| n.as_str().to_string()),
+        );
+        if seen != self.pages_seen || self.ticks.is_multiple_of(50) {
+            let mut line = String::new();
+            if write_pages_json(&mut line, &self.shared, now_ms).is_ok() {
+                self.direct_out.push(line);
+            }
+            self.pages_seen = seen;
+        }
     }
 
     /// An e-stop is on (the spine's safety region, not just a latched stop).

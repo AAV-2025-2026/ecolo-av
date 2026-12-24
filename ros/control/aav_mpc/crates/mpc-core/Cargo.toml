@@ -1,0 +1,37 @@
+[package]
+name = "mpc-core"
+description = "The lag-aware MPC: steering and set speed planned through the car's own lags (the one MPC)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Only our own crates: the shared car model (the estimate) and the spine's speed loop
+# (its gains). The QP is our own port of qp.py's ADMM (src/qp.rs).
+[dependencies]
+# The keep-out pills by kind (13 Dec): one rule, shared with the Orin's Lab page. No deps.
+scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
+car-model = { path = "../../../../bringup/aav_description/car-model" }
+spine-core = { path = "../../../../../firmware/spine/crates/spine-core" }
+# The one stopping law, S(v), that ego and the safety filter use: the barriers' stop rule.
+ego-core = { path = "../../../aav_ego/crates/ego-core" }
+# The lane map (lanes.yaml) as the behaviour planner reads it: the corridor's lines.
+# Reused, not copied.
+behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
+# Ours: the lane layer's errors (the corridor from lanemap/, through behaviour-core).
+lanelet-map = { path = "../../../../bringup/aav_description/lanelet-map" }
+
+[dev-dependencies]
+serde_json = "1"
+# The trajectory's speed reference (step 3), for the closed-loop test: the node builds it
+# with the same module (follow-core's `trajectory`).
+follow-core = { path = "../follow-core" }
+# Benchmarks only (benches/tick.rs, 0.7 P4), as costmap's and ndt-core's.
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+
+[[bench]]
+name = "tick"
+harness = false
+
+[lints]
+workspace = true

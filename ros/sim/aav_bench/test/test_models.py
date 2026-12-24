@@ -50,12 +50,6 @@ def test_noise_is_seeded_and_unbiased():
     assert abs(mean) < 0.01
 
 
-def test_battery_drains_and_stops_at_empty():
-    assert models.battery_voltage(0.0, 50.9, 46.0, 2.0) == 50.9
-    assert models.battery_voltage(1.0, 50.9, 46.0, 2.0) == pytest.approx(48.45)
-    assert models.battery_voltage(9.0, 50.9, 46.0, 2.0) == 46.0
-
-
 CAM = models.Camera([1.8, 0.29, 1.2], 640, 360, 343.0, 1.2)
 
 

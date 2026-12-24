@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_radar_ti</name>
+  <version>0.1.0</version>
+  <description>pcl_pub in Rust (rclrs): the TI IWR6843AOP mmWave radar. Sends it a cfg over the command port, reads its UART frames and publishes a PointCloud2 (x, y, z, intensity, velocity), best effort. Also mock_radar_publisher, a pretend radar. Ported on 17 Dec 2026 from the 2025-26 team's Python (Nav_Radar), with its node names, parameters, topics, fields and QoS.</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

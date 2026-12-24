@@ -4,12 +4,12 @@ Start virtual cars side by side: one whole car per follower (the digital twin, s
 
 Each car runs in its own ROS domain on this computer, all on one campus.
 
-    pixi run virtualcars mppi_lag mpc_lag_rs              # two cars, the campus
-    pixi run virtualcars mppi_lag mpc_lag_rs --no-cameras # no cameras: lighter
-    pixi run virtualcars mppi_lag mpc_lag_rs spot:=p4     # name:=value goes to every car
-    pixi run virtualcars mppi_lag mpc_lag_rs --goal 87.7,-72.6,-1.18  # a spot each, once
-    pixi run virtualcars mppi_lag mpc_lag_rs --loop       # round the campus's routes
-    pixi run virtualcars mppi_lag mpc_lag_rs --route north,ring  # these routes, in turn
+    pixi run virtualcars mpc mpc              # two cars, the campus
+    pixi run virtualcars mpc mpc --no-cameras # no cameras: lighter
+    pixi run virtualcars mpc mpc spot:=p4     # name:=value goes to every car
+    pixi run virtualcars mpc mpc spot:=p4 --goal 87.7,-72.6,-1.18  # a spot each, once
+    pixi run virtualcars mpc mpc --loop       # round the campus's routes
+    pixi run virtualcars mpc mpc --route north,ring  # these routes, in turn
 
 Each car is `sim.launch.py setup:=car` with:
 
@@ -17,6 +17,7 @@ Each car is `sim.launch.py setup:=car` with:
 |---|---|---|---|
 | ROS domain | the first free of 61-80 (`free_domain`) | the next free | ... |
 | car file | `<follower>-1`, its own colour, its follower | `<follower>-2` | ... |
+| GPS seed (its own noise) | 13 | 14 | 12 + n |
 | web page | 127.0.0.1:8781 | 8782 | 8780 + n |
 | ESP32 stand-in's page | 8767 | 8768 | 8766 + n |
 | start | the world's start | `--gap` m (5) to the left of it | n - 1 gaps |
@@ -26,14 +27,16 @@ Each car is `sim.launch.py setup:=car` with:
 Every car runs at real time with camera lockstep off (`real_time_factor:=1.0`,
 `camera_lockstep:=false`: docs/designs/2026-12-03_digital-twin.md, section 2) and a 200 Hz
 clock (`clock_hz:=200`; the single car keeps 1000), through
-`tools/ros.sh --local`, so it never reaches a real car. Watch them with `pixi run world`:
-it puts each car's body into the others' Ravensim. Ctrl-C stops every car (by its own
+`tools/ros.sh --local`, so it never reaches a real car. Each car shares its body on the
+world domain 101 (`world_peer:=true world_range:=LOCALHOST`: this computer only) and puts
+the others' into its own Ravensim (aav_peer world_link, sim_bodies); `pixi run world`
+only watches. Ctrl-C stops every car (by its own
 process group). Each car's log is in the folder it prints.
 
 `--goal X,Y[,YAW]` (map frame) gives every car its own spot there once: the first the goal,
 each next one 10 m on along YAW (one goal can't hold two cars), each when it is ready
 (`tools/virtual_goal.py`: its frames, the sensor watchdog, the navigator, and the other cars'
-bodies placed by `pixi run world`, for 5 s); each car's answer is printed and kept in
+bodies placed by its sim_bodies, for 5 s); each car's answer is printed and kept in
 `<car>-goal.log`. Start the world sim once the cars print "started": a node on a car's
 domain before its launch's check makes it refuse the domain.
 
@@ -76,6 +79,9 @@ ESP32_PORT = 8766             # the ESP32 stand-in's page; car n gets 8766 + n
 CLOCK_HZ = 200
 MOST = 4                      # the design's limit: the laptop's CPU (Risks)
 # Distinct colours (Sasha Trubetskoy's list), one per car, in order.
+# Car n's GPS seed (its component's `seed`): 12 + n, so each car's own GPS noise is its own
+# (the world-systems design, G4).
+GPS_SEED = 12
 COLOURS = ['#3cb44b', '#e6194b', '#4363d8', '#f58231', '#911eb4', '#42d4f4', '#f032e6',
            '#bfef45', '#469990', '#9a6324']
 
@@ -131,7 +137,7 @@ def plan(followers, domains, allowed, base=None, gap=GAP, tours=None):
     then starts standing at that goal of its route.
     """
     if not followers:
-        raise ValueError('give at least one follower, such as mppi_lag mpc_lag_rs')
+        raise ValueError('give at least one follower, such as mpc mpc')
     if len(followers) > MOST:
         raise ValueError(f"at most {MOST} virtual cars on one laptop (the design's limit)")
     for follower in followers:
@@ -158,11 +164,17 @@ def tours_for(count, routes, names=None):
 
 
 def car_file_text(template, car):
-    """Return the car's own car file: the virtual one with its name, colour and follower."""
+    """
+    Return the car's own car file: the virtual one with its name, colour and follower.
+
+    Its GPS component's seed is GPS_SEED + its number, so no two cars' GPS noise is the
+    same (the same run seed and slot would give every car the same stream).
+    """
     data = yaml.safe_load(template)
     data['name'] = car.name
     data['colour'] = car.colour
     data['slots']['follower']['part'] = car.follower
+    data['slots']['gps']['component']['seed'] = GPS_SEED + car.number
     head = (f'# {car.name}: made by tools/virtual_cars.py from {CAR_FILE.name} '
             f'(domain {car.domain}).\n')
     return head + yaml.safe_dump(data, sort_keys=False)
@@ -173,7 +185,10 @@ def command(car, car_file, world, cameras, extra):
     cmd = ['tools/ros.sh', '--local', 'ros2', 'launch', 'aav_bringup', 'sim.launch.py',
            'setup:=car', f'car_file:={car_file}', f'world:={world}',
            f'web_port:={car.web_port}', f'esp32_status_port:={car.esp32_port}',
-           'camera_lockstep:=false', 'real_time_factor:=1.0', f'clock_hz:={CLOCK_HZ}']
+           'camera_lockstep:=false', 'real_time_factor:=1.0', f'clock_hz:={CLOCK_HZ}',
+           # The peer-to-peer world (docs/designs/2026-12-14_p2p-world.md): each car places
+           # the others in its own Ravensim itself; on this computer only.
+           'world_peer:=true', 'world_range:=LOCALHOST']
     if not cameras:
         cmd += ['cameras:=false', 'perception:=false']
     if car.start is not None:
@@ -207,7 +222,7 @@ def goal_command(goal, others=0):
     """
     Return the command that gives one car (its domain in the environment) the goal once.
 
-    `others`: the other cars' bodies it waits to see placed (the world sim's) first.
+    `others`: the other cars' bodies it waits to see placed (by sim_bodies) first.
     """
     x, y, yaw = goal
     return [sys.executable, str(ROOT / 'tools/virtual_goal.py'), f'{x}', f'{y}', f'{yaw}',
@@ -298,6 +313,19 @@ def world_start(world, extra):
     return worlds.campus_spot(spot, place.read_text())
 
 
+def interrupted(signum, frame):
+    """
+    Start the stop once: ignore every later Ctrl-C or SIGTERM, then raise KeyboardInterrupt.
+
+    One Ctrl-C often arrives twice: from the terminal and again from pixi, which passes it
+    on. Ignored only inside stop(), the second one could land first and kill this program
+    while its cars, each in its own session, kept running (13 Dec).
+    """
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise KeyboardInterrupt
+
+
 def stop(processes):
     """
     Stop every car by its own process group: SIGINT, then SIGTERM, then SIGKILL.
@@ -343,7 +371,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.strip().split('\n\n')[0],
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('followers', nargs='+',
-                        help='one per car: a follower the car file allows (mppi_lag, mpc_lag_rs)'
+                        help='one per car: a follower the car file allows (mpc)'
                              '; name:=value goes to every car')
     parser.add_argument('--world', default='campus', help='the world (campus)')
     parser.add_argument('--no-cameras', action='store_true',
@@ -361,10 +389,8 @@ def main(argv=None):
     # Followers, options and name:=value in any order.
     args = parser.parse_intermixed_args(argv)
 
-    def interrupted(signum, frame):
-        raise KeyboardInterrupt
-
-    # A SIGTERM (a terminal closing, a test's runner) stops the cars as Ctrl-C does.
+    # Ctrl-C and SIGTERM (a terminal closing, a test's runner) stop the cars the same way.
+    signal.signal(signal.SIGINT, interrupted)
     signal.signal(signal.SIGTERM, interrupted)
     extra = [f for f in args.followers if ':=' in f]
     followers = [f for f in args.followers if ':=' not in f]

@@ -1,0 +1,11 @@
+<section id="health">
+  <div class="card"><h2>Health: ROS itself</h2>
+  <p id="healthline" class="note"></p>
+  <div id="healthlist"></div>
+  <p class="note">Each Rust node started with <code>watch:=true</code> says once a second how it is doing
+  (<code>/system/&lt;node&gt;/health</code>, aav_watch). <b>Topics</b>: what it takes - messages a second, the longest gap,
+  the delay from send to receive (DDS's own stamps), messages lost. <b>Callbacks</b>: how long each run took; a timer longer
+  than its period is an overrun. <b>Process</b>: CPU (100 % = one core) and memory. Amber: something was lost or overran
+  in the last second; grey: not heard for 3 s. Read only. For a timeline of every callback, start the nodes with
+  <code>trace:=true</code> and open <code>watch-trace merge ~/aav-tests/trace</code> in ui.perfetto.dev.</p></div>
+</section>

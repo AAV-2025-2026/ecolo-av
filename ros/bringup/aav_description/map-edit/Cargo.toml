@@ -7,16 +7,40 @@ license = "TODO"
 publish = false
 
 # Its own workspace: a std crate beside map-chunks, used by the dev window's map editor
-# (ros/hud/aav_dev_window, the map_edit binary). docs/map-editor.md.
+# (ros/view/aav_dev_window, the map_edit binary). docs/map-editor.md.
 [workspace]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
+# Keeps a map file's keys in their order when the editor writes it back.
+serde_json = { version = "1", features = ["preserve_order"] }
 # Ours: the 64 m chunks and the 2D map's files (map-drive cuts its chunks with these).
 map-chunks = { path = "../map-chunks" }
 # Ours: the tiles' other layers (objects from the labels, the lane map's lanes; 1 Dec).
 map-tiles = { path = "../map-tiles" }
 lanelet-map = { path = "../lanelet-map" }
 # Ours: NDT's PCD files and its chunks, the same code ndt-chunks runs.
-ndt-core = { path = "../../../localization/aav_ndt/crates/ndt-core" }
+ndt-core = { path = "../../../pose/aav_ndt/crates/ndt-core" }
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+[lints]
+workspace = true
+
+# A panic ends the program at once, loudly (its message on stderr): the watchdogs see it
+# gone and stop the car (navigation's nodes respawn). Never a node living on with a dead
+# thread (Ben, 22 Dec; rclrs #613).
+[profile.release]
+panic = "abort"

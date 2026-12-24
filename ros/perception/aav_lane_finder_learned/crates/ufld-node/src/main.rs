@@ -18,6 +18,9 @@
 //!             device (auto, cpu, coreml, cuda, tensorrt), exist_threshold (0.5).
 //!
 //! No serving, no calls. The maths is the `ufld-core` crate, with no ROS.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/lane_finder/health (DiagnosticArray, 1 Hz).
 
 mod params;
 
@@ -36,6 +39,7 @@ use ros_env::aav_lane_geometry::msg::LaneGeometry;
 use ros_env::sensor_msgs::msg::{CameraInfo, Image};
 use ros_env::std_msgs::msg::Header;
 use ufld_core::{decode, input, paints, Learned, Model, Provider};
+use watch_rclrs::Watch;
 
 const EVERY: Duration = Duration::from_secs(10);
 const WARN_EVERY: Duration = Duration::from_secs(30);
@@ -153,6 +157,7 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         geometry: node.create_publisher("/perception/lane/geometry".keep_last(10))?,
         logger,
     };
+    let watch = Watch::new(node)?;
     let worker = node.create_worker(state);
     let mut keep: Vec<Box<dyn Any>> = vec![
         Box::new(
@@ -160,7 +165,10 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 "/sensors/camera/front_left/camera_info"
                     .keep_last(1)
                     .reliable(),
-                |n: &mut FinderNode, msg: CameraInfo| n.info = Some(msg),
+                watch.worker_sub(
+                    "/sensors/camera/front_left/camera_info",
+                    |n: &mut FinderNode, msg: CameraInfo| n.info = Some(msg),
+                ),
             )?,
         ),
         Box::new(
@@ -168,10 +176,14 @@ fn build(node: &Node) -> Result<Vec<Box<dyn Any>>> {
                 "/sensors/camera/front_left/image_raw"
                     .keep_last(1)
                     .reliable(),
-                |n: &mut FinderNode, msg: Image| n.on_image(msg),
+                watch.worker_sub(
+                    "/sensors/camera/front_left/image_raw",
+                    |n: &mut FinderNode, msg: Image| n.on_image(msg),
+                ),
             )?,
         ),
         Box::new(worker),
+        Box::new(watch),
     ];
     keep.extend(d.finish());
     Ok(keep)
@@ -238,7 +250,7 @@ impl FinderNode {
             msg.step as usize,
             Encoding::from_ros(&msg.encoding)?,
         )?;
-        let x = input(&picture, self.model.meta())?;
+        let x = input(&picture, self.model.meta());
         let answers = self.model.run(&x)?;
         let lines = decode(
             &answers.loc,

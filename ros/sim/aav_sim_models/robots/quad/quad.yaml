@@ -1,0 +1,10 @@
+# Quad: our sample drone's vehicle file (RavenBody step 8). A virtual vehicle that is not
+# our car: its body is a URDF (beside this file), its physics a multirotor (thrust and
+# attitude under gravity, an autopilot, a mission).
+#   pixi run drone              (Ravensim on the road world: takes off, flies, lands)
+# docs/join-the-world.md, level B; aav_description car_file.py reads it.
+name: drone-1
+colour: '#911eb4'
+kind: virtual
+body: {urdf: quad.urdf}
+physics: drone

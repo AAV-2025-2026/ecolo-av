@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The views in a browser: build the Bevy app for wasm32 twice, WebGPU (the pretty one, Bevy's
-# Atmosphere) and WebGL2 (the fallback), into ros/hud/aav_web_views/dist/, which
+# Atmosphere) and WebGL2 (the fallback), into ros/view/aav_web_views/dist/, which
 # aav_web --views serves as /views/ (docs/designs/2026-12-05_screens-in-the-browser.md, section 1).
 #
 #   pixi run web-views                    # both builds (a few minutes; not in git)
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-app=ros/hud/aav_web_views
+app=ros/view/aav_web_views
 dist=$app/dist
 # The size above which the build only warns (DQ2: no hard limit; the first load is cached).
 warn_mb=15

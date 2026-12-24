@@ -1,0 +1,349 @@
+"""
+The Orin's web page (aav_web) in a real browser: every tab and sub-tab clicked.
+
+Exactly one of each shows as picked, and it is the one open (Ben, 20 Dec: ROS lit Tests,
+Hops lit Places, Drive and Car, and three sub-tabs were red at once).
+
+Headless Chromium through Playwright (pixi's webviews environment):
+
+    pixi run -e webviews python -m pytest tools/tests/test_web_page_tabs.py
+
+Skipped where Playwright or its Chromium isn't installed. The page is served as aav_web
+serves it (the shared look put in), with no aav_web behind it: every /api/ call fails, as
+when aav_web is gone.
+"""
+
+import json
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import pytest
+
+try:
+    from playwright.sync_api import Error as BrowserError, sync_playwright
+except ImportError:   # the default environment: no browser
+    sync_playwright = None
+
+ROOT = Path(__file__).resolve().parents[2]
+WEB = ROOT / 'ros' / 'hud' / 'aav_hud' / 'crates' / 'web-app' / 'web' / 'index.html'
+LOOK = ROOT / 'firmware' / 'spine' / 'boards' / 'esp32-umod' / 'web'
+SYSTEM = ['nodes', 'ros', 'hops', 'parts', 'views']
+
+pytestmark = pytest.mark.skipif(sync_playwright is None, reason='no Playwright here')
+
+
+def page_html():
+    """Return the page as aav_web's `page()` serves it."""
+    return (WEB.read_text()
+            .replace('/*AAV_CSS*/', (LOOK / 'aav.css').read_text(), 1)
+            .replace('<!--AAV_RAVEN-->', (LOOK / 'raven.svg').read_text().rstrip(), 1)
+            .replace('/*AAV_JS*/', (LOOK / 'aav.js').read_text(), 1)
+            .replace('/*RESULTS_JS*/', (WEB.parent / 'results.js').read_text(), 1))
+
+
+@pytest.fixture(scope='module')
+def browser():
+    with sync_playwright() as p:
+        try:
+            b = p.chromium.launch()
+        except BrowserError as e:   # no Chromium downloaded here
+            pytest.skip(f'no headless Chromium: {e}')
+        yield b
+        b.close()
+
+
+def open_page(browser, hash_='', about=None):
+    """Open the page; `about`: what /api/about answers (else it fails, as every /api/)."""
+    page = browser.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    html = page_html()
+
+    def serve(route):
+        url = route.request.url.split('#')[0]
+        if url.rstrip('/') == 'http://aav.test':
+            route.fulfill(status=200, content_type='text/html', body=html)
+        elif url.endswith('/api/about') and about is not None:
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(about))
+        else:
+            route.fulfill(status=503, body='')
+    page.route('**/*', serve)
+    page.goto('http://aav.test/' + hash_)
+    return page, errors
+
+
+def picked(page):
+    """Return what shows as picked: the side's top items, its sub-items, the System bar."""
+    return page.evaluate("""() => {
+      const on = sel => [...document.querySelectorAll(sel)]
+        .filter(b => b.classList.contains("on") && b.offsetParent !== null)
+        .map(b => b.dataset.top || b.dataset.tab || b.dataset.place || b.dataset.tgroup);
+      return {top: on(".side > button"), sub: on(".side .sub button"),
+              bar: on("#system-bar button"),
+              open: [...document.querySelectorAll("section.on")].map(s => s.id)};
+    }""")
+
+
+def test_every_tab_and_sub_tab_picks_exactly_one(browser):
+    page, errors = open_page(browser)
+    assert picked(page) == {'top': ['places'], 'sub': ['lab'], 'bar': [], 'open': ['places']}
+    # No headings left that look like buttons.
+    assert page.locator('.side .grp').count() == 0
+    assert page.locator('.side > button').all_inner_texts() == [
+        'Places', 'Drive', 'Car', 'Tests', 'System']
+    for top in ['drive', 'car', 'tests', 'system', 'places']:
+        page.click(f'.side > button[data-top="{top}"]')
+        p = picked(page)
+        assert p['top'] == [top], p
+        if top == 'system':
+            assert p['sub'] == p['bar'] and len(p['bar']) == 1, p
+        elif top in ('places', 'tests'):
+            assert len(p['sub']) == 1 and p['bar'] == [], p
+        else:
+            assert p['sub'] == [] and p['bar'] == [], p
+    # Each System tab from the bar at the top, then from the side's sub-items.
+    for where in ('#system-bar', '.side .sub'):
+        for t in SYSTEM:
+            page.click('.side > button[data-top="system"]')
+            page.click(f'{where} [data-tab="{t}"]')
+            p = picked(page)
+            assert p == {'top': ['system'], 'sub': [t], 'bar': [t], 'open': [t]}, (where, p)
+    # The last System tab is remembered.
+    page.click('.side > button[data-top="car"]')
+    page.click('.side > button[data-top="system"]')
+    assert picked(page)['open'] == ['views']
+    # The places and the test groups from the side, from another tab.
+    for place in ['hall', 'lot', 'campus', 'lab']:
+        page.click('.side > button[data-top="drive"]')
+        page.click('.side > button[data-top="places"]')
+        page.click(f'.side .sub [data-place="{place}"]')
+        p = picked(page)
+        assert p == {'top': ['places'], 'sub': [place], 'bar': [], 'open': ['places']}, p
+        # The Places tab's own buttons agree.
+        assert page.locator('#places .places button.on').all_inner_texts() == [
+            page.locator(f'#places [data-place="{place}"]').inner_text()]
+    for group in ['hall', 'lot', 'scores', 'perception', 'safety', 'carfits', 'performance',
+                  'bench']:
+        page.click('.side > button[data-top="tests"]')
+        page.click(f'.side .sub [data-tgroup="{group}"]')
+        p = picked(page)
+        assert p == {'top': ['tests'], 'sub': [group], 'bar': [], 'open': ['tests']}, p
+    assert errors == []
+    page.close()
+
+
+@pytest.mark.parametrize('hash_,open_', [('#inside', 'nodes'), ('#system', 'nodes'),
+                                         ('#hops', 'hops'), ('#tests', 'tests')])
+def test_addresses_open_their_tab(browser, hash_, open_):
+    # /#inside, the old name, still opens System.
+    page, errors = open_page(browser, hash_)
+    p = picked(page)
+    assert p['open'] == [open_]
+    assert p['top'] == ['system' if open_ in SYSTEM else open_]
+    assert errors == []
+    page.close()
+
+
+ABOUT = {'host': 'bens-mac', 'os': 'macos', 'views': False, 'showcase': None}
+
+
+def test_a_lost_aav_web_is_red_but_calm_between_the_showcases_scenes(browser):
+    # The car: aav_web gone is the red alarm.
+    page, errors = open_page(browser, about=ABOUT)
+    page.wait_for_function('document.getElementById("gone").style.display === "block"')
+    gone = page.locator('#gone')
+    assert 'NO NEWS FROM aav_web' in gone.inner_text()
+    assert 'calm' not in (gone.get_attribute('class') or '')
+    page.close()
+    # The showcase restarting its simulator: a calm note with its caption.
+    page, errors = open_page(browser, about={**ABOUT, 'showcase': 'Scene 2 of 9: a box'})
+    page.wait_for_function('document.getElementById("gone").classList.contains("calm")')
+    calm = page.locator('#gone').inner_text()
+    assert 'Between scenes' in calm and 'Scene 2 of 9' in calm
+    assert errors == []
+    page.close()
+
+
+def test_the_views_tab_says_when_it_has_no_views(browser):
+    page, errors = open_page(browser, '#views', about=ABOUT)
+    page.wait_for_selector('#views-off', state='visible')
+    assert 'pixi run web-views' in page.locator('#views-off').inner_text()
+    # No black windows: none shown, none loading.
+    shown = page.evaluate('[...document.querySelectorAll("#vgrid .slot")]'
+                          '.filter(s => !s.hidden).map(s => s.id)')
+    assert shown == ['slot-graph']
+    assert page.evaluate('[...document.querySelectorAll("iframe.vframe")]'
+                         '.every(f => !f.getAttribute("src") || f.src === "about:blank")')
+    # The top bar says where the page runs once it knows the source: here, nothing heard.
+    assert page.locator('#h-where').inner_text() == 'this Mac'
+    assert errors == []
+    page.close()
+
+
+# ---- The Car tab's Monitor (TODO 0.8 5j): fed a pretend car, as aav_web serves it ----
+
+def monitor_view(k, cameras=True):
+    """Return the k-th /api/monitor answer: the same run, one second more each time."""
+    t = 10.0 + k
+    pts = [[round(t - 1 + i / 10, 2), 0.0] for i in range(10)]
+
+    def line(v):
+        return [[p[0], v + 0.01 * k] for p in pts]
+    cam = [{'name': n, 'hz': 10.0 if cameras else None, 'age_s': 0.0 if cameras else None,
+            'picture': False} for n in ('front_left', 'front_right', 'rear')]
+    return {
+        'id': 7, 'now': t, 'window': 30.0,
+        'lines': {'accel_z': line(9.81), 'steer_asked': line(-0.3), 'steer': line(0.3),
+                  'speed_asked': line(1.0), 'speed': line(1.0), 'pitch': line(0.01),
+                  'pred_pitch': line(0.012), 'lidar_points': line(28800), 'wheel_fl': line(1.0)},
+        'actuators': [
+            {'name': 'steering', 'unit': 'rad', 'asked': -0.3, 'actual': 0.3, 'verdict': 'STUCK',
+             'why': 'asked -0.30, stays at 0.30 for 2.9 s'},
+            *[{'name': n, 'unit': u, 'asked': v, 'actual': v, 'verdict': 'OK', 'why': ''}
+              for n, u, v in [('throttle', '0-1', 0.1), ('brake', '0-1', 0.0),
+                              ('speed', 'm/s', 1.0)]]],
+        'imu': {'accel': [0.1, 0.0, 9.81 + 0.01 * k], 'gyro': [0.0, 0.0, 0.2], 'hz': 50.0},
+        'wheels': {'speeds': [1.0, 1.0, None, None], 'hz': 100.0},
+        'yaw_rate': 0.2,
+        'body': {'on': True, 'springs': True, 'say': 'LEVEL · level', 'pitch': 0.01, 'roll': 0.0},
+        'gps': {'fix': '3D FIX', 'sigma_m': 0.5, 'satellites': None, 'lat': 45.386, 'lon': -75.696,
+                'alt': 70.0, 'hz': 5.0},
+        'lidar': {'hz': 10.0, 'count': 28800, 'age_s': 0.0},
+        'radar': {'hz': 10.0, 'count': 3, 'age_s': 0.0},
+        'cameras': cam, 'battery': None}
+
+
+def snapshot(cameras=True):
+    """Return a snapshot with the sensors table the chips read."""
+    rows = [{'name': n, 'health': h, 'age_s': 0.1, 'rate_hz': 10.0, 'detail': ''}
+            for n, h in [('IMU', 'OK'), ('wheels', 'OK'), ('GPS', 'STALE'), ('lidar', 'OK'),
+                         ('radar', 'OK'), ('camera', 'OK' if cameras else 'NEVER'),
+                         ('battery', 'NONE'), ('steering', 'OK'), ('twist_mux', 'IDLE')]]
+    return {'source': 'SIM', 'estop': False, 'esp32': 'off', 'ros': {'read': False},
+            'rows': rows, 'graphs': [], 'parts': {}, 'drive': {},
+            'nodes': {'read': False,
+                      'off': [] if cameras else ['/sensors/camera/front_left/image_raw']}}
+
+
+def open_monitor(browser, cameras=True):
+    """Open the page on the Car tab with a pretend car behind /api/; every request kept."""
+    page = browser.new_page(viewport={'width': 1440, 'height': 900})
+    errors, asked = [], []
+    page.on('pageerror', lambda e: errors.append(str(e)))
+    html = page_html()
+
+    def serve(route):
+        req = route.request
+        url = req.url.split('#')[0]
+        asked.append((req.method, url))
+        if url.rstrip('/') == 'http://aav.test':
+            route.fulfill(status=200, content_type='text/html', body=html)
+        elif '/api/monitor?' in url:
+            k = sum(1 for _, u in asked if '/api/monitor?' in u)
+            route.fulfill(status=200, content_type='application/json',
+                          body=json.dumps(monitor_view(k, cameras)))
+        elif '/api/snapshot' in url:
+            # As aav_web answers ?tab=: made for that tab; heavy=0, the heavy parts held.
+            snap = snapshot(cameras)
+            query = parse_qs(urlparse(url).query)
+            if 'tab' in query:
+                snap['trimmed_for'] = query['tab'][0]
+            if query.get('heavy') == ['0']:
+                snap['held'] = True
+            route.fulfill(status=200, content_type='application/json', body=json.dumps(snap))
+        else:
+            route.fulfill(status=503, body='')
+    page.route('**/*', serve)
+    page.goto('http://aav.test/')
+    return page, errors, asked
+
+
+def monitor_asks(asked):
+    return [u for _, u in asked if '/api/monitor?' in u]
+
+
+def test_the_monitor_fills_every_section_and_updates(browser):
+    page, errors, asked = open_monitor(browser)
+    page.wait_for_timeout(1200)
+    # Not open: not asked (it listens only while the Car tab is open).
+    assert monitor_asks(asked) == []
+    page.click('.side > button[data-top="car"]')
+    page.wait_for_function('window.aavMonitor && window.aavMonitor.now >= 12')
+    first = page.evaluate('window.aavMonitor')
+    text = {i: page.locator('#' + i).inner_text() for i in [
+        'mon-act', 'mon-imu', 'mon-body', 'mon-gps-n', 'mon-lidar-n', 'mon-radar-n',
+        'mon-cams', 'mon-bat-n']}
+    assert 'STUCK' in text['mon-act'] and 'stays at 0.30' in text['mon-act']
+    assert 'IMU 50.0 Hz' in text['mon-imu'] and 'wheels 100.0 Hz' in text['mon-imu']
+    assert 'n/m' in text['mon-imu']   # the rear wheels: not measured
+    assert 'springs' in text['mon-body']
+    assert '3D FIX' in text['mon-gps-n'] and 'not sent' in text['mon-gps-n']
+    assert '28800 points' in text['mon-lidar-n'] and '3 targets' in text['mon-radar-n']
+    assert text['mon-cams'].count('10.0 Hz') == 3
+    assert 'none in the simulator' in text['mon-bat-n']
+    # The chips: the table's health, the stuck steering red, the level body.
+    chips = page.evaluate('[...document.querySelectorAll("#mon-chips button")]'
+                          '.map(b => [b.innerText, b.className, b.dataset.to])')
+    assert ['GPS STALE', 'warn', 'mon-gps'] in chips
+    assert ['steering STUCK', 'bad', 'mon-actuators'] in chips
+    assert ['level body ON', 'ok', 'mon-motion'] in chips
+    assert ['battery NONE', 'off', 'mon-battery'] in chips
+    # Each section keeps the table's rate and last heard.
+    assert 'GPS STALE 10.0 Hz, 0.1 s ago' in page.locator('#mon-gps h3').inner_text()
+    # It updates: then only what is new.
+    page.wait_for_function(f'window.aavMonitor.now > {first["now"]} + 1')
+    later = page.evaluate('window.aavMonitor')
+    assert later['lines']['accel_z'] > first['lines']['accel_z']
+    assert any('since=7%3A' in u for u in monitor_asks(asked))
+    # A chip goes to its graphs.
+    page.click('#mon-chips button[data-to="mon-gps"]')
+    page.wait_for_timeout(800)
+    top = page.evaluate('document.getElementById("mon-gps").getBoundingClientRect().top')
+    assert -2 <= top < 100 and page.evaluate('window.scrollY') > 0, top
+    # 2 min: the whole window asked again; compact: no pictures; pause says so.
+    n = len(monitor_asks(asked))
+    page.click('#mon-win button[data-win="120"]')
+    page.click('#mon-compact')
+    page.wait_for_timeout(1200)
+    fresh = monitor_asks(asked)[n:]
+    assert any('window=120' in u and 'since=' not in u for u in fresh), fresh
+    assert any('pictures=0' in u for u in fresh), fresh
+    assert page.evaluate('document.getElementById("car").classList.contains("compact")')
+    page.click('#mon-pause')
+    assert 'PAUSED' in page.locator('#mon-load').inner_text()
+    assert page.locator('#mon-pause').inner_text() == 'RESUME'
+    # Read only: nothing but GETs.
+    assert all(m == 'GET' for m, _ in asked), [a for a in asked if a[0] != 'GET']
+    assert errors == []
+    page.evaluate('localStorage.removeItem("aav-monitor-compact")')
+    page.close()
+
+
+def test_the_snapshot_asks_for_the_tab_shown(browser):
+    page, errors, asked = open_monitor(browser)
+    page.wait_for_timeout(600)
+    page.click('.side > button[data-top="system"]')
+    page.click('#system-bar button[data-tab="hops"]')
+    page.wait_for_timeout(600)
+    snaps = [u for _, u in asked if '/api/snapshot' in u]
+    # Places first (the home), then Hops: aav_web sends only the heavy parts it draws,
+    # fresh once a second, held (heavy=0) between.
+    assert snaps[0].endswith('?tab=places'), snaps
+    assert any(u.endswith('?tab=places&heavy=0') for u in snaps), snaps
+    hops = [u for u in snaps if 'tab=hops' in u]
+    assert hops and hops[0].endswith('?tab=hops'), snaps
+    assert errors == []
+    page.close()
+
+
+def test_the_monitor_says_cameras_off_plainly(browser):
+    page, errors, asked = open_monitor(browser, cameras=False)
+    page.click('.side > button[data-top="car"]')
+    page.wait_for_function('window.aavMonitor && window.aavMonitor.now >= 12')
+    page.wait_for_timeout(600)
+    assert 'started without cameras' in page.locator('#mon-cams').inner_text()
+    assert page.locator('#mon-cams img').count() == 0
+    chips = page.locator('#mon-chips').inner_text()
+    assert 'camera OFF' in chips and 'camera NEVER' not in chips
+    assert errors == []
+    page.close()

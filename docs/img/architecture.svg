@@ -128,11 +128,11 @@
   <text class="t" x="505" y="700" text-anchor="middle">turtlesim</text>
   <text class="s" x="505" y="718" text-anchor="middle">laptop test</text>
   <rect class="stock" x="585" y="676" width="130" height="56" rx="8"/>
-  <text class="t" x="650" y="700" text-anchor="middle">Gazebo</text>
+  <text class="t" x="650" y="700" text-anchor="middle">Ravensim</text>
   <text class="s" x="650" y="718" text-anchor="middle">full simulation</text>
-  <rect class="later" x="730" y="676" width="130" height="56" rx="8"/>
-  <text class="t" x="795" y="700" text-anchor="middle">CARLA</text>
-  <text class="s" x="795" y="718" text-anchor="middle">next year</text>
+  <rect class="stock" x="730" y="676" width="130" height="56" rx="8"/>
+  <text class="t" x="795" y="700" text-anchor="middle">bench mode</text>
+  <text class="s" x="795" y="718" text-anchor="middle">stand-ins</text>
   <path class="redline" d="M430,618 L190,676"/>
   <path class="redline" d="M455,618 L355,676"/>
   <path class="redline" d="M480,618 L505,676"/>

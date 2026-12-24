@@ -63,7 +63,7 @@ if [[ $action == install ]]; then
     bad "built" "the HUD isn't built: car_install.sh --screens (or --all) builds it"
   fi
   if [[ -f "$CONFIG" ]]; then note "config" "$CONFIG is there: kept as it is"; else ok "config" "a new $CONFIG, from the template"; fi
-  for f in streets/ottawa.pmtiles places/ottawa.db campus/lanes.yaml campus/place.yaml carla/carleton.osm; do
+  for f in streets/ottawa.pmtiles places/ottawa.db campus/lanes.yaml campus/place.yaml osm/carleton.osm; do
     [[ -f "$PREFIX/aav/maps/$f" ]] || note "map files" "no $PREFIX/aav/maps/$f: the HUD and the map show less (the kit copies it)"
   done
 fi

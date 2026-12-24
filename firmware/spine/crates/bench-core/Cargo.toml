@@ -10,3 +10,6 @@ publish.workspace = true
 [dependencies]
 spine-core = { path = "../spine-core" }
 legacy-link = { path = "../legacy-link" }
+
+[lints]
+workspace = true

@@ -50,7 +50,7 @@ I term, so it can't grow huge while the car is stuck.
 | `ki` | 0.1 | +10 % throttle per second of being 1 m/s too slow |
 | `integral_limit` | 0.3 | the I term never gives more than 30 % (anti-windup) |
 | `coast_band` | 0.2 m/s | up to this much too fast: just less throttle, no brake |
-| `brake_gain` | 0.5 | 50 % brake per 1 m/s too fast, beyond the coast band |
+| `brake_gain` | 0.5 | 50 % brake per 1 m/s too fast, once past the coast band (on the whole of it, since 17 Dec) |
 | `hold_brake` | 0.3 | 30 % brake when stopped, so the car can't roll |
 
 **Example: target 1.5 m/s, measured 1.0 m/s.**
@@ -61,8 +61,10 @@ I term, so it can't grow huge while the car is stuck.
 | I, after 1 s of that | 0.1 × 0.5 × 1 s | + 5 % |
 | Total | | **20 %**, and rising until the speed is right |
 
-**Example: target 1.0 m/s, measured 1.5 m/s (downhill).** 0.5 m/s too fast, minus the
-0.2 coast band = 0.3. Brake = 0.5 × 0.3 = **15 %**. Throttle and brake are never on together.
+**Example: target 1.0 m/s, measured 1.5 m/s (downhill).** 0.5 m/s too fast: past the 0.2
+coast band, so the brake, on all of it. Brake = 0.5 × 0.5 = **25 %**. Throttle and brake are
+never on together. (Until 17 Dec the brake took only what was past the band, 0.3, so 15 %:
+too weak to slow a car 0.2-0.3 m/s too fast, and the sensor watchdog latched OVERSPEED, TODO 7a.)
 
 ## 3. Where each loop closes on our car
 
@@ -70,7 +72,7 @@ I term, so it can't grow huge while the car is stuck.
 
 | Loop | Measures | Moves | Runs on | Rate |
 |---|---|---|---|---|
-| **Path** | where the car is (`ekf_local`) vs the plan | speed and turn rate | Orin #1: MPPI with lag (`mppi_lag`) | 20 Hz |
+| **Path** | where the car is (`ekf_local`) vs the plan | speed and turn rate | Orin #1: MPPI with lag (`mppi`) | 20 Hz |
 | **Speed** | wheel speed (KEFC: Hall wheel nodes) | throttle DAC, brake Jrk | the control board: `spine-core` | every board tick (10 ms in the Pico 2 program) |
 | **Steering angle** | the KTC-100 pot | the steering motor | inside the steering Jrk G2 | the Jrk's own loop |
 | Brake position | the actuator's own feedback, if it has one | the brake motor | inside the brake Jrk G2 | to confirm (KEFC list) |
@@ -125,7 +127,7 @@ software only ever sends **one** angle: the virtual wheel's.
 ### What ego does
 
 `ego` turns every driver's (speed, turn rate) into (speed, steering angle), 50 times a
-second. `ros/ego/aav_ego/aav_ego/ackermann.py`:
+second. `ros/control/aav_ego/aav_ego/ackermann.py`:
 
 | Step | Detail |
 |---|---|
@@ -202,19 +204,19 @@ does. The spine only listens to it ([Firmware](firmware.md)).
 | The speed loop, with throttle and brake | `pixi run bench`, then `pixi run tools/ros.sh ros2 topic echo /vehicle/status` |
 | Stop everything | `pixi run estop`, then `pixi run clear estop` |
 | The speed loop's own tests | `cd firmware/spine && pixi run cargo test -p spine-core speed_loop` |
-| ego's maths tests | `cd ros/ego/aav_ego && pixi run python3 -m pytest -q test/test_ackermann.py` |
+| ego's maths tests | `cd ros/control/aav_ego && pixi run python3 -m pytest -q test/test_ackermann.py` |
 
 ## Where this lives in the code
 
 | What | Where |
 |---|---|
-| The bicycle model and ego's limits | `ros/ego/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
+| The bicycle model and ego's limits | `ros/control/aav_ego/aav_ego/ackermann.py`, `config/ego.yaml` |
 | The speed loop (PI) | `firmware/spine/crates/spine-core/src/speed_loop.rs` |
 | Spine limits, watchdog, safe-state choices | `firmware/spine/crates/spine-core/src/spine.rs`, `watchdog.rs`, `limits.rs` |
-| Today's open-loop throttle | `ros/can_bridge/aav_legacy/config/legacy.yaml` (`full_throttle_speed`) |
+| Today's open-loop throttle | `ros/spine/aav_legacy/config/legacy.yaml` (`full_throttle_speed`) |
 | State space from zero: models, simulators, poles, Bode, shocks and roll | `tools/state_space_demo.py`, `pixi run python3 tools/state_space_demo.py` ([Learn: state space](learn-state-space.md)) |
-| The loops as transfer functions and state space: poles, margins, delays | `ros/ego/aav_ego/aav_ego/vehicle_model.py`, `pixi run python3 tools/vehicle_model.py` ([The car as a linear model](vehicle-model.md)) |
-| The follower's and smoother's settings | `ros/drivers/aav_navigation/config/nav2.yaml` |
-| Driver timeouts and priorities | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
+| The loops as transfer functions and state space: poles, margins, delays | `ros/control/aav_ego/aav_ego/vehicle_model.py`, `pixi run python3 tools/vehicle_model.py` ([The car as a linear model](vehicle-model.md)) |
+| The follower's and smoother's settings | `ros/plan/aav_navigation/config/nav2.yaml` |
+| Driver timeouts and priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
 | Wheelbase, track, steering limit | `ros/bringup/aav_description/config/vehicle.yaml` |
 | The safety layers, in one table | [How it fits](how-it-fits.md) |

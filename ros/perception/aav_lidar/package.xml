@@ -3,17 +3,32 @@
 <package format="3">
   <name>aav_lidar</name>
   <version>0.1.0</version>
-  <description>The flat lidar scan's maths, no ROS: scan.py (the nearest thing in each direction between the road and just over the roof; the car's own outline) and ground.py (body roll). The node, lidar_scan, is aav_lidar_rs's; the Python node was removed on 22 Nov 2026.</description>
+  <description>lidar_scan in Rust (rclrs): the only one since 22 Nov, a port of aav_lidar's Python node (removed that day). The same topics, QoS and ranges: /sensors/lidar/points in; /sensors/lidar/scan, a 720-ray LaserScan in base_link, out. The maths is the lidar-scan crate, with no ROS. The package also holds the maths in Python with no ROS, the Rust's yardstick in the tests and imported by launch files and tools: the flat lidar scan's maths, no ROS: scan.py (the nearest thing in each direction between the road and just over the roof; the car's own outline) and ground.py (body roll).</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>python3-numpy</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <!-- The node test plays aav_voxels' made-up lidar turn (test/lot.py, from the source
+       tree) and compares with scan.py. -->
+  <test_depend>python3-numpy</test_depend>
+  <test_depend>sensor_msgs_py</test_depend>
+
+  <!-- The Python half: the launch file, the config, the maths (no ROS). -->
   <exec_depend>aav_description</exec_depend>
 
-  <test_depend>ament_flake8</test_depend>
   <test_depend>python3-pytest</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

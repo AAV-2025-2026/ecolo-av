@@ -556,7 +556,7 @@ mod tests {
         assert_eq!(lawn.height_at(500.0, 0.0), None, "past its edge");
         assert!(lawn.share() > 0.95);
         // The same lawn every time.
-        assert!(Lawn::of(&world).unwrap() == Some(lawn));
+        assert_eq!(Lawn::of(&world).unwrap(), Some(lawn));
     }
 
     /// The campus's way: raised grass with a path laid on it, a tree's crown over it.

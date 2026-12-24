@@ -1,0 +1,10 @@
+[package]
+name = "scripted-core"
+description = "The scripted drive's speed profile, goal checks, stop reasons and takeover, with no ROS (speed_profile.py's twin)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

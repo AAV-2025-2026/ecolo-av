@@ -98,7 +98,7 @@ impl Ui {
             }
         };
         self.text(d, &head, MARGIN, TOP, 21.0, ink);
-        let source = self.esp32_words(state, g, at);
+        let source = Self::esp32_words(state, g, at);
         let x = MARGIN + self.font.measure(&head, 21.0) + 24.0;
         let source = fit(&self.font, &source, w - x - MARGIN - FREEZE_W - 16.0, 16.0);
         self.text(d, &source, x, TOP + 4.0, 16.0, t.caption);
@@ -139,7 +139,7 @@ impl Ui {
     }
 
     /// Where the ESP32's line comes from, and the WebSocket's state.
-    fn esp32_words(&self, state: &PanelState, g: &Graphs, at: Instant) -> String {
+    fn esp32_words(state: &PanelState, g: &Graphs, at: Instant) -> String {
         let link = match state.esp32.as_ref().map(|e| &e.link) {
             None => "no --esp32".to_owned(),
             // No address: the lines came without a WebSocket (the demo's pretend board).

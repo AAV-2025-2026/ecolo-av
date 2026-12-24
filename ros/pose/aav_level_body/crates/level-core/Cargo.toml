@@ -1,0 +1,20 @@
+[package]
+name = "level-core"
+description = "The level body without ROS: the body's tilt from the IMU (a small Kalman filter per axis), the masts from the springs, the body frames, the IMU's self-check while standing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The body on springs (the masts, the prediction) and the pivots: vehicle.yaml's.
+car-model = { path = "../../../../bringup/aav_description/car-model" }
+# The still window's Allan curve and its 10 Hz line (Betsi's maths, ported).
+car-fit = { path = "../../../../bringup/aav_description/car-fit" }
+serde = { version = "1", features = ["derive"] }
+serde-saphyr = "3"
+# Untyped YAML (vehicle.yaml's sensors, imu_yahboom.yaml's measured block).
+serde_json = "1"
+
+[lints]
+workspace = true

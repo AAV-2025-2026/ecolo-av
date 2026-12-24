@@ -3,31 +3,31 @@
 <package format="3">
   <name>aav_detector</name>
   <version>0.1.0</version>
-  <description>The object detector: camera images in, vision_msgs/Detection2DArray out. RF-DETR Nano by default, or YOLO with detector:=yolo (the stock YOLO11 model, or the team's own). Needs PyTorch, and Ultralytics for YOLO (the Pixi ml environment). Also camera_obstacles: the detections as points on the road, for the local costmap (no PyTorch needed), and stop_sign.py, the stop-sign watcher's rules (the node is aav_stop_sign_rs's; the Python node was removed on 22 Nov 2026).</description>
+  <description>The object detector in Rust (rclrs), the only one since 17 Dec 2026 (the Python, aav_detector_py, removed). RF-DETR: on a Mac Core ML itself, elsewhere its ONNX through ONNX Runtime (the ort crate; on Linux opened at start from ORT_DYLIB_PATH: TensorRT, then CUDA, then the CPU on the Orin, untested there). launch/detector.launch.py starts it. The same topics: image in; /perception/detections and /perception/detections/image out. The model and its maths are the detector-core crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
-  <exec_depend>sensor_msgs_py</exec_depend>
-  <exec_depend>tf2_ros_py</exec_depend>
-  <exec_depend>tf2_geometry_msgs</exec_depend>
-  <exec_depend>aav_interfaces</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>vision_msgs</depend>
+
+  <!-- The launch file's aav_description brings aav_interfaces into AMENT_PREFIX_PATH, so
+       ros-env compiles its messages: build after it. -->
+  <build_depend>aav_interfaces</build_depend>
   <exec_depend>aav_description</exec_depend>
-  <exec_depend>ament_index_python</exec_depend>
-  <exec_depend>vision_msgs</exec_depend>
-  <exec_depend>cv_bridge</exec_depend>
   <exec_depend>image_publisher</exec_depend>
-  <exec_depend>std_msgs</exec_depend>
-  <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>python3-numpy</test_depend>
-  <test_depend>python3-pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

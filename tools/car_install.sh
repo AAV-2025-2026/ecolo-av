@@ -184,7 +184,7 @@ if [[ -d "$KIT/models" ]]; then
     fi
   done
 fi
-# What the HUD and the map window draw (maps/streets, places, campus, carla). A newer kit's
+# What the HUD and the map window draw (maps/streets, places, campus, osm). A newer kit's
 # file replaces the old one: nobody edits these on the car.
 for m in "$KIT"/maps/*/*; do
   [[ -f "$m" ]] || continue
@@ -198,6 +198,32 @@ for m in "$KIT"/maps/*/*; do
   fi
 done
 
+# The detector's ONNX Runtime (the Jetson build: TensorRT, CUDA), if the kit has it: into
+# $PREFIX/onnxruntime/lib, where detector.launch.py looks first (aav_description's
+# vehicle.onnxruntime_places) and sets ORT_DYLIB_PATH. A new kit's replaces the old one.
+ort=$(ls "$KIT"/onnxruntime/onnxruntime-*.tar.gz 2>/dev/null | tail -n 1 || true)
+if [[ -n "$ort" ]]; then
+  ort_id=$(awk -v f="onnxruntime/$(basename "$ort")" '$2 == f {print $1}' "$KIT/SHA256SUMS")
+  if [[ -f "$PREFIX/onnxruntime/.aav-kit" && "$(cat "$PREFIX/onnxruntime/.aav-kit")" == "$ort_id" ]]; then
+    echo "ONNX Runtime: already there"
+  else
+    rm -rf "$PREFIX/onnxruntime.new"
+    mkdir -p "$PREFIX/onnxruntime.new"
+    tar -xzf "$ort" -C "$PREFIX/onnxruntime.new"
+    if [[ -f "$PREFIX/onnxruntime.new/lib/libonnxruntime.so" ]]; then
+      echo "$ort_id" > "$PREFIX/onnxruntime.new/.aav-kit"
+      rm -rf "$PREFIX/onnxruntime"
+      mv "$PREFIX/onnxruntime.new" "$PREFIX/onnxruntime"
+      echo "ONNX Runtime: $(basename "$ort") into $PREFIX/onnxruntime/lib"
+    else
+      rm -rf "$PREFIX/onnxruntime.new"
+      echo "WARNING: $(basename "$ort") has no lib/libonnxruntime.so: the detector won't start" >&2
+    fi
+  fi
+else
+  echo "NOTE: no ONNX Runtime in this kit: the Orin's detector is skipped at launch (docs/onnx.md)"
+fi
+
 step "3. Rust crates into $PREFIX/cargo (so cargo needs no internet)"
 crates_id=$(awk '$2 == "rust-crates.tar.gz" {print $1}' "$KIT/SHA256SUMS")
 if [[ -f "$PREFIX/cargo/.aav-kit" && "$(cat "$PREFIX/cargo/.aav-kit")" == "$crates_id" ]]; then
@@ -206,17 +232,18 @@ else
   rm -rf "$PREFIX/cargo"
   mkdir -p "$PREFIX/cargo"
   tar -xzf "$KIT/rust-crates.tar.gz" -C "$PREFIX/cargo"
-  cat > "$PREFIX/cargo/config.toml" <<EOF
-# Written by car_install.sh: crates come from the kit, never from crates.io.
-[source.crates-io]
-replace-with = "vendored-sources"
-
-[source.vendored-sources]
-directory = "$PREFIX/cargo/vendor"
-
-[net]
-offline = true
-EOF
+  {
+    echo "# Written by car_install.sh: crates come from the kit, never from crates.io"
+    echo "# (nor from git: rclrs from Ben's fork, while it is patched; docs/languages.md)."
+    if [[ -f "$PREFIX/cargo/sources.toml" ]]; then
+      # cargo vendor's own list of the sources it replaced; its folder is the car's.
+      sed -n '/^\[source.vendored-sources\]/q;p' "$PREFIX/cargo/sources.toml"
+    else
+      printf '[source.crates-io]\nreplace-with = "vendored-sources"\n\n'
+    fi
+    printf '[source.vendored-sources]\ndirectory = "%s"\n\n' "$PREFIX/cargo/vendor"
+    printf '[net]\noffline = true\n'
+  } > "$PREFIX/cargo/config.toml"
   echo "$crates_id" > "$PREFIX/cargo/.aav-kit"
   echo "$(ls "$PREFIX/cargo/vendor" | wc -l | tr -d ' ') crates"
 fi

@@ -18,16 +18,21 @@ endif()
 # make's jobserver flags are dropped: cargo can't reach the jobserver from here, and says so.
 set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
 
-# aav_web: the Orin's web page, read only. No raylib, so it is built before the X11 check:
-# a headless computer (the Orin, CI) has it too.
+# aav_web: the Orin's web page, read only, and the steering_limits command. No raylib, so
+# they are built before the X11 check:
+# a headless computer (the Orin, CI) has them too.
 add_custom_target(cargo_build_web ALL
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
     CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
     ${CARGO} build --release --locked --quiet -p web-app --bin aav_web
+      -p panel-core --bin steering_limits
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  COMMENT "cargo build --release --bin aav_web"
+  COMMENT "cargo build --release --bin aav_web --bin steering_limits"
   VERBATIM)
-install(PROGRAMS ${CARGO_TARGET_DIR}/release/aav_web DESTINATION lib/${PROJECT_NAME})
+# steering_limits: the steering actuator's limits from its marks, on the command line
+# (docs/actuator-tests.md). No raylib either: every computer has it.
+install(PROGRAMS ${CARGO_TARGET_DIR}/release/aav_web ${CARGO_TARGET_DIR}/release/steering_limits
+  DESTINATION lib/${PROJECT_NAME})
 
 # aav_web's watch-only domains in ROS (the screens in the browser, step 2): the binary's own
 # guard test, through pytest for its ROS domain (tools/colcon_test.sh gives each run its own).

@@ -166,13 +166,13 @@ pub fn rev(folder: &Path) -> String {
 #[derive(Deserialize)]
 struct Manifest {
     #[serde(default)]
-    layers: Option<std::collections::BTreeMap<String, serde_yaml_ng::Value>>,
+    layers: Option<std::collections::BTreeMap<String, serde_json::Value>>,
 }
 
 /// The layers a `chunks.yaml` lists; a version 1 file (no `layers`): costmap and NDT.
 #[must_use]
 pub fn layers(manifest: &str) -> Vec<String> {
-    match serde_yaml_ng::from_str::<Manifest>(manifest) {
+    match serde_saphyr::from_str::<Manifest>(manifest) {
         Ok(Manifest {
             layers: Some(listed),
         }) => listed.into_keys().collect(),

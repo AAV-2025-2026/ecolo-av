@@ -1,13 +1,10 @@
 """The campus's roads as a Lanelet2 map (tools/campus_lanelet.py)."""
 
 import math
-from pathlib import Path
-import sys
 from xml.etree import ElementTree
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 campus_lanelet = pytest.importorskip('campus_lanelet')
 
 
@@ -189,7 +186,7 @@ def test_a_lane_reaches_its_stop_line():
     lines = [[where[n] for n in ways[w]] for w in ways if kind[w] == 'stop_line']
     assert len(lines) == 2
     ends = {tuple(round(c, 6) for c in where[nodes[-1]])
-            for w, nodes in ways.items() if kind[w] == 'line_thin'}
+            for w, nodes in ways.items() if kind[w] in ('line_thin', 'curbstone')}
     for line in lines:
         for p in line:
             assert tuple(round(c, 6) for c in p) in ends
@@ -278,7 +275,9 @@ def test_a_right_turn_between_stop_lines_has_no_room_at_the_cars_radius():
     a left turn has room (6.25 m), and lands by it.
     """
     pieces, past = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R)
-    assert past == pytest.approx(4.15, abs=0.05)
+    # The nearest landing is 4.15 m past (both arcs at R); EASE_PAST more lets it swing
+    # back wider (20 Dec).
+    assert 4.15 < past <= 4.15 + campus_lanelet.EASE_PAST + 0.05
     assert all(abs(k) <= 1.0 / R + 1e-9 for _, k in pieces)
     x, y, h = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
     assert (x, y) == pytest.approx((-1.75, -4.5 - past), abs=1e-6)
@@ -288,6 +287,44 @@ def test_a_right_turn_between_stop_lines_has_no_room_at_the_cars_radius():
     assert max(abs(k) for _, k in pieces) == pytest.approx(1.0 / 6.25)   # the widest
     x, y, _ = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
     assert (x, y) == pytest.approx((1.75, 4.5), abs=1e-6)
+
+
+def test_a_right_turn_swings_back_onto_its_lane_gently():
+    """
+    The swing back after a tight right turn is wide, not a second arc at the car's radius.
+
+    20 Dec, the lane layer's gate 2: picked by its radius, the right turn swung past its
+    lane at R and straight back at R: the steering from full right to full left in a
+    car's length, and the car swayed most onto University Drive. Now the join that bends
+    least: the turn at R, the way back far wider, landing a few metres later.
+    """
+    tight, near = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R,
+                                           ease=0.0)
+    assert near == pytest.approx(4.15, abs=0.05)
+    assert [k for _, k in tight] == pytest.approx([-1.0 / R, 1.0 / R])
+    pieces, past = campus_lanelet.turn_join((-4.5, -1.75), 0.0, (-1.75, -4.5), -math.pi / 2, R)
+    (_, turn), (_, back) = pieces
+    assert turn == pytest.approx(-1.0 / R) and 0.0 < back < 1.0 / (4.0 * R)
+    assert campus_lanelet.bend(pieces) < 0.6 * campus_lanelet.bend(tight)
+    x, y, h = campus_lanelet.run_pieces((-4.5, -1.75), 0.0, pieces, math.inf)
+    assert (x, y) == pytest.approx((-1.75, -4.5 - past), abs=1e-6)
+    assert math.remainder(h + math.pi / 2, math.tau) == pytest.approx(0.0, abs=1e-6)
+
+
+def test_a_join_with_room_is_one_arc_not_an_s():
+    """With room for one arc, no S however wide: an S bends twice (20 Dec)."""
+    pieces, past = campus_lanelet.turn_join((0, 0), 0.0, (20, 6), math.radians(45), R)
+    assert past == 0.0
+    arcs = [k for length, k in pieces if length > 1e-9 and k != 0.0]
+    assert len(arcs) == 1 and arcs[0] > 0.0
+    assert campus_lanelet.bend(pieces) == pytest.approx(2.0 * arcs[0])
+
+
+def test_bend_adds_every_change_of_curvature():
+    """From straight, through each arc, back to straight: 1/m."""
+    assert campus_lanelet.bend([(5.0, 0.0)]) == 0.0
+    assert campus_lanelet.bend([(1.0, 0.0), (3.0, 0.25), (2.0, 0.0)]) == pytest.approx(0.5)
+    assert campus_lanelet.bend([(3.0, 0.25), (2.0, -0.1)]) == pytest.approx(0.7)
 
 
 def test_a_join_straight_on_or_across_lanes_lands_on_its_lane():
@@ -358,7 +395,7 @@ def test_at_a_crossroads_the_stop_lines_stay_on_the_lane_ends():
     kind = {w: tags['type'] for w, _, tags in osm.ways}
     ways = {w: nodes for w, nodes, _ in osm.ways}
     ends = {tuple(round(c, 6) for c in where[nodes[-1]])
-            for w, nodes in ways.items() if kind[w] == 'line_thin'}
+            for w, nodes in ways.items() if kind[w] in ('line_thin', 'curbstone')}
     lines = [[where[n] for n in ways[w]] for w in ways if kind[w] == 'stop_line']
     assert len(lines) == 4
     for line in lines:
@@ -375,3 +412,50 @@ def test_with_no_room_on_a_short_road_a_join_turns_tighter_but_still_lands():
     t[3]['points'] = [[0, -6], [0, 0]]        # the south arm 6 m: a third, 2 m, cut
     _, report = campus_lanelet.build(t, R)
     assert report['tighter'] > 0 and report['bezier'] == 0
+
+
+def test_each_lanes_right_line_is_the_kerb():
+    """The right edge lies at the kerb: drawn as one (18 Dec), so readers keep inside it."""
+    osm, _ = campus_lanelet.build(crossroads(), R)
+    kind = {w: tags['type'] for w, _, tags in osm.ways}
+    lanes = [{role: ref for _, role, ref in members}
+             for _, members, tags in osm.relations if tags.get('type') == 'lanelet']
+    lanes = [lane for lane in lanes if kind[lane['left']] != 'virtual']
+    assert lanes
+    assert all(kind[lane['right']] == 'curbstone' for lane in lanes)
+    assert all(kind[lane['left']] == 'line_thin' for lane in lanes)
+
+
+def test_a_lots_aisle_and_the_joins_into_it_are_tagged_parking_aisle():
+    # The T, its north road a lot's aisle: the lane layer's kind (lanemap-import), so the
+    # planner leaves it to the lattice and takes the lanes from the lot's exit on (19 Dec).
+    t = roads()
+    t[0]['kind'] = 'tertiary'
+    t[1].update(kind='service', service='parking_aisle')
+    osm, _ = campus_lanelet.build(t)
+    lanelets = [tags for _, _, tags in osm.relations if 'turn' not in tags
+                and tags.get('one_way') == 'yes']
+    east = [tags for tags in lanelets if tags['name'] == 'East']
+    north = [tags for tags in lanelets if tags['name'] == 'North']
+    assert east and all(tags['highway'] == 'tertiary' and 'service' not in tags
+                        for tags in east)
+    assert north and all(tags['service'] == 'parking_aisle' for tags in north)
+    joins = [tags for _, _, tags in osm.relations if 'turn' in tags]
+    assert joins and all(tags.get('service') == 'parking_aisle' for tags in joins)
+
+
+def test_a_hairpin_whose_lines_cross_is_left_out_and_counted():
+    # 19 Dec: a campus driveway on OpenStreetMap goes 6 m north, then doubles back at
+    # about 150 deg; its lane's left and right lines crossed and lanemap-import refused.
+    hairpin = {'points': [[-154.6, 348.0], [-153.4, 354.0], [-122.0, 309.5]],
+               'width': 3.5, 'oneway': True, 'name': 'Driveway'}
+    osm, report = campus_lanelet.build(roads() + [hairpin])
+    assert report['crossed'] == 1
+    assert report['lanes'] == 4              # the T's lanes, the hairpin's left out
+    assert campus_lanelet.build(roads())[1]['crossed'] == 0
+
+
+def test_lines_cross_finds_a_crossing_but_not_a_shared_end():
+    assert campus_lanelet.lines_cross([(0, 0), (2, 2)], [(0, 2), (2, 0)])
+    assert not campus_lanelet.lines_cross([(0, 0), (2, 0)], [(0, 1), (2, 1)])
+    assert not campus_lanelet.lines_cross([(0, 0), (1, 0)], [(1, 0), (1, 1)])

@@ -1,0 +1,34 @@
+[package]
+name = "ghost-node"
+description = "ghost_obstacle: a pretend person in navigation's view, as a ROS 2 process (rclrs); and the ghost command that places it"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ghost_obstacle"
+path = "src/main.rs"
+
+# The `ghost` command: sets ghost_obstacle's parameters (pixi run ghost ahead 10).
+[[bin]]
+name = "ghost"
+path = "src/ghost.rs"
+
+[dependencies]
+anyhow = "1"
+# Ours, reused, not copied: the TF buffer with history (aav_behaviour's), and ego-core's
+# Transform.
+behaviour-core = { path = "../../../../plan/aav_behaviour/crates/behaviour-core" }
+ego-core = { path = "../../../../control/aav_ego/crates/ego-core" }
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+ghost-core = { path = "../ghost-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
+
+[lints]
+workspace = true

@@ -81,7 +81,8 @@ yarn-error.log*
 !/models/CLAUDE.md
 # The map window's street map (40 MB) and the tool that cuts it (`pixi run get street-map`),
 # and its place database (`pixi run get places`).
-/maps/
+/maps/*
+!/maps/osm/
 
 # Secrets: copy the .example file and fill it in locally
 secrets.h
@@ -121,7 +122,7 @@ Thumbs.db
 secrets/
 
 # The views in a browser: pixi run web-views builds them (the digital twin, step 8)
-ros/hud/aav_web_views/dist/
+ros/view/aav_web_views/dist/
 # TLS keys and certificates (pixi run tls keeps the team's in ~/.config/aav/tls/): never here.
 *.pem
 *.key

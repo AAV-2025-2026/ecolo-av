@@ -79,7 +79,7 @@ car in the lot.
 ## In Ravensim
 
 ```bash
-pixi run sim world:=empty nav:=false sim_speed:=3              # terminal 1
+pixi run virtualcar world:=empty nav:=false sim_speed:=3              # terminal 1
 pixi run actuator-test speed-up --sim                                      # terminal 2
 ```
 
@@ -94,8 +94,8 @@ Ravensim's car can be put on stands ("on jacks") and taken off, like the real on
 (Ben, 22 Nov; TODO 272).
 
 ```bash
-pixi run sim on_stands:=true        # start it on stands, or:
-pixi run jacks up --sim             # lift it while it runs (next to pixi run sim)
+pixi run virtualcar on_stands:=true        # start it on stands, or:
+pixi run jacks up --sim             # lift it while it runs (next to pixi run virtualcar)
 pixi run jacks status --sim         # on stands, or on the ground?
 pixi run jacks down --sim           # lower it
 ```
@@ -124,7 +124,7 @@ been on stands with this software yet.**
 | The task is `--local` | it can't reach a car's network |
 
 The car is not raised: its height stays the ground's. The code: `aav_simulator`'s
-`sim-core/src/jacks.rs` (the rule, which wheels spin), `aav_sim_models/jacks.py` (free
+`sim-core/src/jacks.rs` (the rule, which wheels spin), `aav_sim_nodes`' `sim-parts/src/car.rs` (free
 wheels), `tools/jacks.py`.
 
 ### The speed loop on stands
@@ -391,7 +391,7 @@ Print it; fill it in at the car. One sheet a session.
 | date, way (A or B), who, the hardware lead | ________________________ |
 
 ```bash
-ros2 run aav_legacy steering_limits --left <counts> --centre <counts> --right <counts> \
+ros2 run aav_hud steering_limits --left <counts> --centre <counts> --right <counts> \
     --left-deg <mean> --right-deg <mean>
 ```
 
@@ -407,7 +407,7 @@ One run before the car goes on the ground (Ben, 29 Oct; the design:
 `docs/designs/2026-10-29_preflight.md`). It drives and checks every sensor at once.
 
 ```bash
-pixi run actuator-test preflight --stands --sim                          # Ravensim (pixi run sim first)
+pixi run actuator-test preflight --stands --sim                          # Ravensim (pixi run virtualcar first)
 pixi run actuator-test preflight --stands --sim --on-jacks               # Ravensim on stands (pixi run jacks up --sim first)
 pixi run actuator-test preflight --stands --bench                        # bench mode (pixi run bench first)
 pixi run actuator-test preflight --stands --no-drive --skip steering     # the car today: the sensors only
@@ -763,7 +763,7 @@ What it shows:
 
 Run it again: `pixi run car-test --hallway --sim --no-manual --sim-actuators
 "max_accel=1.2,throttle_lag=0.3,throttle_dead_time=0.1,max_brake=2.5,brake_lag=0.25,brake_dead_time=0.06,drag=0.2,steer_lag=0.2,steer_dead_time=0.08"`;
-the car model alone (seconds): `pixi run python ros/drivers/aav_actuator_tests/test/fake_hallway.py`.
+the car model alone (seconds): `pixi run python ros/inputs/aav_actuator_tests/test/fake_hallway.py`.
 
 **On the car: untested.**
 
@@ -871,7 +871,7 @@ Older logs (no `t_*` columns, no `shaping`) still work: the fits use the rows' t
 
 | File | What |
 |---|---|
-| `ros/drivers/aav_actuator_tests/aav_actuator_tests/actuator_test.py` | the ROS node and the command line |
+| `ros/inputs/aav_actuator_tests/aav_actuator_tests/actuator_test.py` | the ROS node and the command line |
 | `procedures.py` | each test's steps |
 | `safety.py` | the rules: REAL or SIM, caps, envelope, confirmation |
 | `analysis.py`, `reports.py` | the maths and the report: no ROS, unit-tested |

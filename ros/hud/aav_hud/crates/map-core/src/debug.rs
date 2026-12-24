@@ -114,7 +114,7 @@ pub struct DebugState {
     pub gate: Option<String>,
     /// The car.
     pub vehicle: Option<VehicleStatus>,
-    /// The navigator's path follower, from `/system/algorithms` (`mppi_lag (aav_mppi_lag)`).
+    /// The navigator's path follower, from `/system/algorithms` (`mpc (aav_mpc)`).
     pub follower: Option<String>,
 }
 
@@ -551,12 +551,12 @@ mod tests {
     #[test]
     fn the_navigator_shows_its_follower_and_a_lock_holds_it() {
         let (mut s, now) = state();
-        s.apply(Update::Follower("mppi_lag (aav_mppi_lag)".into()), now);
+        s.apply(Update::Follower("mpc (aav_mpc)".into()), now);
         s.apply(Update::MuxState(report("nav", "none", "none")), now);
         let (path, _) = cards(&s, now);
         assert_eq!(path[0].big, "NAVIGATOR (AI)");
         assert!(
-            path[0].small.starts_with("follower mppi_lag"),
+            path[0].small.starts_with("follower mpc"),
             "{}",
             path[0].small
         );

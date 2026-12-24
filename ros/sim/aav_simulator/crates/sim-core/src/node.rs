@@ -7,9 +7,14 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use crate::car::Command;
+use crate::drone::Fly;
+use crate::lidar::Dropout;
 use crate::math::{Pose, Rot3, Vec3};
 use crate::sensors::gps::{GpsModel, Hysteresis, Multipath, Sky};
 use crate::sensors::imu::{AxisNoise, ImuModel};
+use crate::sensors::wheels::{WheelModel, WheelsComponent};
+use crate::sensors::RayComponent;
 use crate::sim::Velocity;
 
 /// The car's entity name, as Gazebo's spawn gave it (`-name aav`).
@@ -42,6 +47,11 @@ pub enum ParamError {
     GpsRate(f64),
     /// `gps_mount_error_xyz`: three numbers, each at most 0.5 m.
     GpsMountError(f64),
+    /// A `lidar_model.*`, `radar_model.*` or `wheels_model.*` number (its full name, its
+    /// value): out of its range ([`RAY_MODEL_KEYS`], [`WHEEL_MODEL_KEYS`]).
+    SensorModel(String, f64),
+    /// A lidar's, the radar's or the wheels' rate (its name): 1 to 100 Hz.
+    SensorRate(String, f64),
 }
 
 impl fmt::Display for ParamError {
@@ -74,6 +84,11 @@ impl fmt::Display for ParamError {
                 f,
                 "gps_mount_error_xyz: {v} is more than {MOST_MOUNT_ERROR} m (three numbers)"
             ),
+            ParamError::SensorModel(name, v) => {
+                let most = sensor_most(name).unwrap_or(0.0);
+                write!(f, "{name}:={v}: between 0 and {most}")
+            }
+            ParamError::SensorRate(name, v) => write!(f, "{name}:={v}: between 1 and 100 Hz"),
         }
     }
 }
@@ -381,6 +396,185 @@ pub fn gps_mount_error(xyz: &[f64]) -> Result<Vec3, ParamError> {
         .try_into()
         .map_err(|_| ParamError::Mount("gps_mount_error_xyz", xyz.len()))?;
     Ok(Vec3::new(x, y, z))
+}
+
+/// The `lidar_model.*` and `radar_model.*` parameters' names (after the dot), and the most
+/// each may be (RavenBody step 4): m, chances, rad.
+pub const RAY_MODEL_KEYS: [(&str, f64); 5] = [
+    ("range_white", 1.0),
+    ("dropout_base", 1.0),
+    ("dropout_range_k", 1.0),
+    ("dropout_glancing", 1.0),
+    ("dropout_glancing_angle", std::f64::consts::FRAC_PI_2),
+];
+
+/// The `wheels_model.*` parameters' names and the most each may be: edges a turn, s,
+/// m/s, fractions, fractions per m/s².
+pub const WHEEL_MODEL_KEYS: [(&str, f64); 5] = [
+    ("counts_per_rev", 100_000.0),
+    ("window", 1.0),
+    ("speed_white", 1.0),
+    ("slip", 0.5),
+    ("slip_per_accel", 0.5),
+];
+
+/// The most a `lidar_model.*`, `radar_model.*` or `wheels_model.*` number may be.
+#[must_use]
+pub fn sensor_most(name: &str) -> Option<f64> {
+    let (prefix, key) = name.split_once('.')?;
+    let keys: &[(&str, f64)] = match prefix {
+        "lidar_model" | "radar_model" => &RAY_MODEL_KEYS,
+        "wheels_model" => &WHEEL_MODEL_KEYS,
+        _ => return None,
+    };
+    keys.iter().find(|(k, _)| *k == key).map(|&(_, most)| most)
+}
+
+fn sensor_number(name: String, v: f64) -> Result<f64, ParamError> {
+    match sensor_most(&name) {
+        Some(most) if (0.0..=most).contains(&v) => Ok(v),
+        _ => Err(ParamError::SensorModel(name, v)),
+    }
+}
+
+fn sensor_rate(name: &str, v: f64) -> Result<f64, ParamError> {
+    if (1.0..=100.0).contains(&v) {
+        Ok(v)
+    } else {
+        Err(ParamError::SensorRate(name.to_owned(), v))
+    }
+}
+
+/// A lidar's or the radar's component (`which`: `lidar` or `radar`) from its parameters:
+/// `get` reads `<which>_model.<key>`; no dropout when its chances are all 0.
+///
+/// # Errors
+///
+/// [`ParamError::SensorModel`], [`ParamError::SensorRate`] or a mount error out of range.
+pub fn ray_component(
+    which: &str,
+    get: impl Fn(&str) -> f64,
+    rate: f64,
+    seed: u64,
+    mount_error: Pose,
+) -> Result<RayComponent, ParamError> {
+    let read = |key: &str| {
+        let name = format!("{which}_model.{key}");
+        let v = get(&name);
+        sensor_number(name, v)
+    };
+    let base = read("dropout_base")?;
+    let range_k = read("dropout_range_k")?;
+    let glancing = read("dropout_glancing")?;
+    let dropout = Dropout {
+        base,
+        range_k,
+        glancing,
+        glancing_angle: read("dropout_glancing_angle")?,
+    };
+    Ok(RayComponent {
+        range_white: read("range_white")?,
+        dropout: (base + range_k + glancing > 0.0).then_some(dropout),
+        rate: sensor_rate(&format!("{which}_rate"), rate)?,
+        seed,
+        mount_error,
+    })
+}
+
+/// The wheels' component from `wheels_model.<key>` (`get` reads the full name), the
+/// wheel's radius (m) and the seed.
+///
+/// # Errors
+///
+/// [`ParamError::SensorModel`] for a number out of range (an encoder needs an edge a turn,
+/// a window above 0).
+pub fn wheels_component(
+    get: impl Fn(&str) -> f64,
+    wheel_radius: f64,
+    seed: u64,
+) -> Result<WheelsComponent, ParamError> {
+    let read = |key: &str| {
+        let name = format!("wheels_model.{key}");
+        let v = get(&name);
+        sensor_number(name, v)
+    };
+    let counts = read("counts_per_rev")?;
+    if counts < 1.0 || counts.fract() != 0.0 {
+        return Err(ParamError::SensorModel(
+            "wheels_model.counts_per_rev".into(),
+            counts,
+        ));
+    }
+    let window = read("window")?;
+    if window <= 0.0 {
+        return Err(ParamError::SensorModel(
+            "wheels_model.window".into(),
+            window,
+        ));
+    }
+    Ok(WheelsComponent {
+        model: WheelModel {
+            counts_per_rev: counts as u32,
+            wheel_radius,
+            window,
+            speed_white: read("speed_white")?,
+            slip: read("slip")?,
+            slip_per_accel: read("slip_per_accel")?,
+        },
+        seed,
+    })
+}
+
+/// ns after which a twist on `/control/sim/cmd_vel` is stale and the vehicle stops (level B,
+/// RavenBody DQ11): 0.2 s on the simulated clock, as our car's `sim_adapter`.
+pub const TWIST_STALE_NS: u64 = 200_000_000;
+
+/// A twist heard on `/control/sim/cmd_vel` (`TwistStamped`, base_link), and when (sim ns).
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HeardTwist {
+    /// m/s, forward, left, up.
+    pub linear: Vec3,
+    /// rad/s, + left.
+    pub yaw_rate: f64,
+    /// When it was heard, on the simulated clock.
+    pub at_ns: u64,
+}
+
+/// What a robot or a drone follows now: the last twist, or stop once it is stale (or none
+/// was heard). A twist with a NaN in it is no twist.
+#[must_use]
+pub fn twist_now(heard: Option<HeardTwist>, now_ns: u64) -> HeardTwist {
+    match heard {
+        Some(h)
+            if now_ns.saturating_sub(h.at_ns) <= TWIST_STALE_NS
+                && [h.linear.x, h.linear.y, h.linear.z, h.yaw_rate]
+                    .iter()
+                    .all(|v| v.is_finite()) =>
+        {
+            h
+        }
+        _ => HeardTwist {
+            at_ns: now_ns,
+            ..HeardTwist::default()
+        },
+    }
+}
+
+/// The command a vehicle of `flies` follows for a twist on `/control/sim/cmd_vel`: a
+/// robot its forward speed and turn rate; a drone all three speeds (forward, left, up).
+#[must_use]
+pub fn twist_command(twist: HeardTwist, flies: bool) -> Command {
+    if flies {
+        Command::Fly(Fly {
+            velocity: twist.linear,
+            yaw_rate: twist.yaw_rate,
+        })
+    } else {
+        Command::Twist {
+            speed: twist.linear.x,
+            yaw_rate: twist.yaw_rate,
+        }
+    }
 }
 
 /// A sensor's mount from vehicle.yaml's xyz (m) and rpy (rad).
@@ -721,6 +915,104 @@ impl Pace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drone_takes_the_twists_up_and_a_robot_only_ahead() {
+        let heard = HeardTwist {
+            linear: Vec3::new(1.0, 0.5, 2.0),
+            yaw_rate: 0.3,
+            at_ns: 0,
+        };
+        assert_eq!(
+            twist_command(heard, false),
+            Command::Twist {
+                speed: 1.0,
+                yaw_rate: 0.3
+            }
+        );
+        assert_eq!(
+            twist_command(heard, true),
+            Command::Fly(Fly {
+                velocity: Vec3::new(1.0, 0.5, 2.0),
+                yaw_rate: 0.3
+            })
+        );
+    }
+
+    #[test]
+    fn a_stale_twist_stops_the_robot() {
+        let go = HeardTwist {
+            linear: Vec3::new(0.5, 0.0, 0.0),
+            yaw_rate: 0.2,
+            at_ns: 1_000_000_000,
+        };
+        assert_eq!(twist_now(Some(go), 1_200_000_000), go, "0.2 s: still fresh");
+        let stopped = twist_now(Some(go), 1_200_000_001);
+        assert_eq!((stopped.linear, stopped.yaw_rate), (Vec3::ZERO, 0.0));
+        assert_eq!(
+            twist_now(None, 5).linear,
+            Vec3::ZERO,
+            "nothing heard: stand still"
+        );
+        let nan = HeardTwist {
+            yaw_rate: f64::NAN,
+            ..go
+        };
+        assert_eq!(twist_now(Some(nan), 1_000_000_000).yaw_rate, 0.0);
+    }
+
+    #[test]
+    fn a_ray_component_reads_its_numbers_and_refuses_bad_ones() {
+        let numbers = |name: &str| match name {
+            "lidar_model.range_white" => 0.03,
+            "lidar_model.dropout_base" => 0.01,
+            "lidar_model.dropout_glancing_angle" => 1.3,
+            _ => 0.0,
+        };
+        let c = ray_component("lidar", numbers, 10.0, 12, Pose::IDENTITY).expect("good");
+        assert_eq!(c.range_white, 0.03);
+        assert_eq!(c.dropout.map(|d| d.base), Some(0.01));
+        let none = ray_component("radar", |_| 0.0, 10.0, 1, Pose::IDENTITY).expect("good");
+        assert_eq!(none.dropout, None, "no chance: nothing drawn");
+        assert!(matches!(
+            ray_component("lidar", |_| 2.0, 10.0, 1, Pose::IDENTITY),
+            Err(ParamError::SensorModel(..))
+        ));
+        assert!(matches!(
+            ray_component("lidar", |_| 0.0, 0.0, 1, Pose::IDENTITY),
+            Err(ParamError::SensorRate(..))
+        ));
+    }
+
+    #[test]
+    fn a_wheels_component_needs_whole_edges_and_a_window() {
+        let numbers = |name: &str| match name {
+            "wheels_model.counts_per_rev" => 8.0,
+            "wheels_model.window" => 0.1,
+            "wheels_model.slip" => 0.01,
+            _ => 0.0,
+        };
+        let w = wheels_component(numbers, 0.18, 14).expect("good");
+        assert_eq!((w.model.counts_per_rev, w.seed), (8, 14));
+        let half = |name: &str| {
+            if name.ends_with("counts_per_rev") {
+                7.5
+            } else {
+                0.1
+            }
+        };
+        assert!(wheels_component(half, 0.18, 1).is_err());
+        let no_window = |name: &str| {
+            if name.ends_with("counts_per_rev") {
+                8.0
+            } else {
+                0.0
+            }
+        };
+        assert!(wheels_component(no_window, 0.18, 1).is_err());
+        assert_eq!(sensor_most("wheels_model.slip"), Some(0.5));
+        assert_eq!(sensor_most("imu_model.slip"), None);
+    }
 
     const LEVEL: [f64; 4] = [0.0, 0.0, 0.0, 1.0];
 

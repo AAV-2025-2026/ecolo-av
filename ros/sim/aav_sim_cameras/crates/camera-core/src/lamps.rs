@@ -57,7 +57,7 @@ struct LampsFile {
 ///
 /// Why the text isn't a lamps file.
 pub fn read(text: &str) -> Result<Vec<Lamp>, String> {
-    serde_yaml_ng::from_str::<LampsFile>(text)
+    serde_saphyr::from_str::<LampsFile>(text)
         .map(|f| f.lamps)
         .map_err(|e| e.to_string())
 }

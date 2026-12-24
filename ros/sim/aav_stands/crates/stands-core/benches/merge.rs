@@ -48,7 +48,7 @@ fn real_scan() -> Vec<Point> {
                 Point {
                     x: r * a.cos(),
                     y: r * a.sin(),
-                    z: -1.5 + ring as f32 * 0.1,
+                    z: -1.5 + f32::from(ring) * 0.1,
                     intensity: 10.0,
                     ring,
                 }

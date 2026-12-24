@@ -1,7 +1,7 @@
 //! The WebSocket's few parts the page needs (RFC 6455): the handshake's accept key,
 //! unmasked text frames from the server (the status stream), and the browser's masked
 //! frames read back (the drive socket: GO and the heartbeat, D3). SHA-1 and base64 are written out here
-//! (FIPS 180-4, RFC 4648), as `esp32_page.py` uses Python's, so the node needs no crate
+//! (FIPS 180-4, RFC 4648), as the old `esp32_page.py` used Python's, so the node needs no crate
 //! for them. SHA-1 is only the handshake's checksum here, never for security.
 
 /// RFC 6455's GUID, appended to the client's key.

@@ -68,6 +68,24 @@ pub struct PartsNews {
     pub algorithms: Vec<(String, String)>,
     /// The keeper's last answer: (slot, part, accepted, why).
     pub answer: Option<(String, String, bool, String)>,
+    /// `/system/virtual_things`'s line ("VIRTUAL: off", "VIRTUAL: 1 person"), once heard.
+    pub virtual_line: Option<String>,
+    /// The switch's last answer (`/world/virtual/switch`), in words.
+    pub virtual_answer: Option<String>,
+}
+
+/// The slot name the Lot's "Virtual people" button sends (`slot=virtual&part=on|off`): not
+/// a part, the virtual things' switch (`/world/virtual/switch`). The node itself refuses
+/// "on" while the car moves; "off" works any time.
+pub const VIRTUAL_SLOT: &str = "virtual";
+
+/// "on" or "off" as the switch's value; None for any other word.
+pub fn virtual_switch(part: &str) -> Option<bool> {
+    match part {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
 }
 
 /// The Parts tab.
@@ -97,6 +115,10 @@ pub struct PartsView {
     /// The keeper's last answer, in words.
     pub answer: String,
     pub answer_ok: bool,
+    /// `/system/virtual_things`'s line; empty until heard (the VIRTUAL bar on every tab).
+    pub virtual_things: String,
+    /// The switch's last answer.
+    pub virtual_answer: String,
 }
 
 impl PartsTab {
@@ -193,6 +215,8 @@ impl PartsTab {
             why,
             answer,
             answer_ok,
+            virtual_things: news.virtual_line.clone().unwrap_or_default(),
+            virtual_answer: news.virtual_answer.clone().unwrap_or_default(),
         }
     }
 }
@@ -235,14 +259,29 @@ mod tests {
 
     fn news(car: Option<u8>) -> PartsNews {
         PartsNews {
-            car: car.map(|k| ("mppi-1".to_owned(), k)),
+            car: car.map(|k| ("twin-1".to_owned(), k)),
             slots: Some(vec![
                 row("gps", &["real", "world", "off"]),
                 row("localization", &[]),
             ]),
             algorithms: vec![("planner".into(), "ours".into())],
             answer: None,
+            virtual_line: None,
+            virtual_answer: None,
         }
+    }
+
+    #[test]
+    fn the_virtual_switch_takes_only_on_or_off() {
+        assert_eq!(virtual_switch("on"), Some(true));
+        assert_eq!(virtual_switch("off"), Some(false));
+        assert_eq!(virtual_switch("maybe"), None);
+        let mut n = news(Some(VIRTUAL_CAR));
+        n.virtual_line = Some("VIRTUAL: 1 person".into());
+        assert_eq!(
+            PartsTab::new(true).view(&n, Kind::Sim).virtual_things,
+            "VIRTUAL: 1 person"
+        );
     }
 
     #[test]

@@ -1,11 +1,8 @@
 """The switch picker (tools/pick.py): its switches exist, and its questions work."""
 import os
 import re
-import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
-
-import pick  # noqa: E402
+import pick
 
 ROOT = os.path.join(os.path.dirname(__file__), '..', '..')
 SIM = os.path.join(ROOT, 'ros', 'bringup', 'aav_bringup', 'launch', 'sim.launch.py')
@@ -33,13 +30,10 @@ def test_every_switch_is_a_sim_launch_argument():
 
 def test_followers_match_vehicle_py():
     text = _read(VEHICLE)
-    controllers = re.search(r'^CONTROLLERS = \((.*)\)', text, re.M).group(1)
     trackers = re.search(r'^TRACKERS = \((.*?)\)', text, re.M | re.S).group(1)
     for _, _, args in pick.FOLLOWERS:
         for arg in args:
             name, value = arg.split(':=')
-            if name == 'controller':
-                assert f"'{value}'" in controllers
             if name == 'tracker':
                 assert f"'{value}'" in trackers
     # Every tracker is offered.
@@ -59,23 +53,14 @@ def test_every_row_sets_every_localizer():
     # demo --debug turns AMCL and NDT on; the last value wins, so each row says them all.
     for _, _, args in pick.LOCALIZERS:
         names = {a.split(':=')[0] for a in args}
-        assert {'ndt', 'ndt_ekf', 'amcl', 'kiss_icp', 'kiss_ekf'} <= names
-
-
-def test_kiss_ekf_on_the_empty_world_moves_to_the_test_lot():
-    # sim, empty, own, mppi_lag, kiss_ekf, scan, default
-    answers = iter(['3', '3', '', '', '6', '', ''])
-    said = []
-    cmd = pick.questions(read=lambda _: next(answers), say=said.append)
-    assert 'world:=test_lot' in cmd and 'kiss_ekf:=true' in cmd and 'kiss_icp:=true' in cmd
-    assert any('KISS-ICP needs the lidar' in s for s in said)
+        assert {'ndt', 'ndt_ekf', 'amcl'} <= names
 
 
 def test_enter_takes_the_defaults():
     cmd = pick.questions(read=lambda _: '', say=lambda *_: None)
     assert cmd[:4] == ['pixi', 'run', 'demo', '--debug']
     assert 'planner:=own' in cmd
-    assert 'tracker:=mppi_lag' in cmd and 'controller:=mppi' not in cmd
+    assert 'tracker:=mpc' in cmd and 'controller:=' not in ' '.join(cmd)
     # demo --debug's default: NDT and AMCL both on, so the seeing screen shows every finder.
     assert 'ndt:=true' in cmd and 'amcl:=true' in cmd
 
@@ -95,13 +80,13 @@ def test_demo_defaults_to_the_ekfs_only():
     assert 'ndt:=false' in cmd and 'amcl:=false' in cmd
 
 
-def test_sim_with_a_localizer_moves_to_the_test_lot():
-    # sim, empty, own_hybrid (not the default), the MPC, both, cubes, smooth (ours first)
-    answers = iter(['3', '3', '2', '2', '4', '2', '3'])
+def test_virtualcar_with_a_localizer_moves_to_the_test_lot():
+    # virtualcar, empty, own_hybrid (not the default), the MPC, both, cubes, smooth (ours first)
+    answers = iter(['3', '3', '2', '1', '4', '2', '3'])
     said = []
     cmd = pick.questions(read=lambda _: next(answers), say=said.append)
-    assert cmd[2] == 'sim'
-    assert 'world:=test_lot' in cmd and 'tracker:=mpc_lag_rs' in cmd
+    assert cmd[2] == 'virtualcar'
+    assert 'world:=test_lot' in cmd and 'tracker:=mpc' in cmd
     assert 'speed_loop:=smooth' in cmd
     assert 'planner_search:=hybrid' in cmd and 'voxels:=true' in cmd
     assert any('switching the world' in s for s in said)

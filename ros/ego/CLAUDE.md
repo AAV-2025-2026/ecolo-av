@@ -1,3 +1,0 @@
-# ros/ego/
-
-@README.md

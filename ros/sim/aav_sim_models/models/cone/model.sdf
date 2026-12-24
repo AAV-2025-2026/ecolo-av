@@ -1,0 +1,38 @@
+<?xml version="1.0"?>
+<!--
+  A traffic cone, for the test courses (tools/courses.py): 0.7 m tall with a 0.3 m foot, the
+  size of the proving ground's cones. To the sensors it is a 0.3 m square post; the roof
+  lidar's lowest beam passes over it nearer than about 4 m, so the car has to remember it.
+  Its origin is the centre of its foot, on the ground.
+
+  Not static, 1 kg: a car that touches it pushes it, and it slides to a stop (RavenBody,
+  0.8: sim-core contact.rs). A model of 50 kg or more, or a static one, stops the car.
+-->
+<sdf version="1.9">
+  <model name="cone">
+    <static>false</static>
+    <link name="link">
+      <inertial><mass>1.0</mass></inertial>
+      <visual name="cone">
+        <pose>0 0 0.35 0 0 0</pose>
+        <geometry><box><size>0.3 0.3 0.7</size></box></geometry>
+        <material>
+          <diffuse>0.95 0.45 0.05 1</diffuse>
+          <ambient>0.95 0.45 0.05 1</ambient>
+        </material>
+      </visual>
+      <visual name="band">
+        <pose>0 0 0.45 0 0 0</pose>
+        <geometry><box><size>0.31 0.31 0.12</size></box></geometry>
+        <material>
+          <diffuse>0.95 0.95 0.95 1</diffuse>
+          <ambient>0.95 0.95 0.95 1</ambient>
+        </material>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.35 0 0 0</pose>
+        <geometry><box><size>0.3 0.3 0.7</size></box></geometry>
+      </collision>
+    </link>
+  </model>
+</sdf>

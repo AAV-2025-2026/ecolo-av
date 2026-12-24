@@ -1,0 +1,35 @@
+[package]
+name = "mpc-node"
+description = "mpc: the ROS 2 node around mpc-core, in controller_server's FollowPath place"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mpc"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# The shared car model: vehicle.yaml's actuators, as parameters.
+car-model = { path = "../../../../bringup/aav_description/car-model" }
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+# The one-shot channel between the action's task and the tick.
+futures = "0.3"
+# The one stopping law, for the barriers' stop rule (as ego builds it).
+ego-core = { path = "../../../aav_ego/crates/ego-core" }
+mpc-core = { path = "../mpc-core" }
+# The held map -> odom (TODO 186), Nav2's goal and progress checks and the trajectory's
+# speed reference (moved from aav_mppi when MPPI went, 15 Dec).
+follow-core = { path = "../follow-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
+spine-core = { path = "../../../../../firmware/spine/crates/spine-core" }
+
+[lints]
+workspace = true

@@ -38,9 +38,16 @@
 //!             car_out ('' = off: twists only). The
 //!             defaults are the shadow's topics: a stop zone started by hand drives nothing.
 //!
-//! navigation.launch.py starts it wherever a sensor can feed it (stop_zone:=).
+//!             guard (false): the guard (24 Dec): judge twist_mux's output, every program's
+//!             command, for a lock (stop_hold's twin) rather than pass it on: moving commands
+//!             only, and after a stop the last one again at 10 Hz until its box stays clear
+//!             (`stop_zone::guard`). cmd_out '' sends no command.
+//!
+//! navigation.launch.py starts it wherever a sensor can feed it (stop_zone:=), and its guard
+//! twin (`program_stop_zone`, guard:=) wherever the car may drive a program on the ground.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use rclrs::*;
@@ -56,7 +63,8 @@ use ros_env::sensor_msgs::msg::{LaserScan, PointCloud2};
 use ros_env::std_msgs::msg::Header;
 use serde::Deserialize;
 use stop_zone::{
-    Command, Mount, Point, Polygon, Reading, Settings, Source, SourceKind, SpeedBand, StopZone, Why,
+    guard::Guard, Command, Mount, Point, Polygon, Reading, Settings, Source, SourceKind, SpeedBand,
+    StopZone, Why,
 };
 
 /// The JSON settings, as vehicle.stop_zone_params writes them.
@@ -171,6 +179,12 @@ fn main() -> Result<()> {
     let box_topic = text("box", "/safety/stop_zone/shadow/box")?;
     let car_in = text("car_in", "")?;
     let car_out = text("car_out", "")?;
+    // Kept while the node spins, so `ros2 param` sees it.
+    let guard_param = node
+        .declare_parameter::<bool>("guard")
+        .default(false)
+        .read_only()?;
+    let guard = guard_param.get();
     let spec: Json = serde_json::from_str(&json).context("parameter settings: JSON")?;
     let zone = spec.zone().context("the stop zone's settings")?;
     log_info!(
@@ -189,7 +203,12 @@ fn main() -> Result<()> {
         readings: vec![None; zone.sources().len()],
         zone,
         clock: node.get_clock(),
-        out: node.create_publisher(cmd_out.as_str())?,
+        out: if cmd_out.is_empty() {
+            None
+        } else {
+            Some(node.create_publisher(cmd_out.as_str())?)
+        },
+        guard: guard.then(Guard::new),
         state: node.create_publisher(state_topic.as_str())?,
         status: node.create_publisher(status_topic.as_str())?,
         drawn: node.create_publisher(box_topic.as_str())?,
@@ -222,9 +241,19 @@ fn main() -> Result<()> {
         } else {
             keep.push(Box::new(worker.create_subscription(
                 topic,
-                move |s: &mut Core, msg: PointCloud2| s.readings[i] = Some(cloud_reading(&msg)),
+                move |s: &mut Core, msg: PointCloud2| s.readings[i] = cloud_reading(&msg),
             )?));
         }
+    }
+    if guard {
+        log_info!(
+            node.logger(),
+            "the guard: every program's command, judged for the lock"
+        );
+        keep.push(Box::new(worker.create_timer_repeating(
+            Duration::from_millis(100).node_time(),
+            |s: &mut Core| s.on_tick(),
+        )?));
     }
     let _cmd = worker.create_subscription(cmd_in.as_str(), |s: &mut Core, msg: TwistStamped| {
         s.on_cmd(&msg)
@@ -251,7 +280,10 @@ struct Core {
     zone: StopZone,
     readings: Vec<Option<Reading>>,
     clock: Clock,
-    out: Publisher<TwistStamped>,
+    /// cmd_out; none for the guard.
+    out: Option<Publisher<TwistStamped>>,
+    /// guard:=true: what it has seen (`stop_zone::guard`).
+    guard: Option<Guard>,
     state: Publisher<CollisionMonitorState>,
     status: Publisher<DiagnosticStatus>,
     /// The box in use, drawn.
@@ -341,15 +373,50 @@ impl Core {
         self.decided.push_back((stamp.clone(), speed));
     }
 
+    fn now(&self) -> f64 {
+        self.clock.now().nsec as f64 * 1e-9
+    }
+
     fn on_cmd(&mut self, msg: &TwistStamped) {
-        let now = self.clock.now().nsec as f64 * 1e-9;
+        let now = self.now();
         let cmd = Command {
             x: msg.twist.linear.x,
             turn: msg.twist.angular.z,
         };
+        let cmd = match self.guard.as_mut() {
+            None => cmd,
+            Some(g) => match g.command(now, cmd) {
+                Some(cmd) => cmd,
+                None => return,
+            },
+        };
+        self.judge(now, cmd, &msg.header);
+    }
+
+    /// The guard's tick: after a stop, the last moving command judged again.
+    fn on_tick(&mut self) {
+        let now = self.now();
+        let Some(cmd) = self.guard.as_ref().and_then(|g| g.due(now)) else {
+            return;
+        };
+        let nsec = self.clock.now().nsec;
+        let header = Header {
+            stamp: Time {
+                sec: i32::try_from(nsec.div_euclid(1_000_000_000)).unwrap_or(i32::MAX),
+                nanosec: u32::try_from(nsec.rem_euclid(1_000_000_000)).unwrap_or(0),
+            },
+            frame_id: "base_link".into(),
+        };
+        self.judge(now, cmd, &header);
+    }
+
+    fn judge(&mut self, now: f64, cmd: Command, header: &Header) {
         let readings: Vec<Option<&Reading>> = self.readings.iter().map(Option::as_ref).collect();
         let decision = self.zone.step(now, cmd, &readings);
-        if let Some(out) = decision.out {
+        if let Some(g) = self.guard.as_mut() {
+            g.judged(decision.stop.is_some());
+        }
+        if let (Some(out), Some(publisher)) = (decision.out, &self.out) {
             let twist = Twist {
                 linear: Vector3 {
                     x: out.x,
@@ -362,11 +429,11 @@ impl Core {
                     z: out.turn,
                 },
             };
-            let _ = self.out.publish(TwistStamped {
-                header: msg.header.clone(),
+            let _ = publisher.publish(TwistStamped {
+                header: header.clone(),
                 twist,
             });
-            self.decided_car(&msg.header.stamp, out.x);
+            self.decided_car(&header.stamp, out.x);
         }
         let why = decision.stop.as_ref().map(ToString::to_string);
         if why != self.last_stop {
@@ -388,7 +455,7 @@ impl Core {
         if let Some((_, polygon)) = self.boxes.iter().find(|(name, _)| *name == band) {
             let _ = self.drawn.publish(PolygonStamped {
                 header: Header {
-                    stamp: msg.header.stamp.clone(),
+                    stamp: header.stamp.clone(),
                     frame_id: "base_link".into(),
                 },
                 polygon: polygon.clone(),
@@ -440,8 +507,9 @@ fn scan_reading(msg: &LaserScan) -> Reading {
     }
 }
 
-/// A cloud's float32 x, y, z (its own frame); a cloud without them reads as empty.
-fn cloud_reading(msg: &PointCloud2) -> Reading {
+/// A cloud's float32 x, y, z (its own frame). `None` for points it can't read: a source we
+/// can't read is silent, and stops the car; it isn't clear.
+fn cloud_reading(msg: &PointCloud2) -> Option<Reading> {
     let field = |name: &str| {
         msg.fields
             .iter()
@@ -464,10 +532,11 @@ fn cloud_reading(msg: &PointCloud2) -> Reading {
                 .filter_map(|p| Some([read(p, x)?, read(p, y)?, read(p, z)?]))
                 .collect()
         }
-        _ => Vec::new(),
+        _ if msg.data.is_empty() => Vec::new(),
+        _ => return None,
     };
-    Reading {
+    Some(Reading {
         stamp: seconds(&msg.header.stamp),
         points,
-    }
+    })
 }

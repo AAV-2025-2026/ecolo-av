@@ -28,6 +28,9 @@
 //!             arguments (string array): "<slot> <name>:=<value>", the launch's own
 //!                                  arguments for each slot it left to the keeper; the
 //!                                  keeper holds exactly these slots
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/parts_keeper/health (DiagnosticArray, 1 Hz).
 
 use std::collections::{BTreeMap, HashSet};
 use std::os::unix::process::CommandExt as _;
@@ -41,6 +44,7 @@ use parts_node::{parts_msg, wall_now, PARTS_TOPIC};
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{DataSource, Parts};
 use ros_env::aav_interfaces::srv::{SwapPart, SwapPart_Request, SwapPart_Response};
+use watch_rclrs::Watch;
 
 /// How often the keeper looks at its parts.
 const TICK: Duration = Duration::from_millis(100);
@@ -73,11 +77,16 @@ fn main() -> Result<()> {
     let (inner, keep) = start(&node)?;
     let commands = Arc::clone(executor.commands());
     ctrlc::set_handler(move || commands.halt_spinning())?;
+    // Ends when halted (Ctrl-C) or the context ends. rclrs waits out rcl_wait's early
+    // timeout itself (our fork, docs/languages.md): until 20 Dec this spun again on it, as
+    // the keeper had exited 4 s into a busy `pixi run test` (18 Dec).
     let errors = executor.spin(SpinOptions::default());
     drop(keep);
     lock(&inner).stop_all();
-    errors.first_error()?;
-    Ok(())
+    match errors.into_iter().next() {
+        Some(e) => Err(e.into()),
+        None => Ok(()),
+    }
 }
 
 type Keep = Vec<Box<dyn std::any::Any>>;
@@ -168,10 +177,12 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
     }
 
     let mut keep: Keep = Vec::new();
+    let watch = Watch::new(node)?;
     let i = Arc::clone(&inner);
     keep.push(Box::new(node.create_subscription(
-        "/system/source".keep_last(10).reliable().transient_local(),
-        move |m: DataSource| {
+        // One latched message per announcer: deep enough for them all.
+        "/system/source".keep_last(50).reliable().transient_local(),
+        watch.sub("/system/source", move |m: DataSource| {
             let entries = m
                 .sensors
                 .iter()
@@ -180,7 +191,7 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
             lock(&i)
                 .keeper
                 .hear_announcement(&m.announcer, entries, wall_now());
-        },
+        }),
     )?));
     let i = Arc::clone(&inner);
     keep.push(Box::new(node.create_service::<SwapPart, _>(
@@ -189,9 +200,11 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Inner>>, Keep)> {
     )?));
     let i = Arc::clone(&inner);
     // Wall time: it must tick before the simulator's clock starts.
-    keep.push(Box::new(
-        node.create_timer_repeating(TICK, move || lock(&i).tick())?,
-    ));
+    keep.push(Box::new(node.create_timer_repeating(
+        TICK,
+        watch.timer("tick", TICK, move || lock(&i).tick()),
+    )?));
+    keep.push(Box::new(watch));
     Ok((inner, keep))
 }
 
@@ -394,6 +407,13 @@ impl Inner {
         let Some(child) = self.running.get_mut(slot) else {
             return;
         };
+        // Once its leader is reaped, the group's number is free for the system to give to a
+        // new process, maybe our next part: forget it, and never signal it again. (`ros2
+        // launch` exits only after the nodes it started, so its group is empty by then.)
+        if !matches!(child.try_wait(), Ok(None)) {
+            self.running.remove(slot);
+            return;
+        }
         let Ok(group) = i32::try_from(child.id()) else {
             return;
         };
@@ -403,13 +423,16 @@ impl Inner {
             Signal::Kill => libc::SIGKILL,
         };
         log_info!(self.node.logger(), "{slot}: {signal:?} to its part");
-        // SAFETY: kill(2) with a negative pid signals that process group; no memory is shared.
+        // SAFETY: killpg only sends a signal; no memory is shared. The group is the child's
+        // own (its pid, from process_group(0)), and its leader isn't reaped yet (checked
+        // above, and we hold the Child), so the number can't belong to anyone else.
         unsafe {
-            libc::kill(-group, number);
+            libc::killpg(group, number);
         }
         if signal == Signal::Kill {
-            // Reap it: a killed group's leader is gone at once.
+            // SIGKILL ends the whole group at once: reap its leader and forget it.
             let _ = child.wait();
+            self.running.remove(slot);
         }
     }
 

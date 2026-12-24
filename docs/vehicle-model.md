@@ -175,7 +175,7 @@ s = −0.275 ± 0.273j          ωn = 0.39 rad/s,   ζ = 0.71
 |---|---|---|
 | throttle 0 to 1 | `clamp01` | big errors saturate: the car speeds up at a_max at most |
 | the integral 0 to 0.3 | `integral_limit` | anti-windup; holds up to 0.3 × K = 4.5 m/s on the flat. **But** if K is really 3 (a 5x weaker throttle), only about 1.4 m/s: 2 m/s needs 0.67 of throttle |
-| the brake | a P loop beyond the 0.2 m/s coast band | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
+| the brake | a P loop on the whole overspeed, once past the 0.2 m/s coast band (17 Dec, TODO 7a) | slowing down is a different, P-only loop: B(s) = −b_max / ((s + d)(τb s + 1)) |
 | the set speed's ramp | 1.5 m/s² | steps become ramps (the table above) |
 | the throttle's deadband | `throttle_deadband` | 0 today; a real one adds a dead zone at low speed |
 
@@ -382,6 +382,267 @@ Ravensim runs the same car model (`car_model.py`, [One car model](car-model.md))
 its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 Nov, had
 0.11 s of its own, fixed to 22 ms on 25 Oct: [the log](history/vehicle-model-log.md).)
 
+## The body on springs
+
+The car model moves `base_link` on the ground. Over it, the **body** sits on springs:
+braking dips the nose, a turn leans the body out, a kerb lifts it. The lidar and cameras
+ride the body, so they tilt too. On 16 Dec a "false ground ring" came from just this:
+the lidar pitched on braking and saw the road as an obstacle.
+
+```text
+          mast (its own spring)  ◄─ the lidar and the IMU, on the top disc
+            │
+   ┌────────┴─────────┐  ◄─ the body: pitch, roll, heave
+   │        ● cg      │     (about the centre of mass, h above the ground)
+   └──o────────────o──┘
+     ═╧════════════╧═  ◄─ base_link, on the ground (the truth)
+```
+
+### The three springs, and the mast
+
+Each is one spring-damper, `x'' + 2ζω x' + ω² x = f`, with ω = 2π × frequency.
+
+| Motion | Pushed by `f` | Settles at |
+|---|---|---|
+| pitch θ (+ nose down) | `-(h / r²) a`, a = forward acceleration | `-h a / (r² ω²)` |
+| roll φ (+ left side up) | `(h / r²) a_y`, a_y = speed × yaw rate | `h a_y / (r² ω²)` |
+| heave z (+ up) | `-a_z`, the ground's own up acceleration | 0: it only lags |
+| a mast's swing δ | `-θ'' - a / L` (roll: `-φ'' + a_y / L`) | `a / (L ω²)` |
+
+`h` is the centre of mass's height (`vehicle: centre_of_mass: height`), `r` the body's
+radius of gyration about that axis, `L` the mast's length (foot to sensor). A mast swings
+about its foot.
+
+Each motion is a **second-order system with a delay**, as a transfer function from its
+push to its angle: `gain ω² / (s² + 2ζω s + ω²) · e^(−τ s)`, τ its `delay`.
+
+### Where the body turns
+
+| Motion | Turns about | `body_springs:` | Today |
+|---|---|---|---|
+| pitch | the **pitch centre**, roughly between the axles | `pitch_centre: {x, z}` | 0.78, 0.30 m: GUESS |
+| roll | the **roll axis**, along x | `roll_axis: {z}` | 0.25 m: GUESS |
+
+A turn about another point is the same turn about `base_link` plus a shift
+(`car-model` `Pivots::transform`). Without them in the file: the centre of mass. The
+IMU's own lag (`imu_lag`, 15 ms: its 20 Hz filter and the serial link, GUESS) is for the
+[level body](designs/2026-12-18_level-body.md). Braking at 3 m/s² with the
+guesses below: the nose dips about 1.4°.
+
+### The numbers
+
+`vehicle.yaml`'s `body_springs:`. **Every number is a guess** (`UNMEASURED`, TODO measure).
+
+| Spring | Frequency | Damping ζ | Other |
+|---|---|---|---|
+| pitch | 1.8 Hz | 0.4 | gyration 0.6 m |
+| roll | 2.2 Hz | 0.3 | gyration 0.4 m |
+| heave | 2.0 Hz | 0.4 | - |
+| the lidar's and IMU's mast | 8 Hz | 0.08 | length 0.30 m (IMU 0.22 m) |
+| delays (pitch, roll) | | | 0.05 s each |
+
+A frequency of 0 is rigid: that motion never moves.
+
+### In the simulator
+
+| Switch | What it does |
+|---|---|
+| `body_springs:=false` (the default) | a flat body, as before: today's streams exactly, bit for bit |
+| `body_springs:=true` | the lidar, radar, IMU and GPS ride the sprung body inside Ravensim; the cameras draw from `/vehicle/sim/sprung`. The truth stays `base_link`. The IMU also feels its point's own acceleration as the body turns and lifts (the lever arm, 18 Dec) |
+
+```bash
+pixi run virtualcar body_springs:=true
+pixi run course s-course --launch body_springs:=true
+```
+
+The code: `car-model` `src/springs.rs` (the maths, its tests), `sim-core` `springs.rs`
+(the poses), `sim.rs` (the sensors on the body).
+
+### The false ground ring, measured (18 Dec)
+
+The road world, `body_springs:=true`, 3 m/s held, then the e-stop (a hard stop, about
+2.4 s to still). `voxel_map`'s cubes 2 to 30 m ahead, within 4 m to each side, each
+cloud. A by-hand run, not a tool yet.
+
+| `level_body:=` | Cubes ahead, steady | Cubes ahead, stopping | Off the stop sign's post | Body pitch seen |
+|---|---|---|---|---|
+| false | 15 to 28 | 0 to 19 | **0** | - |
+| true | up to 25 | up to 20 | **0** | up to 1.8° |
+
+- Every cube ahead was the road world's stop sign post (x 9.4 m, y −1.9 m, 0.3 to 2.1 m
+  up), passing by. **No ground ring either way**: since 15 Dec `voxel_map` measures
+  heights from each cloud's own fitted road, which takes out a lean the same over the
+  whole road.
+- The level body against the simulator's truth (`/vehicle/sim/sprung`) over the stop:
+
+  | Run | Truth's peak | Level body's peak | RMS apart, the stop |
+  |---|---|---|---|
+  | 18 Dec, first | 1.26° | 1.83° (45 % high) | 0.32° |
+  | 18 Dec, the push matched (below) | 1.26° | 1.20° (5 % low) | 0.12° to standing, 0.18° to 3.5 s |
+  | the same, `ring_check` twice (the 5 Hz status) | 1.26° | 1.44°, 1.39° | 0.20°, 0.17° |
+  | 19 Dec, `pixi run hard-stop` four times (the 5 Hz status once, `/tf` once, `/tf` paired by stamp twice) | 1.26-1.27° | 1.44°, 1.45°, 1.61°, 1.47° (**14-27 % high**) | 0.20°, 0.17°, 0.18°, 0.17° |
+
+  **Not yet right (19 Dec).** The 5 % low above was one recording, read offline; the tool
+  read 14-27 % high on four runs. The target is under 10 % (`hard_stop_score.verdict`).
+  The level body is off by default and feeds only the voxel map, never a lock.
+
+- **Why it read high (18 Dec)**: the odometry's acceleration, taken out of the accelerometer,
+  came about 0.17 s late: our own 0.1 s low-pass on d(speed)/dt, and the EKF's speed
+  about 0.08 s behind its stamp (measured against the truth). As the brake built up, the
+  force not yet taken out read as nose-down tilt (about 1° of false tilt), and the slow
+  filter kept it through the stop. **The fix** (`level-core`, D5): the IMU's force is held
+  back `odom_lag` (0.08 s) and low-passed alike, and gravity's angle is set against the
+  filter's angle of that same time. `cargo test` reproduces it: a synthetic stop with the
+  odometry 80 ms late read 2.78° against 1.43° before, 1.51° after.
+
+#### What was left, found (19 Dec)
+
+`hard_stop.py` now keeps each run's inputs and truth (`raw.json`), and `level-core`'s
+`replay` example plays them through the level body offline. Two causes, and one limit.
+
+| # | Found | Evidence | Done |
+|---|---|---|---|
+| 1 | **The four runs were one.** Every run used `noise_seed:=1` and hit the e-stop at the same sim time (30.7 s): the same stretch of gyro noise each time | the gyro's noise (its reading less the IMU's true turn) matched run to run, correlation 0.9999999; it carried the gyro +0.24° to +0.28° over each stop | each run draws its own seed (`--seed` repeats one) |
+| 2 | **The push still 0.02 s late.** d(speed)/dt over one odometry step stands for the step's middle, and was low-passed at the odometry's rate and held, against a force held back `odom_lag` sample by sample | the odometry's acceleration lags the truth 0.105 s, its speed 0.075 s (every run); while the brake built, the push came 0.07 m/s² short: gravity read 0.4° nose down | each odometry step's push is set against the IMU's **mean force over that same step** (D5); `cargo test`: a rigid body braking at 2.5 m/s³ read 0.15-0.33° of tilt, now 0.000° at 10, 25 and 50 Hz odometry |
+| 3 | **Ravensim's gyro is 43 times noisier than the car's.** `sensor_noise:=plain`: 0.02 rad/s a reading; the filter is weighed by the Yahboom's measured 6.6e-5 rad/s/√Hz, so it trusts the gyro over a stop | over a 1.6 s stop the gyro's own noise carries ±0.2° (one sigma) | a limit of the test, not of the level body: see below |
+
+The peak's error, % (+ high), each run on its own seed:
+
+| Runs | Before (18 Dec code) | After (#2 fixed) |
+|---|---|---|
+| live, final code, 6 seeds | - | +2, +32, +17, −4, −42, −29 |
+| replayed, 14 seeds: mean | +5 % | −3 % |
+| replayed, 14 seeds: RMS | 22 % | 25 % |
+| replayed, the gyro's noise taken out (its true turn put in), 14 seeds: mean | +4 % | −1 % |
+| the same: RMS | 6 % | 6 % |
+| the same: within 10 % | 13 of 14 | 12 of 14 |
+
+- **The level body's own bias is gone**: +4 to +5 % before, about 0 now. The spread
+  is the same.
+- **One run cannot reliably pass under 10 % in plain Ravensim.** Its gyro alone moves the
+  peak ±20 % either way. With the gyro's noise taken out, 12 of 14 seeds pass (6 % RMS).
+- **`sensor_noise:=measured`** (the Yahboom's model, the filter's own numbers) takes the
+  gyro's drift to under 0.1°, but there the EKF's speed lags 0.34 s (RMS 0.04 m/s) against
+  `odom_lag`'s 0.08: the push is wrong and the peak reads +85 to +100 % (+35 to +39 %
+  replayed with a 0.34 s lag). `odom_lag` must be measured for each setup, the car too.
+- Tried, not kept: the slope learnt less the springs' predicted sway (a speed-up's last
+  0.2° of lean is learnt as road; 0.05° in a `cargo test`), lost in the noise of 9 seeds;
+  the IMU's force taken at each odometry message's own time (uneven samples of the gyro's
+  derivative: ±1.5° of noise).
+- **Left**: `odom_lag` measured on the car; the EKF's 0.34 s lag under `measured`; after the
+  car stands, about 0.3° low for a few seconds (the filter trusts gravity slowly, about 5 s).
+  The s-course still passes with the level body on and off (19 Dec).
+
+#### A fair verdict (20 Dec)
+
+One run can't fairly meet 10 %: the gyro alone moves its peak ±20 %. So `hard-stop`
+now judges the **mean** over many noise draws, and shows the model's error beside it.
+
+| Step | What it does |
+|---|---|
+| 1 | one live stop in Ravensim, recorded (`raw.json`) |
+| 2 | the gyro's pitch noise found: its reading less the true turn (Ravensim's own pitch) |
+| 3 | replayed 64 times (no ROS, about 3 s), each with a fresh draw of that noise |
+| 4 | verdict: the **mean** peak error within 10 % (`--runs N`: N live stops pooled) |
+| 5 | once more with no gyro noise: the **model** error, shown beside it |
+
+**Is the replay faithful?** Checked on 11 live runs:
+
+| Check | Found |
+|---|---|
+| the noise found | 0.0200 rad/s RMS: Ravensim's plain gyro is 0.02. White, Gaussian, not tied to the motion |
+| the recording replayed as it came | the live peak to within 1 % (11 of 11) |
+| one replay's spread | ±18-21 %, as live runs (±14-27 %) |
+
+So the cheap replays stand in for live seeds. Live runs are still needed for the rest of
+the noise (the accelerometer's, the odometry's): it moves the model error ±7 % a run.
+
+The peak error, % (+ high), 20 Dec:
+
+| | Runs | Mean | Spread (1 σ) | Within 10 % |
+|---|---|---|---|---|
+| live, one stop each | 11 | −6 | 14 | 7 of 11 |
+| the model (no gyro noise) | 11 | 0 | 7 | 9 of 11 |
+| replays, fresh gyro noise (`--runs 6`, seeds 601-606) | 6 × 64 | **+7** | 20 | 126 of 384 |
+
+- **Verdict: passes** (+7 %, the mean known to about ±3 %).
+- The replays read about 5 % higher than the model: a noisy pitch's biggest swing is
+  bigger than the true one. On the car's quiet gyro that goes.
+- The 11 live runs read lower (−6 %, known to ±4 %) than their replays (+7 %). Not
+  explained yet; it is 2 to 3 σ, so it may be chance. More live runs (`--runs`) will say.
+- The ground-ring check now needs 10 cubes more ahead while stopping than steady: the
+  road world's stop sign post alone moves the count by a few (18 to 33).
+
+#### Why the verdict swung, found (22 Dec)
+
+On 22 Dec the verdict swung round its limit: +14 % (3 runs), +5 % (6 runs), +11 % and
++12 % (the showcase). Both guesses were true: a real bias, and runs that share their
+noise. Found from the 13 stops recorded 20-22 Dec, replayed (no ROS), then checked live.
+
+| # | Found | Size | Done |
+|---|---|---|---|
+| 1 | **A run's 64 replays are one draw, not 64.** They redraw only the gyro's noise; the run's other noise (the accelerometer's, the stop's timing) they all share | one run's mean moved **±7 %** run to run; its replays alone said ±2.5. Six runs pooled as 384 draws claimed ±1 | the verdict: the mean of the runs' means, known to their spread / √runs; 3 runs by default; each run its own replay seeds |
+| 2 | **The stop crossed the stop line.** The road world (20 Dec, 19:00) put a stop line where the car stopped. Its paint stands 6 mm proud for the wheels. The front wheels rode up and off it mid-stop, the rear ones up as the car stood | the ground pitched 0.22° under the body: **+12 %**. The level body can't tell it from sway (the slope is learnt only while steady) | the car starts 6 m back (`start_x:=-6`): it stops on even tarmac, 4 m short of the line |
+| 3 | **The EKF's speed runs ahead of the wheels.** Its control term (TODO 207) predicts the stop from the command. `odom_lag` took the speed as 0.08 s late; it was about 0.05 s early, 0.12 m/s below the wheels | the push came early, read as tilt: **−7 %**, and ±7 % a run | the push's speed from the wheels (`/vehicle/odom`), the EKF's only while they are silent (`level-core` `on_wheels`) |
+| 4 | **A noisy pitch's biggest swing is bigger than the true one.** Ravensim's gyro is 43 times the car's | the replays read **+4 to +7 %** above the model | kept in the verdict (not loosened); on the car's gyro it goes |
+| 5 | **A busy computer** (load 50-95) | Ravensim at half speed: the car still speeding up when stopped. Its brake came in fits (up to 3.4 m/s² a step, smooth is 0.085) | phases timed on Ravensim's clock; a stop in fits is listed and left out |
+
+#2 and #3 nearly cancelled (+12 − 7), and #4 added the rest: about +9 %, at the limit,
+with ±7 % a run. So one run passed or failed by chance.
+
+**Each cause alone**, the 13 recorded stops replayed (32 gyro draws each), %:
+
+| The push from | The ground | Replays' mean | Spread a run | Model (no gyro noise) |
+|---|---|---|---|---|
+| the EKF (as run) | the stop line | +9.5 | 7.6 | +5.3 |
+| the EKF | even | −0.4 | 6.0 | −7.1 |
+| the wheels | the stop line | +13.9 | 5.4 | +10.0 |
+| the wheels | even | **+6.4** | **3.7** | **−0.6** |
+
+- With the wheels the model's error barely moves with their lag (−2 to +2 % for 0 to
+  0.08 s); with the EKF it swung from +7 to −7 %.
+- Tried, not kept: the filter weighed by Ravensim's own gyro noise (it trusts gravity
+  more): the model +34 %, ±35 a run. The push's errors then win.
+
+**Before and after, live** (each run: its peak, and the mean of 64 replays):
+
+| | Runs | Replays' mean | Spread a run | Mean known to | Model | Live peak | Runs within 10 % |
+|---|---|---|---|---|---|---|---|
+| before (20-22 Dec, as recorded) | 13 | +7.7 | 7.3 | ±2.0 | +5.3 | +16 (±23 a run) | 7 of 13 |
+| after (22 Dec, new code) | 14 | **+5.2** | **4.0** | **±1.1** | **+1.0** | +10 (±22 a run) | 12 of 14 |
+
+- After: 22 live runs, 8 left out for fits (a busy computer: 5 of 6 in one batch, none
+  in the last 8). The 14 are 1 + 5 + 8 from three batches (`--runs 6`, `8`, `8`).
+- **Verdict: passes, +5 % (±1).** The model's own error is about 1 %.
+- One run's verdict is now ±4 %: one run fails by chance about 1 time in 8; three runs
+  (the default) about 1 in 50. The tool says when the limit is within 2 σ.
+- The ring: none in any run (0 cubes ahead in the car's lane, steady, stopping, after).
+  Stopped 6 m back, the stop sign's post stood in the old 4 m window (30-41 cubes with
+  the car still), so the ring is looked for in the car's own lane now.
+- Replayed as recorded, a run still matches its live peak within 1 % on a quiet computer
+  (3 of 5); on a busy one the filter's start differs (0.08° apart all along, 2 of 5).
+- **Left**: `wheels_lag` on the car (its speed node's counting window); the road world's
+  paint 6 mm proud (the cameras' layering, `tools/road_world.py`): a stop on it reads
+  +12 %; the replays' +4 % from Ravensim's noisy gyro.
+
+### Fitting the springs from a drive
+
+`car-fit` (Rust, no ROS) reads a recorded drive (a bag, or a CSV of the IMU's roll and
+pitch rates, the speed, and the yaw rate or the steering). It finds each step in the push
+(a hard stop, a step steer), then fits each spring on those step responses. It prints the
+lines for `vehicle.yaml`. `car-fit check --what pitch` (or `roll`) fits each motion with its
+delay on three drives and runs the data's checks first. It was `fit_springs.py` (in `tools/`)
+until 19 Dec (git tag `save/allan-python-2026-12-19`).
+
+```bash
+cargo run --release --manifest-path ros/bringup/aav_description/car-fit/Cargo.toml -- \
+  springs bags/<drive> --vehicle ros/bringup/aav_description/config/vehicle.yaml
+```
+
+What to drive: three hard stops from 3 m/s on the Lot, and a step steer each way at
+2 m/s (rung 4, [the ladder](../TODO.md#the-real-car-testing-ladder)). Start parked.
+Heave needs a kerb of known height: not fitted yet.
+
 ## 7. Which numbers are guesses
 
 | Number | Today | Measured by | Changes |
@@ -397,6 +658,7 @@ its wheels to the model's angle itself: no extra lag. (Gazebo's car, until 16 No
 | the wheel speed's age | 50 ms | the Arduino's pulse rate (H-list) | the speed loop's delay |
 | `throttle_dead_time`, `brake_dead_time`, `steer_dead_time` | 0 (not set) | 4.1, 4.3, 3.11: only if the data resolves them | each loop's delay |
 | delays on the Orin | the Mac's 26 ms | car day 4d, 5 | the lateral margins |
+| `body_springs:` (pitch, roll, heave, the mast) | guesses: [the body on springs](#the-body-on-springs) | hard stops and step steers on the Lot, `car-fit check --what pitch` / `roll` | how the lidar and cameras tilt in the simulator |
 
 At the car, the actuator tests print the numbers; then:
 
@@ -506,7 +768,7 @@ The same runs, `smooth` against today:
 | Where | Default (unchanged) | To try `smooth` |
 |---|---|---|
 | spine-core (`SpeedLoopConfig`) | `default()`: kp 0.3, ki 0.1, b 1, bounds only | `SpeedLoopConfig::smooth()`, or `SpeedLoopProfile::Smooth.config()`, in the board's `SpineConfig` |
-| the simulator's actuator model | `speed_loop:=default` | `pixi run sim speed_loop:=smooth` |
+| the simulator's actuator model | `speed_loop:=default` | `pixi run virtualcar speed_loop:=smooth` |
 | the spine in the simulator, the bench | `speed_loop:=default` (spine_sim) | `... spine:=true speed_loop:=smooth`, `pixi run bench speed_loop:=smooth` |
 | sim-check | today's | `pixi run sim-check --speed-steps --speed-loop smooth` |
 
@@ -564,6 +826,6 @@ pixi run python3 tools/vehicle_model.py --lqi            # TODO 3: the speed LQI
 
 | File | What |
 |---|---|
-| `ros/ego/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
-| `ros/ego/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
+| `ros/control/aav_ego/aav_ego/vehicle_model.py` | the maths: no ROS, numpy and scipy only |
+| `ros/control/aav_ego/test/test_vehicle_model.py` | 30 test cases (25 functions, 2 of them parametrized): textbook cases, the Jacobian, the final value theorem, discrete vs continuous, the gains against the Rust, the setpoint weight |
 | `tools/vehicle_model.py` | the tables and `docs/img/vehicle-model-*.png` |

@@ -1,7 +1,8 @@
 //! The node `sim_cameras`: Ravensim's pictures out on the car's camera topics, its pose in.
 //!
 //! Subscribes: `/vehicle/sim/truth` (nav_msgs/Odometry, map frame: where the simulated car
-//! is; only with `--pose truth`); `/vehicle/sim/entities` (visualization_msgs/MarkerArray,
+//! is; only with `--pose truth`), or `/vehicle/sim/sprung` instead (the same, the sprung
+//! body's pose: `--pose sprung`, with the simulator's `body_springs`); `/vehicle/sim/entities` (visualization_msgs/MarkerArray,
 //! latched: the models the simulator placed while running, each drawn from its SDF file;
 //! sent again only when one comes or goes); `/vehicle/sim/entity_poses`
 //! (geometry_msgs/PoseArray, latched: where each stands now, in that list's order, on every
@@ -9,7 +10,7 @@
 //! Publishes, for each camera in `config/cameras.yaml`: `<topic>/image_raw`
 //! (sensor_msgs/Image, rgb8, the camera's link as frame_id) and, except the chase camera,
 //! `<topic>/camera_info` (sensor_msgs/CameraInfo). Reliable, keep last 10: as
-//! ros_gz_bridge publishes Gazebo's. With `--pose truth`, `/vehicle/sim/cameras/free_until`
+//! ros_gz_bridge publishes Gazebo's. With `--pose truth` or `sprung`, `/vehicle/sim/cameras/free_until`
 //! (rosgraph_msgs/Clock): after each pose, the sim time of the next picture due, for the
 //! simulator's lockstep (`camera_lockstep:=true`: its clock waits there for the pictures).
 //! Serves and calls nothing.
@@ -27,8 +28,6 @@ use ros_env::std_msgs::msg::Header;
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 
 const NODE_NAME: &str = "sim_cameras";
-/// Where the simulated car is: the simulator's truth.
-pub const TRUTH: &str = "/vehicle/sim/truth";
 /// The cameras' word to the simulator's lockstep: nothing due before this sim time.
 pub const FREE_UNTIL: &str = "/vehicle/sim/cameras/free_until";
 
@@ -66,9 +65,9 @@ pub type Inputs = (
 );
 
 impl RosOut {
-    /// Starts the node on its own thread. With `truth`, the car's poses arrive on the
-    /// returned receiver, newest last.
-    pub fn start(rig: &Rig, truth: bool) -> Result<(Self, Inputs), String> {
+    /// Starts the node on its own thread. With a `pose` topic (the truth, or the sprung
+    /// body), the car's poses arrive on the returned receiver, newest last.
+    pub fn start(rig: &Rig, pose: Option<&'static str>) -> Result<(Self, Inputs), String> {
         let (tx, rx) = mpsc::sync_channel::<Stamped>(256);
         let (placed_tx, placed_rx) = mpsc::channel::<Vec<Placed>>();
         let (poses_tx, poses_rx) = mpsc::channel::<Vec<Pose>>();
@@ -97,15 +96,17 @@ impl RosOut {
                             })
                         })
                         .collect::<Result<Vec<_>, RclrsError>>()?;
-                    let _truth = if truth {
-                        let tx = tx.clone();
-                        Some(
-                            node.create_subscription(TRUTH.reliable(), move |m: Odometry| {
-                                let _ = tx.try_send((stamp_of(&m.header.stamp), pose_of(&m)));
-                            })?,
-                        )
-                    } else {
-                        None
+                    let _truth = match pose {
+                        Some(topic) => {
+                            let tx = tx.clone();
+                            Some(node.create_subscription(
+                                topic.reliable(),
+                                move |m: Odometry| {
+                                    let _ = tx.try_send((stamp_of(&m.header.stamp), pose_of(&m)));
+                                },
+                            )?)
+                        }
+                        None => None,
                     };
                     let _entities = node.create_subscription(
                         ENTITIES.reliable().transient_local(),
@@ -119,7 +120,7 @@ impl RosOut {
                             let _ = poses_tx.send(m.poses.iter().map(pose_from).collect());
                         },
                     )?;
-                    let free_until = if truth {
+                    let free_until = if pose.is_some() {
                         Some(node.create_publisher::<Clock>(FREE_UNTIL)?)
                     } else {
                         None

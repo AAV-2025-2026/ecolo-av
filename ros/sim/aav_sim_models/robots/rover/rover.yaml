@@ -1,0 +1,10 @@
+# Rover: our sample robot's vehicle file (RavenBody step 7). A virtual vehicle that is not
+# our car: its body is a URDF (beside this file), its physics a differential drive.
+# It stands in for a partner team's robot until one is named (PQ6).
+#   pixi run robot              (Ravensim on the road world; drive it on /control/sim/cmd_vel)
+# docs/join-the-world.md, level B; aav_description car_file.py reads it.
+name: rover-1
+colour: '#f58231'
+kind: virtual
+body: {urdf: rover.urdf}
+physics: diff_drive

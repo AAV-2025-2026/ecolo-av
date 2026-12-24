@@ -10,7 +10,6 @@ Bench check: start bench mode, then test the whole car graph on this computer.
     pixi run bench-check --zone-edge          (adds a box at the stop zone's edge: 1 more minute)
     pixi run bench-check --geofence           (a scripted drive at a 12 m geofence, in a second
                                                bench run: 2 more minutes)
-    pixi run bench-check --python-bridge       (aav_spine's Python spine_bridge, not the Rust one)
 
 1. Starts bench.launch.py on a private ROS domain, local to this computer.
 2. Checks the running graph against docs/interfaces.yaml (check_graph.py --profile bench).
@@ -86,7 +85,7 @@ from rclpy.action import ActionClient  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from sensor_msgs.msg import Image, Joy  # noqa: E402
 from std_msgs.msg import Bool, String  # noqa: E402
-from std_srvs.srv import SetBool  # noqa: E402
+from std_srvs.srv import SetBool, Trigger  # noqa: E402
 import yaml  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -97,7 +96,7 @@ RESULTS = []
 WEAVE_LIMIT = 0.1       # m RMS: the most the car may swing round its own path (--weave)
 GEOFENCE_RADIUS = 12.0  # m: --geofence's fence round the start, short of the bench's sign
 JOY_THROTTLE = 0.5      # the pad's throttle axis: 0.5 m/s (teleop_twist_joy scale 1.0)
-with open(os.path.join(ROOT, 'ros', 'drivers', 'aav_teleop', 'config', 'joy_alive.yaml')) as f:
+with open(os.path.join(ROOT, 'ros', 'inputs', 'aav_teleop', 'config', 'joy_alive.yaml')) as f:
     JOY_ALIVE = yaml.safe_load(f)['/drivers/joy/joy_alive']['ros__parameters']
 with open(os.path.join(ROOT, 'ros', 'sim', 'aav_bench', 'config', 'bench.yaml')) as f:
     ROAD = yaml.safe_load(f)['mock_camera']['ros__parameters']
@@ -262,6 +261,20 @@ class Probe(Node):
         self.spin_for(10.0, lambda: future.done())
         return future.done() and all(r.successful for r in future.result().results)
 
+    def clear_estop(self, seconds=10.0):
+        """Clear the e-stop as a person does (estop_keeper's service); True if cleared."""
+        client = self.create_client(Trigger, '/safety/estop/clear')
+        if not client.wait_for_service(timeout_sec=5.0):
+            return False
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            answer = client.call_async(Trigger.Request())
+            self.spin_for(5.0, answer.done)
+            if answer.done() and answer.result() is not None and answer.result().success:
+                return True
+            self.spin_for(0.5)
+        return False
+
     def press(self, publisher, value, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -290,6 +303,8 @@ def check_estop(probe, name, publisher):
     v_after = probe.truth.twist.twist.linear.x
     reported = probe.status is not None and probe.status.estop_active
     probe.press(publisher, False, 1.0)
+    if publisher is probe.estop:
+        probe.clear_estop()  # a false no longer clears it: a person does (23 Dec audit 1.3)
     handle.cancel_goal_async()
     probe.spin_for(2.0)
     ok = v_before > 0.5 and abs(v_after) < 0.05 and reported
@@ -401,7 +416,7 @@ def check_stop_sign(probe):
             age = probe.stop_time - (stamp.sec + stamp.nanosec * 1e-9)
             print(f'The camera at the stop: /tmp/aav-bench-stop-sign.png (taken {age:.1f} s '
                   'before the lock went on)', flush=True)
-        except Exception as e:  # noqa: B902 - the picture is a bonus
+        except Exception as e:  # the picture is a bonus
             print(f'could not save the picture: {e}', flush=True)
 
 
@@ -706,9 +721,9 @@ def geofence_motion():
             return yaml.safe_load(f)[node]['ros__parameters']
     own = params(('safety', 'aav_safety'), 'geofence.yaml', 'geofence')
     motion, _ = geofence.motion_from(
-        params(('ego', 'aav_ego'), 'ego.yaml', 'ego'), vehicle.load(), 'spine',
+        params(('control', 'aav_ego'), 'ego.yaml', 'ego'), vehicle.load(), 'spine',
         float(own['rate_hz']), float(own['pose_lag']),
-        spine=params(('can_bridge', 'aav_spine'), 'spine.yaml', 'spine_bridge'))
+        spine=params(('spine', 'aav_spine_py'), 'spine.yaml', 'spine_bridge'))
     return motion
 
 
@@ -840,7 +855,7 @@ def main():
     logs = [log]
     # With --obstacle the planner is blind to the box (it spans the lane, and the bench's map
     # is empty: it would plan off the road round it), so the stop zone must stop the car.
-    bridge = ['bridge:=python'] if '--python-bridge' in args else []
+    bridge = []    # --python-bridge went with bridge:=python, 15 Dec
     session([f'perception:={str(perception).lower()}', f'lidar:={str(lidar).lower()}',
              'teleop:=stand_in']
             + (['plan_around:=false'] if {'--obstacle', '--zone-edge'} & set(args) else [])

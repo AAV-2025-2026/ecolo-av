@@ -1,0 +1,91 @@
+<?xml version='1.0'?>
+<osm version='0.6'>
+<node id='A' lat='45.386000000' lon='-75.696000000'/>
+<node id='B' lat='45.386000000' lon='-75.693439025'/>
+<node id='C' lat='45.386000000' lon='-75.692158537'/>
+<node id='D' lat='45.386899321' lon='-75.696000000'/>
+<node id='E' lat='45.385100679' lon='-75.693439025'/>
+<node id='F' lat='45.385550339' lon='-75.696000000'/>
+<node id='G' lat='45.385550339' lon='-75.692158537'/>
+<node id='H' lat='45.385460407' lon='-75.696000000'/>
+<node id='I' lat='45.385460407' lon='-75.692158537'/>
+<node id='J' lat='45.386000000' lon='-75.679353662'/>
+<node id='K' lat='45.386000000' lon='-75.678073174'/>
+<node id='b1' lat='45.386269796' lon='-75.695359756'/>
+<node id='b2' lat='45.386269796' lon='-75.694847561'/>
+<node id='b3' lat='45.386539593' lon='-75.694847561'/>
+<node id='b4' lat='45.386539593' lon='-75.695359756'/>
+<node id='p1' lat='45.386089932' lon='-75.693182927'/>
+<node id='p2' lat='45.386089932' lon='-75.692670732'/>
+<node id='p3' lat='45.386359728' lon='-75.692670732'/>
+<node id='r1' lat='45.390496605' lon='-75.689597562'/>
+<node id='r2' lat='45.390496605' lon='-75.689341465'/>
+<node id='r3' lat='45.390676469' lon='-75.689341465'/>
+<way id='1'>
+<nd ref='A'/>
+<nd ref='B'/>
+<nd ref='C'/>
+<tag k='highway' v='service'/>
+</way>
+<way id='2'>
+<nd ref='A'/>
+<nd ref='D'/>
+<tag k='highway' v='residential'/>
+</way>
+<way id='3'>
+<nd ref='C'/>
+<nd ref='D'/>
+<tag k='highway' v='residential'/>
+<tag k='oneway' v='yes'/>
+</way>
+<way id='4'>
+<nd ref='B'/>
+<nd ref='E'/>
+<tag k='highway' v='footway'/>
+</way>
+<way id='5'>
+<nd ref='F'/>
+<nd ref='G'/>
+<tag k='highway' v='tertiary'/>
+<tag k='tunnel' v='yes'/>
+</way>
+<way id='6'>
+<nd ref='H'/>
+<nd ref='I'/>
+<tag k='highway' v='service'/>
+<tag k='access' v='no'/>
+</way>
+<way id='7'>
+<nd ref='J'/>
+<nd ref='K'/>
+<tag k='highway' v='service'/>
+</way>
+<way id='8'>
+<nd ref='b1'/>
+<nd ref='b2'/>
+<nd ref='b3'/>
+<nd ref='b4'/>
+<nd ref='b1'/>
+<tag k='building' v='university'/>
+<tag k='name' v='Minto Hall'/>
+</way>
+<way id='9'>
+<nd ref='p1'/>
+<nd ref='p2'/>
+<nd ref='p3'/>
+<nd ref='p1'/>
+<tag k='amenity' v='parking'/>
+<tag k='ref' v='P4'/>
+</way>
+<way id='10'>
+<nd ref='r1'/>
+<nd ref='r2'/>
+<nd ref='r3'/>
+<nd ref='r1'/>
+</way>
+<relation id='1'><member type='way' ref='10' role='outer'/>
+<tag k='building' v='yes'/>
+<tag k='name' v='Mackenzie Building'/>
+<tag k='type' v='multipolygon'/>
+</relation>
+</osm>

@@ -21,7 +21,7 @@ The IMU's place is vehicle.yaml's imu_link. sim_imu subscribes vehicle/sim/imu a
 vehicle/sim/odom and publishes /sensors/imu/data_raw (aav_sim_models sim_imu.py).
 """
 
-from aav_description import vehicle
+from aav_description import vehicle, watching
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
@@ -54,9 +54,13 @@ def imu_nodes(context):
     sim_time = LaunchConfiguration('use_sim_time').perform(context).lower() == 'true'
     model = model_parameters(*(LaunchConfiguration(name).perform(context)
                                for name in ('model_file', 'model_rate', 'model_noise')))
-    return [Node(package='aav_sim_models', executable='sim_imu', name='sim_imu',
+    # Rust (aav_sim_nodes): namespace='/' so these dicts reach it as they reach Python.
+    return [Node(package='aav_sim_nodes', executable='sim_imu', name='sim_imu', namespace='/',
                  parameters=[{'imu_x': float(mount[0]), **model},
-                             {'use_sim_time': sim_time}])]
+                             {'use_sim_time': sim_time},
+                             # watch:=, trace:= (aav_watch), for the keeper's own launch.
+                             watching.node_parameters(watching.from_configurations(
+                                 context.launch_configurations))])]
 
 
 def generate_launch_description():

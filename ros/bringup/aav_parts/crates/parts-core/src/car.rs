@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use serde_yaml_ng::Value;
+use serde_json::Value;
 use thiserror::Error;
 
 /// A real car or a virtual one: `CarInfo.msg`'s `kind`.
@@ -74,10 +74,14 @@ pub struct Car {
 impl Car {
     /// Reads who the car is from a car file's text. Other keys (its slots) are left for
     /// later steps.
+    ///
+    /// # Errors
+    ///
+    /// A [`CarError`] when the text is not YAML or not a map, or `name`, `colour` or `kind` is
+    /// missing or not one we know.
     pub fn from_yaml(text: &str) -> Result<Self, CarError> {
-        let doc: Value =
-            serde_yaml_ng::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
-        let map = doc.as_mapping().ok_or(CarError::NotAMap)?;
+        let doc: Value = serde_saphyr::from_str(text).map_err(|e| CarError::Yaml(e.to_string()))?;
+        let map = doc.as_object().ok_or(CarError::NotAMap)?;
         let field = |key: &'static str| {
             map.get(key)
                 .and_then(Value::as_str)
@@ -114,6 +118,10 @@ fn is_colour(text: &str) -> bool {
 }
 
 /// The domain from `ROS_DOMAIN_ID`'s value: ROS's default, 0, when unset or empty.
+///
+/// # Errors
+///
+/// [`CarError::Domain`] when the value is not a number from 0 to 232.
 pub fn domain_from_env(value: Option<&str>) -> Result<u8, CarError> {
     match value.map(str::trim) {
         None | Some("") => Ok(0),
@@ -129,13 +137,13 @@ pub fn domain_from_env(value: Option<&str>) -> Result<u8, CarError> {
 mod tests {
     use super::*;
 
-    const VIRTUAL: &str = "name: mppi-1\ncolour: '#3cb44b'\nkind: virtual\nslots:\n  \
-                           follower: {part: mppi_lag}\n";
+    const VIRTUAL: &str = "name: twin-1\ncolour: '#3cb44b'\nkind: virtual\nslots:\n  \
+                           follower: {part: mpc}\n";
 
     #[test]
     fn car_info_from_a_car_file() {
         let car = Car::from_yaml(VIRTUAL).expect("a good car file");
-        assert_eq!(car.name, "mppi-1");
+        assert_eq!(car.name, "twin-1");
         assert_eq!(car.colour, "#3cb44b");
         assert_eq!(car.kind, Kind::Virtual);
         assert_eq!(car.kind.code(), 1);
@@ -182,10 +190,10 @@ mod tests {
     #[test]
     fn only_another_cars_name_is_a_clash() {
         let car = Car::from_yaml(VIRTUAL).expect("a good car file");
-        assert_eq!(car.clash(61, "mppi-1"), None);
+        assert_eq!(car.clash(61, "twin-1"), None);
         assert_eq!(
             car.clash(61, "mpc-1").as_deref(),
-            Some("domain 61 has two cars: 'mppi-1' (this one) and 'mpc-1'; stop one")
+            Some("domain 61 has two cars: 'twin-1' (this one) and 'mpc-1'; stop one")
         );
     }
 }

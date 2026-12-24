@@ -4,7 +4,7 @@ A ghost is a person (or a post) that only navigation can see. Use it to test sto
 real car, with nothing real to hit. plan.md item S4, built 16 Oct.
 
 !!! note "The short version"
-    - Start with `ghost:=true`: `pixi run sim ghost:=true`, or `pixi run car <machine>
+    - Start with `ghost:=true`: `pixi run virtualcar ghost:=true`, or `pixi run car <machine>
       ghost:=true` on the computer that runs navigation. Off by default.
     - Place it: `pixi run ghost ahead 10` (10 m past the front bumper). Take it away:
       `pixi run ghost off`. In Ravensim, add `--local`: `pixi run ghost --local ahead 10`.
@@ -26,6 +26,14 @@ real car, with nothing real to hit. plan.md item S4, built 16 Oct.
 
 The scan is what a perfect 2D lidar at `base_link` would see of the ghost: its near side,
 and `inf` everywhere else. With no ghost, the scan is all `inf`.
+
+| Program | Package | Does |
+|---|---|---|
+| `ghost_obstacle` (Rust) | `aav_ghost` | the node: the scan and the marker |
+| `ghost` (Rust) | `aav_ghost` | the command: sets the node's parameters, all at once |
+
+The Python twins went on 22 Dec, once the Rust node matched in Ravensim (tag
+`save/ghost-obstacle-py-2026-12-22`).
 
 ## Why it can't hide a real obstacle
 
@@ -51,7 +59,7 @@ The same with ROS's own tools: `ros2 param set /ghost_obstacle enabled true`. Us
 
 ## Its settings
 
-`ros/safety/aav_ghost/config/ghost_obstacle.yaml`:
+`ros/sim/aav_ghost/config/ghost_obstacle.yaml`:
 
 | Parameter | Default | Means |
 |---|---|---|

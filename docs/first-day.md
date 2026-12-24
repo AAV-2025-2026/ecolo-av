@@ -99,7 +99,7 @@ pixi run screens                    # terminal 2: the world view, the HUD and th
 - **The world view:** the car on the road, what its lidar sees, the map from above.
 - **The HUD and the map window:** the car's two screens, as the car shows them.
 
-Ravensim is our own simulator, in Rust ([its page](own-simulator.md)). `pixi run virtualcar` (its old name: `pixi run sim`) starts
+Ravensim is our own simulator, in Rust ([its page](own-simulator.md)). `pixi run virtualcar` (its old name: `pixi run virtualcar`) starts
 it as today's car (`setup:=car`): every topic the real car has.
 
 Drive it with `pixi run keyboard --sim` in another terminal. Then run
@@ -120,7 +120,7 @@ Our stack (`stack:=ours`) does it, all in Rust:
 |---|---|---|
 | navigator | `aav_navigator` | takes the goal, replans, recovers |
 | planner | `aav_planner` | the path, through the costmap |
-| path follower | `aav_mppi_lag` | follows the path |
+| path follower | `aav_mpc` | follows the path |
 | costmap | `aav_costmap` | the grids it plans through: **local** (20 m × 20 m around the car) and **global** (the whole map) |
 
 For walls to plan around, start Ravensim with the test lot instead:
@@ -166,6 +166,6 @@ For walls to plan around, start Ravensim with the test lot instead:
 | Two laptops see each other's robots | give each its own `ROS_DOMAIN_ID`, 0–101 (safe on Linux; Fast DDS breaks above 232) |
 | Odd build errors after `git pull` | delete `build/`, `install/` and `log/`, then `pixi run build` |
 | Two computers can't see each other | the same `ROS_DOMAIN_ID` on both: see [Platforms](platforms.md) |
-| Another computer can't see my sim or bench | on purpose: the stand-ins stay on their computer. To share one: `AAV_DISCOVERY=SUBNET pixi run sim` |
+| Another computer can't see my sim or bench | on purpose: the stand-ins stay on their computer. To share one: `AAV_DISCOVERY=SUBNET pixi run virtualcar` |
 | Nodes hang at start-up (only with `AAV_RMW=fastdds`) | stop every ROS program, then `pixi run fastdds shm clean` |
 | Something else | `pixi run doctor` checks the network and the setup ([Your Mac](mac.md)) |

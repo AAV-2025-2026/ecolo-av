@@ -1,11 +1,11 @@
 """
 The car model: how the car answers a command.
 
-Shared by ego (its lead and its trace), the simulators (Gazebo's adapter) and the drivers'
+Shared by ego (its lead and its trace), the simulators (Ravensim's adapter) and the drivers'
 tests. No ROS here.
 
 Moved here from aav_sim_models's actuator_model.py on 7 Nov (release 0.3), so ego and the
-simulators use one model; `aav_sim_models.actuator_model` still re-exports every name. Its Rust
+simulators use one model. Its Rust
 twin is the car-model crate beside this package (car-model/, the same maths, checked by
 the shared vectors car-model/vectors.json: gen_vectors.py writes them from this file).
 
@@ -15,11 +15,11 @@ Two ways in:
     horizon) -> [CarState]: the pure model, with dead times and the kinematic bicycle on
     top (x, y, yaw). ego's trace is predict's list.
   - Actuators(cfg, loop): the same step held in an object, as sim_adapter steps it at
-    50 Hz (Gazebo's time) and sends Gazebo the speed and steering it gives
+    50 Hz (the simulator's time) and sends it the speed and steering it gives
     (docs/history/full-simulation.md, option A):
 
-    ego's speed ──> SpeedLoop ──> throttle %, brake % ──> Actuators ──> speed  ──> Gazebo
-    ego's angle ─────────────────────────────────────> Actuators ──> angle  ──> Gazebo
+    ego's speed ──> SpeedLoop ──> throttle %, brake % ──> Actuators ──> speed  ──> Ravensim
+    ego's angle ─────────────────────────────────────> Actuators ──> angle  ──> Ravensim
 
   - SpeedLoop: a stand-in for the spine's speed loop (spine-core speed_loop.rs), with its
     gains, until the spine itself runs in the loop (step 4). Its profiles ('default',
@@ -35,7 +35,7 @@ With the spine in the loop (sim.launch.py spine:=true, step 4), the spine's own 
 loop runs in spine_sim (spine-core, Rust), and its throttle, brake, gear and steering
 target go straight to Actuators.drive, skipping SpeedLoop:
 
-    spine_sim ──> throttle %, brake %, reverse, steering target ──> Actuators.drive ──> Gazebo
+    spine_sim ──> throttle %, brake %, reverse, steering target ──> Actuators.drive ──> Ravensim
 
 The maths of one step of dt (docs/vehicle-model.md, "One car model"):
 
@@ -164,7 +164,7 @@ class SpeedLoopConfig:
     integral_limit: float = 0.3  # the most throttle the integral may add (beyond its share)
     setpoint_weight: float = 1.0  # b: the share of the target the P term sees (1: plain PI)
     anti_windup: str = 'bounds'  # 'bounds' (0..limit only) or 'clamp' (and not while pinned)
-    brake_gain: float = 0.5      # brake per m/s of overspeed past coast_band
+    brake_gain: float = 0.5      # brake per m/s of overspeed, once past coast_band
     coast_band: float = 0.2      # m/s too fast that coasting handles
     stopped_speed: float = 0.05  # m/s: slower counts as stopped; a slower target is a stop
     hold_brake: float = 0.3      # brake held while stopped with a zero target
@@ -291,10 +291,10 @@ class SpeedLoop:
                                                or (demand < 0.0 and error < 0.0))
         if not pinned:
             self.integral = integral
-        overspeed = -error - c.coast_band
-        if overspeed > 0.0:
+        # Past the coast band, the brake on the whole overspeed (spine-core, TODO 7a, 17 Dec).
+        if -error > c.coast_band:
             self.integral = 0.0
-            return Demand(0.0, clamp(c.brake_gain * overspeed, 0.0, 1.0), self.reverse)
+            return Demand(0.0, clamp(c.brake_gain * -error, 0.0, 1.0), self.reverse)
         return Demand(clamp(proportional + self.integral, 0.0, 1.0), 0.0, self.reverse)
 
     def _lqi(self, q, t, m, stopped, dt):
@@ -375,10 +375,15 @@ def delay(line, value, steps, rest):
     Push value into a delay line; return (what comes out now, the new line).
 
     The output is the value pushed `steps` steps ago; `rest` until the line is that long.
-    A line longer than `steps` (dt grew) drops its oldest values.
+    A line longer than `steps` (dt grew) drops its oldest values; a shorter one (dt shrank,
+    so one step more) repeats its oldest, never `rest` again: a dt jittering round a
+    step's edge (0.05 s at 50 Hz, 19 Dec) put `rest`, a released pedal, into the brake.
     """
     if steps <= 0:
         return value, ()
+    # A new line starts full of rest; a short one is filled with its oldest.
+    if len(line) < steps:
+        line = ((line[0] if line else rest),) * (steps - len(line)) + tuple(line)
     queue = line + (value,)
     if len(queue) > steps:
         return queue[-steps - 1], queue[-steps:]

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{bail, Context as _, Result};
 use serde::Serialize;
-use serde_yaml_ng::Value;
+use serde_json::Value;
 
 /// The profiles, as `tools/check_graph.py`'s `PROFILES`.
 pub const PROFILES: [&str; 8] = [
@@ -90,13 +90,13 @@ const CAMERA_TOPICS: [&str; 3] = [
 impl Contract {
     /// Reads `docs/interfaces.yaml`'s `topics:`.
     pub fn from_yaml(text: &str) -> Result<Self> {
-        let doc: Value = serde_yaml_ng::from_str(text).context("interfaces.yaml")?;
-        let Some(topics) = doc.get("topics").and_then(Value::as_mapping) else {
+        let doc: Value = serde_saphyr::from_str(text).context("interfaces.yaml")?;
+        let Some(topics) = doc.get("topics").and_then(Value::as_object) else {
             bail!("interfaces.yaml has no topics:");
         };
         let mut rules = BTreeMap::new();
         for (name, entry) in topics {
-            let name = name.as_str().context("a topic's name")?.to_owned();
+            let name = name.clone();
             let kind = entry
                 .get("type")
                 .and_then(Value::as_str)
@@ -105,7 +105,7 @@ impl Contract {
             let names = |key: &str| -> Vec<String> {
                 entry
                     .get(key)
-                    .and_then(Value::as_sequence)
+                    .and_then(Value::as_array)
                     .map(|s| {
                         s.iter()
                             .filter_map(Value::as_str)

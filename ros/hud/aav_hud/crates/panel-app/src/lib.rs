@@ -30,7 +30,7 @@ use std::time::Instant;
 use anyhow::{Context as _, Result};
 use panel_core::config::PanelConfig;
 
-pub use page::{HardwarePage, Host, Input, Panel, Step};
+pub use page::{HardwarePage, Host, Input, PageSetup, Panel, Step};
 
 use panel_feed::esp32::Esp32Reader;
 
@@ -56,6 +56,11 @@ pub struct SourceOptions {
 /// with the ESP32's status lines beside it when `--esp32` or `esp32_url` asks.
 /// `args`: the command line the node reads its `--ros-args` from. `who`: the program,
 /// for its messages.
+///
+/// # Errors
+///
+/// An error when the ROS node does not start, `esp32_url` is not a URL, or the ESP32's reader does
+/// not start.
 pub fn open_source(
     args: Vec<String>,
     mut config: PanelConfig,

@@ -24,18 +24,21 @@
 # The ESP32 has Xtensa cores, which the stock Rust (and Pixi's) can't build for. `tools`
 # installs, for this user only (no admin rights):
 #   - espup and espflash, at fixed versions, into vendor/cargo-tools/bin (git ignores it);
-#   - with espup: the Xtensa Rust toolchain "esp" into ~/.rustup/toolchains/esp, and the
+#   - with espup: the Xtensa Rust toolchain esp-<version> into ~/.rustup/toolchains/, and the
 #     Xtensa GCC linker beside it;
 #   - vendor/esp/export-esp.sh: the two environment variables the build needs.
-# It needs rustup (https://rustup.rs): espup adds the "esp" toolchain to it.
+# It needs rustup (https://rustup.rs): espup adds the esp-<version> toolchain to it.
 # docs/rust-firmware.md has the details.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 
 ESPUP_VERSION=0.19.0
-ESPFLASH_VERSION=4.7.0          # needs rustc 1.95 or newer: Pixi's is 1.98 (21 Nov)
-XTENSA_RUST_VERSION=1.97.0.0     # 1.100.0.0 builds, but its firmware never boots in QEMU (21 Nov)
+ESPFLASH_VERSION=4.7.0          # needs rustc 1.95 or newer: Pixi's is 1.100 (20 Dec)
+XTENSA_RUST_VERSION=1.100.0.0    # esp-hal 1.3 needs 1.100 (20 Dec); 1.100 with esp-hal 1.2 never booted in QEMU (21 Nov)
+# The toolchain is named by its version, as the board's rust-toolchain.toml says, so a
+# checkout still on the older "esp" (1.97) keeps building with its own.
+ESP_TOOLCHAIN=esp-$XTENSA_RUST_VERSION
 XTENSA_GCC_VERSION=16.2.0_20261109
 
 # Espressif's QEMU fork (GPL-2.0; a tool here, never linked in), from Espressif's
@@ -59,7 +62,7 @@ ELF=$BOARD/target/xtensa-esp32-none-elf/release/spine-esp32-umod
 
 have_toolchain() {
   [[ -f $EXPORT_FILE ]] && command -v rustup >/dev/null &&
-    rustup toolchain list | grep -qE '^esp( |$)'
+    rustup toolchain list | awk '{print $1}' | grep -qxF "$ESP_TOOLCHAIN"
 }
 
 need_toolchain() {
@@ -71,7 +74,7 @@ need_toolchain() {
   . "$EXPORT_FILE"
   # The esp toolchain's own cargo and rustc first: under `pixi run`, Pixi's stock Rust
   # comes first on PATH, and cargo would build with its rustc.
-  PATH="$(dirname "$(rustup which --toolchain esp rustc)"):$PATH"
+  PATH="$(dirname "$(rustup which --toolchain "$ESP_TOOLCHAIN" rustc)"):$PATH"
   export PATH
 }
 
@@ -137,12 +140,12 @@ case "${1:-}" in
     cargo install --locked --root "$ROOT/vendor/cargo-tools" \
       "espup@$ESPUP_VERSION" "espflash@$ESPFLASH_VERSION"
     mkdir -p "$(dirname "$EXPORT_FILE")"
-    "$TOOLS/espup" install --targets esp32 \
+    "$TOOLS/espup" install --targets esp32 --name "$ESP_TOOLCHAIN" \
       --toolchain-version "$XTENSA_RUST_VERSION" \
       --crosstool-toolchain-version "$XTENSA_GCC_VERSION" \
       --export-file "$EXPORT_FILE"
     echo "Installed: espup and espflash in vendor/cargo-tools/bin; Xtensa Rust" \
-         "$XTENSA_RUST_VERSION in ~/.rustup/toolchains/esp; $EXPORT_FILE."
+         "$XTENSA_RUST_VERSION in ~/.rustup/toolchains/$ESP_TOOLCHAIN; $EXPORT_FILE."
     ;;
   build)
     shift
@@ -189,10 +192,10 @@ case "${1:-}" in
       echo "skipped: needs the Xtensa Rust (pixi run esp tools) and QEMU (pixi run esp qemu-tools)"
       exit 0
     fi
-    # The frames come from the bridge's own relay: the Rust one (aav_legacy_rs, the car's
+    # The frames come from the bridge's own relay: the Rust one (aav_legacy, the car's
     # default since 17 Nov) unless --bridge python is given. Built with the host's Rust,
     # before the Xtensa toolchain goes first on PATH.
-    (cd ros/can_bridge/aav_legacy_rs && cargo build -q --release --locked --example relay_frames)
+    (cd ros/spine/aav_legacy && cargo build -q --release --locked --example relay_frames)
     # With the uplink: the check reads its frames on UART1, and feeds iBUS on UART2.
     build -q --features qemu,uplink --target-dir target/qemu
     image=$BOARD/target/qemu/flash.bin
@@ -201,7 +204,7 @@ case "${1:-}" in
       >/dev/null 2>&1
     qemu_env
     python3 tools/esp32_qemu.py --qemu "$QEMU_BIN" --flash "$image" --bridge rust \
-      --relay-bin ros/can_bridge/aav_legacy_rs/target/release/examples/relay_frames "$@"
+      --relay-bin ros/spine/aav_legacy/target/release/examples/relay_frames "$@"
     ;;
   check)
     if ! have_toolchain; then
@@ -235,6 +238,10 @@ case "${1:-}" in
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo clippy -q --release --locked --features json-log,wifi-update \
       --target-dir target/wifi -- -D warnings
+    # The shared bench's /direct (wifi-control), with the same made-up credentials.
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo clippy -q --release --locked --features json-log,wifi-control \
+      --target-dir target/wifi -- -D warnings
     # The 2025-26 C++'s behaviours (docs/esp32-cpp-parity.md): all three on the UART link;
     # the two that aren't the UART's on CAN.
     cargo clippy -q --release --locked --features cpp-parity --target-dir target/cpp -- -D warnings
@@ -245,7 +252,9 @@ case "${1:-}" in
     # ("cannot move location counter backwards") fail here, not on the bench.
     AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
       cargo build -q --release --locked --features json-log,wifi-update --target-dir target/wifi
-    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status and update, and the C++'s behaviours"
+    AAV_WIFI_SECRETS=$BOARD/src/wifi_secrets.rs.example \
+      cargo build -q --release --locked --features json-log,wifi-control --target-dir target/wifi
+    echo "builds: the Motor-Pi UART link (version 2, the default; version 1; with the uplink), CAN, the QEMU builds, the JSON log, the WiFi status, update and control, and the C++'s behaviours"
     ;;
   *)
     sed -n '2,22p' "$0" >&2

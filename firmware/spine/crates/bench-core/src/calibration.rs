@@ -83,7 +83,7 @@ pub struct Warnings {
     pub clipped: Option<Mark>,
 }
 
-/// What the marks give: `aav_legacy`'s `steering_limits.py`, without the wheel angles.
+/// What the marks give: `aav_hud`'s panel-core `steering_limits` (once `aav_legacy_py`'s `steering_limits.py`), without the wheel angles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Limits {
     /// Counts with the wheels straight.

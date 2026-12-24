@@ -1019,7 +1019,7 @@ def fig_behaviour_place():
             fontsize=14.5, fontweight='bold')
     ours = [('Route', 'aav_routes\n(streets, lanes)', INK2),
             ('Path', 'aav_planner\n/plan', INK2),
-            ('Behaviour', 'aav_behaviour_rs\nstates + stopping law', ORANGE),
+            ('Behaviour', 'aav_behaviour\nstates + stopping law', ORANGE),
             ('The road ahead', '/world/road_ahead\nits stops, its limits', AQUA),
             ('ego', 'holds every follower\n(MPPI...) under it', BLUE)]
     w2, gap2, y2 = 2.35, 0.42, 1.25
@@ -1077,7 +1077,7 @@ def fig_behaviour_states():
             'From any state:  the e-stop → WAIT  ·  the goal aborted → ASK  ·  a lock on and '
             'standing → WAIT  ·  something moving near → WAIT (moving), until gone 1 s',
             fontsize=10.5, color=INK2)
-    ax.set_title('Our behaviour planner: six states (aav_behaviour_rs, the same as '
+    ax.set_title('Our behaviour planner: six states (aav_behaviour, the same as '
                  'behaviour.py)', loc='left')
     save(fig, 'behaviour-states.svg')
 

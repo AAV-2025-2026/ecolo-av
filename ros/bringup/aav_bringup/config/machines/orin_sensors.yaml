@@ -14,10 +14,9 @@ parts:
   camera_stream: true   # the two front cameras' streams from the camera Pi
   localization: true    # the EKFs: where the car is, from the wheels, the IMU and the GPS
 
-# The camera streams: the same as orin.yaml's, with no detector (only the pictures are
+# The camera streams: the same as orin.yaml's; no detector part (only the pictures are
 # wanted; nothing here acts on a stop sign).
 camera_stream:
   host: 192.168.1.108       # CAM1-PI, the front camera Pi (orin.yaml)
   cameras: front_left,front_right
   decoder: gst-nvidia
-  detector: none

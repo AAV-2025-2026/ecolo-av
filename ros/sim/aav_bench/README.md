@@ -24,13 +24,13 @@ ahead on the right, and (with `obstacle:=true`) a 1 m box in the lane 15 m ahead
 
 ## Interface
 
-### Nodes (all in `aav_bench/sensors.py`)
+### Nodes (in `aav_bench/sensors.py`; `mock_battery` in Rust, `aav_sim_nodes`, since 17 Dec)
 
 | Node | Subscribes | Publishes | Frame |
 |---|---|---|---|
 | `mock_imu` | `/vehicle/bench/truth` (Odometry) | `/sensors/imu/data_raw` (Imu), `/sensors/imu/mag` (MagneticField) | `imu_link` |
 | `mock_gps` | `/vehicle/bench/truth` | `/sensors/gps/fix` (NavSatFix), 5 Hz | `gps_link` |
-| `mock_battery` | none | `/vehicle/battery` (BatteryState), 1 Hz | none |
+| `mock_battery` (Rust: [`aav_sim_nodes`](../aav_sim_nodes/README.md)) | none | `/vehicle/battery` (BatteryState), 1 Hz | `base_link` |
 | `mock_camera` | `/vehicle/bench/truth` | `/sensors/camera/front_left/image_raw` (Image), `.../camera_info`, `.../image_raw/compressed` (JPEG, only while read), 10 Hz | `camera_left_link` |
 | `mock_radar` | `/vehicle/bench/truth` | `/sensors/radar/points` (PointCloud2, best effort), 10 Hz | `radar_link` |
 | `mock_lidar` | `/vehicle/bench/truth` | UDP VLP-16 packets to `127.0.0.1:2369`, 754 a second | `lidar_link` |
@@ -64,7 +64,7 @@ Most defaults are in `config/bench.yaml`. Three kinds are not:
 
 | Module | Holds |
 |---|---|
-| `models.py` | what each sensor would measure: `Truth`, `imu_reading`, `geo_from_map`, `GpsError`, `magnetic_field`, `battery_voltage`, `Camera`, `sign_in_view`, `Road`, `Radar`, `radar_returns`, `Lidar`, `lidar_ranges` |
+| `models.py` | what each sensor would measure: `Truth`, `imu_reading`, `geo_from_map`, `GpsError`, `magnetic_field`, `Camera`, `sign_in_view`, `Road`, `Radar`, `radar_returns`, `Lidar`, `lidar_ranges` |
 | `pictures.py` | the camera's picture: `road`, `scene`, `draw_stop_sign` (NumPy and OpenCV) |
 | `vlp16.py` | the VLP-16's 1206-byte UDP packet: `packet`, `decode`, `Sender` (also used by `tools/fake_vlp16.py`) |
 | `sensors.py` | the six ROS nodes and their entry points |

@@ -1,9 +1,12 @@
-# Our own velocity smoother
+# The command limiter: our velocity smoother
 
-The velocity smoother sits between the path follower and the stop zone. It caps the speed,
+The **command limiter** (the velocity smoother) sits between the path follower and the stop zone. It caps the speed,
 the acceleration and the steering's rate, so the car is only asked for what it can do.
 Ours **knows it drives a car**: `aav_smoother`, in Rust, the only smoother in Ravensim and
 on the car.
+
+It is the last of three smoothers: **path rounding** in the planner, **follow-smoothing**
+in the MPC, then this one ([RavenControl](arch-control.md#the-three-smoothers)).
 
 > **The short version**
 > - **Package:** `aav_smoother` (Rust). `smoother:=own`, the only choice.
@@ -35,7 +38,7 @@ the tighter of the steering actuator's (`actuators.steer_rate`) and ego's ramp.
 ## How it fits
 
 ```
-follower (MPPI, mppi_lag, ...) ─▶ cmd_vel_nav ─▶ velocity_smoother ─▶ stop zone ─▶ /drivers/nav/cmd_vel
+follower (the MPC, mpc)  ─▶ cmd_vel_nav ─▶ velocity_smoother ─▶ stop zone ─▶ /drivers/nav/cmd_vel
                                                   (ours, under Nav2's
                                                    node name)
 ```
@@ -64,9 +67,9 @@ lifecycle node.
 
 | What | Command |
 |---|---|
-| See it | `pixi run sim` |
+| See it | `pixi run virtualcar` |
 | Score it | `pixi run measure controllers --stacks own --tours lot --runs 3` |
-| Its tests | `cd ros/drivers/aav_smoother && cargo test -p car-smoother` |
+| Its tests | `cd ros/control/aav_smoother && cargo test -p car-smoother` |
 
 The score's new row, **"Steering commands ego had to clip"**: the share of ego's steering
 commands more than 0.03 rad from the angle it was asked for (`atan(L w / v)` of
@@ -75,4 +78,4 @@ commands more than 0.03 rad from the angle it was asked for (`atan(L w / v)` of
 ## Where it came from
 
 Nav2's `nav2_velocity_smoother` (Apache-2.0): what was kept and what is ours is in
-`ros/drivers/aav_smoother/PROVENANCE.md`.
+`ros/control/aav_smoother/PROVENANCE.md`.

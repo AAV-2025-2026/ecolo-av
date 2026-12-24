@@ -46,7 +46,7 @@ fn rgb(path: &str) -> (Vec<u8>, usize, usize) {
 
 fn lane_of(model: &mut Model, data: &[u8], w: usize, h: usize) -> lane_core::Lane {
     let picture = Picture::packed(data, w, h, Encoding::Rgb8).unwrap();
-    let a = model.run(&input(&picture, model.meta()).unwrap()).unwrap();
+    let a = model.run(&input(&picture, model.meta())).unwrap();
     let lines = decode(&a.loc, &a.exist, model.meta(), 0.5).unwrap();
     let paints = a
         .colour
@@ -64,7 +64,7 @@ fn finds_ravensims_lane_and_nothing_on_a_blank_road() {
     let mut model = Model::open(&path, Provider::Cpu).expect("the model");
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../aav_lane_finder_rs/crates/lane-core/tests/pictures/"
+        "/../../../aav_lane_finder/crates/lane-core/tests/pictures/"
     );
     let mut both = 0;
     for name in [
@@ -131,7 +131,7 @@ fn core_ml_answers_as_the_cpu_does() {
     let mut coreml = Model::open(&path, Provider::CoreMl).expect("coreml");
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../aav_lane_finder_rs/crates/lane-core/tests/pictures/"
+        "/../../../aav_lane_finder/crates/lane-core/tests/pictures/"
     );
     let (data, w, h) = rgb(&format!("{dir}ravensim_frame_00.png"));
     let (a, b) = (

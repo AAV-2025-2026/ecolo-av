@@ -40,13 +40,20 @@ Lanelet2 (W5) was tried first, 14 Nov: RoboStack's 1.2.3 installs, but on a Mac 
 modules are `.dylib` files Python can't import, and loading them by hand hangs (they link a
 second libpython). So this simple file, until it does.
 
+The lane layer (the tiles' `lanemap/`, the lane layer plan): its lanes asked through
+lanelet-map's `lanemap-json` (`LaneLayerLanes`, `read_lanemap`); Python keeps no parser
+or `lane_at` of its own.
+
 Units: m, rad. The map frame, x east, y north.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+import json
 import math
+import os
+import subprocess
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from aav_description.road_ahead import resample, Strip
@@ -91,6 +98,7 @@ class Lane:
     left_hard: float
     right_hard: float
     road: str
+    two_way: Optional[bool] = None   # the lane layer's: a lane the other way beyond the left line
 
 
 def lane_offset(road: Road) -> Tuple[float, float]:
@@ -242,7 +250,39 @@ def check_lane_source(name: str) -> str:
     return name
 
 
-def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
+def lane_layer(given: str, graph: str, lanes_yaml: str = '') -> Tuple[str, str, str]:
+    """
+    Return (the route level's map, the lane layer's tiles folder, why the layer is not read).
+
+    The lane parts (the planner, behaviour, the costmap's lanes, the MPC's corridor, lane
+    pose) read the lane layer together: with lane_graph:=lanemap (the default since 22 Dec,
+    the lane layer plan's step 9), or a folder given by hand (lanemap:=).
+    - lanemap:= given: that folder, checked as lanemap_folder (refused without a layer:
+      typed by hand, so a mistake).
+    - lane_graph:=lanemap, none given: the tiles beside the lane map (`<its folder>/chunks`).
+      None there (a world or a car whose tiles have no lane layer yet): lanes.yaml, with
+      the reason, never refused. No lane map at all (the test lot): none, the lattice alone.
+    - lane_graph:=lanes_yaml: none.
+    The map returned is 'lanes_yaml' whenever no folder is.
+    """
+    given = (given or '').strip()
+    graph = check_lane_graph(graph)
+    if given:
+        return graph, lanemap_folder(given, lanes_yaml), ''
+    if graph != 'lanemap' or not (lanes_yaml or '').strip():
+        return 'lanes_yaml', '', ''
+    try:
+        return graph, lanemap_folder('', lanes_yaml), ''
+    except ValueError as e:
+        return 'lanes_yaml', '', f'the lane parts read lanes.yaml ({lanes_yaml}): {e}'
+
+
+def lanemap_for(given: str, graph: str, lanes_yaml: str = '') -> str:
+    """Return the tiles folder whose lane layer every lane part reads, or '' (lane_layer)."""
+    return lane_layer(given, graph, lanes_yaml)[1]
+
+
+def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE, lanemap: str = '') -> dict:
     """
     Return the global costmap's lanes block for a lane source (TODO 264).
 
@@ -250,8 +290,13 @@ def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
     finder's lines (`camera`: its topic; the costmap's defaults for the rest: lines at 0.3
     confidence and up, forgotten after 0.5 s, drawn from 2 m behind to 16 m ahead); both:
     the two, the map winning where it has a road (no lane map: the camera alone).
+    lanemap: a tiles folder: its lane layer in place of `lanes` ({'lanemap': folder}).
     """
     source = check_lane_source(source)
+    if lanemap:
+        # The lane layer (lanemap:=): the costmap loads it, each lane drawn as a road.
+        block = {'lanemap': lanemap, 'source': source}
+        return block if source == 'map' else dict(block, camera={'topic': LANE_GEOMETRY_TOPIC})
     if source == 'map':
         if lanes is None:
             raise ValueError('lane_source:=map needs a lane map')
@@ -260,10 +305,13 @@ def lanes_block(lanes, source: str = DEFAULT_LANE_SOURCE) -> dict:
     return dict(block, source=source, camera={'topic': LANE_GEOMETRY_TOPIC})
 
 
-# The route level's map for the lane-centre planner (lane_graph:=, TODO 175): lanes.yaml's
-# roads, or the Lanelet2 map beside it (lanelet-map in Rust: lanes, neighbours, stop lines).
-LANE_GRAPHS = ('lanes_yaml', 'lanelet2')
-DEFAULT_LANE_GRAPH = 'lanes_yaml'
+# The route level's map for the lane-centre planner (lane_graph:=, TODO 175): the lane
+# layer in a tiles folder (lanemap/; lanelet-map in Rust: lanes, neighbours, stop lines),
+# the default since 22 Dec (the lane layer plan's step 9, after gate 2 passed on 20 Dec),
+# or lanes.yaml's roads (the default before; kept until the plan's step 11). Lanelet2's
+# .osm (lanelet2) went on 18 Dec, the plan's step 10: lanemap-import reads it once instead.
+LANE_GRAPHS = ('lanes_yaml', 'lanemap')
+DEFAULT_LANE_GRAPH = 'lanemap'
 
 
 def check_lane_graph(name: str) -> str:
@@ -274,66 +322,55 @@ def check_lane_graph(name: str) -> str:
     return name
 
 
-def lanelet2_beside(lanes_yaml: str) -> Optional[str]:
-    """
-    Return the Lanelet2 map made with a lanes.yaml, or None if there is none.
+def lanemap_files(folder: str) -> int:
+    """Return how many lane layer files a tiles folder's chunks.yaml lists (0: none)."""
+    import os
+    import yaml
+    path = os.path.join(folder, 'chunks.yaml')
+    if not os.path.isfile(path):
+        return 0
+    with open(path) as f:
+        data = yaml.safe_load(f) or {}
+    return int((data.get('layers') or {}).get('lanemap', 0) or 0)
 
-    pixi run campus writes both in one folder: maps/campus/lanes.yaml and campus.osm. The
-    map is the folder's `<folder name>.osm`, else its only .osm file.
+
+def lanemap_folder(given: str, lanes_yaml: str = '') -> str:
+    """
+    Return the tiles folder whose lane layer the stack reads (lanemap:=), checked.
+
+    given: a tiles folder; empty: the tiles beside the lane map (`<its folder>/chunks`,
+    as pixi run campus writes them). A folder whose chunks.yaml lists no lane layer is
+    refused, with what to do (ValueError): the readers would refuse it too. The link
+    maps/campus/chunks is resolved once, and refused if it names an unapproved folder
+    (the map joiner); a chunks-<n> named by hand passes (the lane layer's own, until its
+    gate 2).
     """
     import os
-    folder = os.path.dirname(os.path.abspath(lanes_yaml))
-    named = os.path.join(folder, os.path.basename(folder) + '.osm')
-    if os.path.isfile(named):
-        return named
-    found = sorted(f for f in os.listdir(folder) if f.endswith('.osm')) \
-        if os.path.isdir(folder) else []
-    return os.path.join(folder, found[0]) if len(found) == 1 else None
+
+    from aav_description import tiles_link
+    folder = (given or '').strip()
+    if not folder and lanes_yaml:
+        folder = os.path.join(os.path.dirname(os.path.abspath(lanes_yaml)), 'chunks')
+    if not folder:
+        raise ValueError('lanemap: no tiles folder (lanemap:=) and no lane map to find one beside')
+    if lanemap_files(folder) <= 0:
+        raise ValueError(f'lanemap:={folder}: no lane layer there (layers.lanemap in its '
+                         'chunks.yaml): make it with pixi run campus, or name a tiles folder '
+                         'that has one (lanemap:=<folder>)')
+    return str(tiles_link.resolve_tiles_path(os.path.abspath(folder), strict=False))
 
 
-def tiles_beside(osm: str) -> Optional[str]:
-    """
-    Return the map tiles folder beside a Lanelet2 map if it has lanes, else None.
-
-    pixi run campus writes maps/campus/campus.osm and its tiles, maps/campus/chunks/. A
-    folder whose chunks.yaml lists no lanes layer (made before 2 Dec) is still returned:
-    the planner then says why and reads the .osm whole.
-    """
-    import os
-    folder = os.path.join(os.path.dirname(os.path.abspath(osm)), 'chunks')
-    return folder if os.path.isfile(os.path.join(folder, 'chunks.yaml')) else None
-
-
-def with_tiles(block: dict) -> dict:
-    """
-    Return our planner's lanes block with its lanes from the map tiles (lanes_from:=tiles).
-
-    The block keeps its 'lanelet2' map (the planner's fall-back) and gains 'tiles', the
-    folder beside it. No Lanelet2 map or no tiles folder: the block as it was, and a
-    warning printed.
-    """
-    osm = block.get('lanelet2')
-    tiles = tiles_beside(osm) if osm else None
-    if tiles is None:
-        print('[lane_map] lanes_from:=tiles, but no map tiles (chunks/chunks.yaml) beside '
-              f'{osm or "a Lanelet2 map"}: the lanes from the map whole', flush=True)
-        return block
-    return dict(block, tiles=tiles)
-
-
-def planner_block(lanes_yaml: str, graph: str = DEFAULT_LANE_GRAPH) -> dict:
+def planner_block(lanes_yaml: str, graph: str = DEFAULT_LANE_GRAPH, lanemap: str = '') -> dict:
     """
     Return the lane-centre planner's lanes block (aav_planner's settings 'lanes').
 
-    lanes_yaml: graph's roads ({'roads': [...]}, as costmap_block); lanelet2: {'lanelet2':
-    the map beside it}, or, with none there, lanes.yaml's roads (a warning printed).
+    lanes_yaml: graph's roads ({'roads': [...]}, as costmap_block);
+    lanemap: {'lanemap': the tiles folder} (lanemap:=, else the tiles beside the lane map;
+    refused without a lane layer, as lanemap_folder).
     """
-    if check_lane_graph(graph) == 'lanelet2':
-        osm = lanelet2_beside(lanes_yaml)
-        if osm:
-            return {'lanelet2': osm}
-        print(f'[lane_map] lane_graph:=lanelet2, but no Lanelet2 map beside {lanes_yaml}: '
-              'its roads instead', flush=True)
+    graph = check_lane_graph(graph)
+    if graph == 'lanemap':
+        return {'lanemap': lanemap_folder(lanemap, lanes_yaml)}
     return costmap_block(load(lanes_yaml))
 
 
@@ -410,3 +447,63 @@ def with_edges(strip: Strip, lanes: LaneMap, passing: bool = False) -> Strip:
             value = getattr(lane, edge) + (-left if name.startswith('left') else left)
             edges[name].append(max(0.0, value))
     return replace(strip, **{k: tuple(v) for k, v in edges.items()})
+
+
+# The lane layer's reader (Rust): lanelet-map beside this package's module folder.
+LANELET_MAP = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
+                           'lanelet-map')
+
+
+def lanemap_json_command(folder: str, *options: str) -> List[str]:
+    """Return the command that runs `lanemap-json` on a tiles folder (cargo, release)."""
+    return ['cargo', 'run', '-q', '--release', '--locked', '--manifest-path',
+            os.path.join(LANELET_MAP, 'Cargo.toml'), '--bin', 'lanemap-json', '--',
+            os.path.abspath(folder), *options]
+
+
+def read_lanemap(folder: str) -> dict:
+    """Return a tiles folder's lane layer as `lanemap-json` prints it: lines, lanes, stops."""
+    out = subprocess.run(lanemap_json_command(folder), check=True, capture_output=True,
+                         text=True)
+    return json.loads(out.stdout)
+
+
+class LaneLayerLanes:
+    """
+    The lane layer's lanes, asked as a LaneMap is: `lane_at(x, y, heading)`.
+
+    One `lanemap-json --lane-at` kept running, a question a line (behaviour's lane_at:
+    within MAX_TURN and MARGIN). Each Lane carries `two_way`. Close it when done (or use
+    `with`).
+    """
+
+    def __init__(self, folder: str, command: Optional[List[str]] = None):
+        self.folder = folder
+        self._process = subprocess.Popen(
+            command or lanemap_json_command(folder, '--lane-at'),
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def lane_at(self, x: float, y: float, heading: float) -> Optional[Lane]:
+        """Return the car's lane at (x, y) driving `heading`, or None off every lane."""
+        self._process.stdin.write(f'{x!r} {y!r} {heading!r}\n')
+        self._process.stdin.flush()
+        line = self._process.stdout.readline()
+        if not line:
+            raise RuntimeError(f'lanemap-json stopped: {self.folder}')
+        found = json.loads(line)
+        if found is None:
+            return None
+        return Lane(found['x'], found['y'], found['heading'], found['left_soft'],
+                    found['right_soft'], found['left_hard'], found['right_hard'],
+                    found['road'], bool(found['two_way']))
+
+    def close(self):
+        if self._process.poll() is None:
+            self._process.stdin.close()
+            self._process.wait(timeout=10)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()

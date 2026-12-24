@@ -164,7 +164,7 @@ again in Ravensim; it publishes the same topics at the same rates.
 ## Measure it yourself
 
 ```bash
-pixi run measure bandwidth --local                  # beside pixi run sim, on this computer
+pixi run measure bandwidth --local                  # beside pixi run virtualcar, on this computer
 pixi run measure bandwidth --seconds 30 --markdown  # on the car's network: a table for this page
 pixi run measure bandwidth --include /sensors       # only some topics (a pattern; repeat it)
 pixi run measure bandwidth --exclude image_raw      # leave out the raw pictures

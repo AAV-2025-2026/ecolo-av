@@ -346,7 +346,7 @@ impl SimWorld {
 
 /// Why the car's body can't be read from vehicle.yaml.
 #[derive(Debug)]
-pub struct CarError(serde_yaml_ng::Error);
+pub struct CarError(serde_saphyr::Error);
 
 impl fmt::Display for CarError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -384,7 +384,7 @@ struct VehicleFile {
 ///
 /// [`CarError`] if vehicle.yaml has no readable `vehicle.body`.
 pub fn car_body(vehicle_yaml: &str) -> Result<Vec<Shape>, CarError> {
-    let v = serde_yaml_ng::from_str::<VehicleFile>(vehicle_yaml)
+    let v = serde_saphyr::from_str::<VehicleFile>(vehicle_yaml)
         .map_err(CarError)?
         .vehicle;
     let b = &v.body;

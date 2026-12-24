@@ -1,0 +1,64 @@
+# aav_things' things node (navigation.launch.py things:=true). Units: m, s, m/s.
+things:
+  ros__parameters:
+    rate: 10.0              # Hz: /world/things
+    # voxels: the live cloud's cubes; voxel_map: only those not on the baked map
+    # (/perception/voxel_map/new; the Lab with a bake: lab.launch.py sets it)
+    cubes_from: voxels
+    # Grouping (groups.py GroupShape)
+    size: 0.25              # m: aav_voxels_py's cube (nav2.yaml voxels.size)
+    gap: 0.6                # m: cubes this close make one thing
+    min_cubes: 2            # fewer is noise
+    max_size: 8.0           # m: longer is a wall or a building, not a thing
+    # 19 Dec (TODO 0.8 row 5a): far off, the gap reaches further along the line of sight.
+    # A parked car's side 25 m ahead is hit by a beam every 1.1 m; with gap alone it fell
+    # apart into pieces the tracker took as moving 1-5 m/s.
+    beam_step: 0.0034906585 # rad: the lidar's step round (0.2°, the VLP-16 at 10 Hz)
+    graze: 0.0610865238     # rad: a surface seen this steep (3.5°) or more stays one group
+    max_reach: 2.0          # m: the most the gap reaches along the line of sight
+    # The tracker (tracker.py TrackerShape)
+    gate: 2.0               # m: farther is another thing
+    position_noise: 0.15    # m: a group's middle, one sigma
+    accel_noise: 1.5        # m/s²: how hard a thing may change speed, one sigma
+    radar_noise: 0.3        # m/s: the radar's speed along its ray, one sigma
+    radar_gate: 2.0         # m
+    confirm: 3              # clouds seen before it is listed and remembered
+    keep: 3.0               # s unseen before a thing is forgotten
+    keep_blind: 30.0        # s, within blind_range of the car (the lidar can't see low there)
+    blind_range: 4.0        # m from base_link
+    keep_tentative: 0.3     # s, a thing seen fewer than confirm times
+    start_speed_sigma: 3.0  # m/s
+    still_speed: 0.5        # m/s: slower, an unseen thing is taken as parked
+    # TODO 222: no hopping between thin posts. A group must fit the thing's own
+    # uncertainty, its shape, and (a small thing) a walker's top speed.
+    gate_chi2: 9.21         # Mahalanobis distance², over: another thing (99 %, 2 dof)
+    shape_ratio: 2.5        # a footprint this many times larger or smaller ...
+    shape_slack: 0.6        # m: ... and this much apart: another thing
+    small_size: 0.8         # m: a thing no wider is small (a post, a person) ...
+    small_speed: 3.5        # m/s: ... and never faster than this
+    small_slack: 0.3        # m: a small thing's middle may wander this much a look
+    # 17 Dec (pixi run perception): pieces of a parked car slid as more of it came into
+    # view, then coasted away at 1.5-3 m/s for 3 s. Unseen, a thing keeps its speed only
+    # when the speed is sure, and a mover is kept no longer than it was followed.
+    moving_chi2: 9.21       # speed against its doubt (Mahalanobis distance²), over: sure
+    mover_keep_ratio: 1.0   # a mover unseen is kept this many times its followed time (keep at most)
+    # 19 Dec: a long wall slid along itself as more of it came into view, and got a speed.
+    grow_slack: 0.3         # m: a group this much longer or shorter than its thing: the edge that moved least holds it
+    # 19 Dec (TODO 0.8 5e): each thing's memory. A real move: its speed sure and over
+    # move_speed for move_time s on end, and move_distance m from where it began (a
+    # piece sliding under a second is not one). A new thing within inherit_gate m of one
+    # lost in the last inherit_for s takes its memory (seen behind something, found again).
+    move_speed: 0.8         # m/s
+    move_time: 1.0          # s
+    move_distance: 2.0      # m
+    inherit_gate: 2.5       # m
+    inherit_for: 5.0        # s
+    # From one that was moving: only straight on along its way, this far to a side.
+    inherit_across: 1.0     # m
+    # The saved map as background (background.py, TODO 175 step 5): cubes under 0.7 m on
+    # /map's walls, grown by the slack for pose error, are not things. Its switches,
+    # `background` and `background_below`, are the launch's things_background:= (true) and
+    # things_background_below:= (0.7), never here: a node's own block in this file outranks
+    # the launch's /** parameters, so a value here would always win.
+    background_slack: 0.25  # m
+    background_min_z: 0.3   # m, map frame: NDT chunk points lower are the ground, not walls

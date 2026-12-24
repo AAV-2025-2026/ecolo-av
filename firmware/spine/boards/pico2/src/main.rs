@@ -219,7 +219,14 @@ async fn main(_spawner: Spawner) {
         estop,
         led,
     };
-    let mut spine = SpineBoard::new(board, devices, ibus_rx, cal, SpineConfig::default());
+    // The brake held while nobody drives, as the ESP32's board does (spine-core's default
+    // releases it, still a TODO there): a board that boots released lets a parked car roll
+    // (audit 23 Dec). Bench only until the car's spine chip is chosen (Q10-Q13).
+    let config = SpineConfig {
+        idle_brake: 1.0,
+        ..SpineConfig::default()
+    };
+    let mut spine = SpineBoard::new(board, devices, ibus_rx, cal, config);
     let faults = spine.init();
     if faults != 0 {
         warn!(

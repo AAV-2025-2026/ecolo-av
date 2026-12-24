@@ -88,7 +88,6 @@ import time
 import yaml
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
 RUNGS = os.path.join(ROOT, 'tools', 'ladder', 'rungs.yaml')
 PLACES = ('sim', 'car')
 # Names that were rungs before 23 Nov and are neither a rung nor a check now: their lines
@@ -269,6 +268,9 @@ def record(rung, place, result, path=None, report='', note='', override='', when
         f.write('# The test ladder so far (tools/ladder.py): a line a result, never rewritten.\n')
         yaml.safe_dump({'results': results}, f, sort_keys=False, allow_unicode=True)
     os.replace(path + '.new', path)
+    import results
+    import results_import
+    results.keep(results_import.ladder_record, entry)
     return entry
 
 
@@ -625,9 +627,9 @@ def all_in_sim(rungs, run=None, load=load_progress, run_one=run_rung_in_sim, pla
 
     place(rung): put the car at the rung's start first, (ok, words) back; None: nothing
     is placed (each rung its own simulator). A rung whose car could not be placed is not
-    run. After each rung that ran, the simulator's e-stop is released (CLEAR_ESTOP), so a
-    rung that ends on the e-stop doesn't refuse the next one. live: a Live, told each
-    rung's start and answer.
+    run. After each rung that ran in the shared simulator (place given), its e-stop is
+    released (CLEAR_ESTOP), so a rung that ends on the e-stop doesn't refuse the next one.
+    live: a Live, told each rung's start and answer.
 
     Each line: number, id, title, state (pass, fail, not built yet, shut, stopped, not
     run), why, seconds, report (the run's folder), report_file (its page), verdict (the
@@ -679,7 +681,10 @@ def all_in_sim(rungs, run=None, load=load_progress, run_one=run_rung_in_sim, pla
                             load_peak=entry.get('load_peak'))
                 if entry.get('load_note'):
                     line['why'] = '; '.join(w for w in (line['why'], entry['load_note']) if w)
-                run(CLEAR_ESTOP)
+                if place is not None:
+                    # Headless: the rung's own simulator has stopped, and the clear
+                    # would wait for a subscriber forever.
+                    run(CLEAR_ESTOP)
             except Stopped:
                 stopped = True
                 line.update(state='stopped', why='Ctrl-C: not recorded')

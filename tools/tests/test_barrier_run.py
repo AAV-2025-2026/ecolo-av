@@ -1,17 +1,13 @@
 """
 The numbers behind barrier-watch (tools/barrier_run.py): the gap, the verdict, the switches.
 
-The MPC's barriers, off by default (aav_mpc_lag's README, Barriers).
+The MPC's barriers, off by default (aav_mpc's README, Barriers).
 """
 
 import math
-import os
-import sys
 
+import barrier_run as br
 import pytest
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-import barrier_run as br  # noqa: E402, I100 - beside the tests' folder
 
 BODY = br.Body(rear=-0.5, front=1.5, half_width=0.5)
 RADIUS = 0.25
@@ -124,23 +120,17 @@ def test_no_samples_and_a_car_still_rolling():
 
 def test_each_mode_has_its_switches():
     barrier = br.launch_switches('barrier', 1.0)
-    assert barrier == ['world:=road', 'tracker:=mpc_lag_rs', 'ghost:=true']
+    assert barrier == ['world:=road', 'tracker:=mpc', 'ghost:=true']
     assert br.launch_switches('barrier', 3.0)[3:] == ['sim_speed:=3']
-    assert br.launch_switches('mppi', 1.0)[1] == 'tracker:=mppi_lag'
 
 
 def test_wrong_settings_are_refused():
-    # step (gamma 1) went with mpc_barrier_gamma:= on 3 Dec: the yaml holds gamma.
-    for mode, speed in (('plain', 1.0), ('step', 1.0), ('mppi', 0.0), ('mppi', 6.0)):
+    # mppi went on 15 Dec; step (gamma 1) went with mpc_barrier_gamma:= on 3 Dec: the
+    # yaml holds gamma.
+    for mode, speed in (('plain', 1.0), ('step', 1.0), ('mppi', 1.0), ('barrier', 0.0),
+                        ('barrier', 6.0)):
         with pytest.raises(ValueError):
             br.launch_switches(mode, speed)
-
-
-def test_mppi_is_the_baseline_with_no_barrier():
-    switches = br.launch_switches('mppi', 2.0)
-    assert 'tracker:=mppi_lag' in switches
-    assert not any(s.startswith('mpc_barrier') for s in switches)
-    assert 'tracker:=mpc_lag_rs' in br.launch_switches('barrier', 2.0)
 
 
 def test_a_car_that_never_set_off_is_no_answer_not_a_stop():

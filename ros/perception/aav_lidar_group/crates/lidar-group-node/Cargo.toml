@@ -1,0 +1,30 @@
+[package]
+name = "lidar-group-node"
+description = "lidar_scan, voxels, things and radar_clusters in one ROS 2 process: the cloud read once, the cubes and clusters handed over in memory"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "lidar_group"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+lidar-group-core = { path = "../lidar-group-core" }
+# Each node from its own package's node library: no maths here, none copied.
+lidar-scan-node = { path = "../../../aav_lidar/crates/lidar-scan-node" }
+voxels-node = { path = "../../../aav_voxels/crates/voxels-node" }
+things-node = { path = "../../../aav_things/crates/things-node" }
+clusters-node = { path = "../../../aav_radar_clusters/crates/clusters-node" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
+
+[lints]
+workspace = true

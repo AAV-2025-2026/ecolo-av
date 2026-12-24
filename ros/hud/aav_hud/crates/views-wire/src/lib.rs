@@ -11,8 +11,10 @@
 //! | [`Frame::Car`] | text `{"t":"car","id","own","name","domain","kind","colour","car_file","fake_parts","heard_s","relayed_from"}`: which car this socket follows (`aav_web`'s `/ws/car/<id>`; one `/api/cars` row) |
 //! | [`Frame::Maps`] | text `{"t":"maps","map","rev"}`: which map the chunks stream from (step 3) |
 //! | [`Frame::Parts`] | text `{"t":"parts","list":[{"slot","part","source"}]}`: the followed car's parts (step 4) |
+//! | [`Frame::Ahead`] | text `{"t":"ahead","look","headline","why","reason","stop_m","trace":[[x,y],...]}`: the trajectory line's intent, stop and faint line (TODO 16) |
 //! | [`Frame::Update`] | text `{"t":"update","u":<world-view's feed::Update>}`: the info pages' rows, attached only (step 4) |
 //! | [`Frame::Voxels`] | binary `[u8 kind=1][u32 n][n × (f32 x, f32 y, f32 z, u8 band)]`, little-endian; attached only |
+//! | [`Frame::VoxelMap`] | binary `[u8 kind=4][u32 n][n × (f32 x, f32 y, f32 z, f32 size, u8 level)]`, little-endian: the voxel map's level-of-detail cubes (`/perception/voxel_map/lod`); attached only |
 //! | [`Frame::Lidar`] | binary `[u8 kind=2][f64 stamp][f64 x0][f64 y0][u32 n][n × (i16 dx, i16 dy, i16 z)]`, cm from (x0, y0); attached only |
 //! | [`Frame::Camera`] | binary `[u8 kind=3][u8 name length][name][f64 stamp][u16 width][u16 height][JPEG]`; attached, the asked cameras only |
 //!
@@ -40,6 +42,12 @@ pub const PLAN_STEP: f64 = 0.5;
 pub const VOXELS_KIND: u8 = 1;
 /// Bytes one voxel takes on the wire.
 const VOXEL_BYTES: usize = 13;
+/// The most voxel-map cubes in one frame: the nearest to the car are kept.
+pub const MAX_VOXEL_MAP: usize = 5_000;
+/// The binary frames' first byte for the voxel map.
+pub const VOXEL_MAP_KIND: u8 = 4;
+/// Bytes one voxel-map cube takes on the wire: x y z size (f32), level, ground (0 or 1).
+const MAP_VOXEL_BYTES: usize = 18;
 /// The binary frames' first byte for the lidar.
 pub const LIDAR_KIND: u8 = 2;
 /// The binary frames' first byte for a camera's picture.
@@ -97,6 +105,9 @@ pub struct Thing {
     pub w: f64,
     /// rad: the way its box points.
     pub yaw: f64,
+    /// m/s over the ground along `yaw` (0: standing; the trajectory line's `moving` reason).
+    #[serde(default)]
+    pub speed: f64,
 }
 
 /// Every thing near the car.
@@ -192,6 +203,28 @@ pub struct Voxel {
     pub band: Band,
 }
 
+/// One cube of the voxel map (`/perception/voxel_map/lod`), moved into `map`: fine near
+/// the car, coarse far.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapVoxel {
+    /// Its centre, m.
+    pub at: [f32; 3],
+    /// Its edge, m: 0.25, 0.5, 1 or 2.
+    pub size: f32,
+    /// Its level of detail: 1 the finest (0.25 m), 4 the coarsest (2 m).
+    pub level: u8,
+    /// The road itself (the node's `ground` field: its points lie flat on the road), not a
+    /// thing on it: drawn fainter, or hidden by SHOW GROUND.
+    pub ground: bool,
+    /// Not on the baked map: a `/perception/voxel_map/new` cube lies in it (only with a
+    /// baked background: the Lab, a hall, the campus). Drawn orange.
+    pub new: bool,
+}
+
+/// The last byte of a voxel-map cube on the wire: its flags.
+const GROUND_FLAG: u8 = 1;
+const NEW_FLAG: u8 = 2;
+
 /// One car `aav_web` lists (`/api/cars`, and the `car` frame): the screens in the browser,
 /// section 7 (`docs/designs/2026-12-05_screens-in-the-browser.md`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -245,6 +278,25 @@ pub struct Part {
 pub struct Parts {
     /// One for each slot.
     pub list: Vec<Part>,
+}
+
+/// The trajectory line's news (TODO 16; map-core's `trajectory`): what the car means to
+/// do, where it stops, and the car model's next 2 s, worked out by `aav_web` once for every
+/// view.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Ahead {
+    /// The panel's colour, and the line's: `clear`, `reacting`, `held`, `plain` or `quiet`.
+    pub look: String,
+    /// One or two big words: DRIVING, SLOWING, WAITING.
+    pub headline: String,
+    /// Why, small: "road is clear", "person ahead".
+    pub why: String,
+    /// The behaviour planner's reason as sent (`person`, `sign`, `obstacle`); empty: none.
+    pub reason: String,
+    /// m from the rear axle along the line to where the front bumper stops; `None`: no stop.
+    pub stop_m: Option<f64>,
+    /// `/ego/trace` on the map: the car model's next 2 s.
+    pub trace: Vec<[f64; 2]>,
 }
 
 /// The lidar, thinned (one point per 0.2 m cell, the nearest [`MAX_LIDAR`] kept by
@@ -325,12 +377,16 @@ pub enum Frame {
     Voxels(Vec<Voxel>),
     /// The other virtual cars.
     Others(Others),
+    /// The voxel map's cubes, at most [`MAX_VOXEL_MAP`]: attached only.
+    VoxelMap(Vec<MapVoxel>),
     /// Which car the socket follows (`/ws/car/<id>`): first, then on change.
     Car(Car),
     /// Which map the chunks come from (`--maps`): first, then on change.
     Maps(Maps),
     /// The followed car's parts: first, then on change.
     Parts(Parts),
+    /// The trajectory line's intent, stop and faint line.
+    Ahead(Ahead),
     /// One of the info pages' rows (world-view's `feed::Update`, as JSON): attached only.
     Update(Json),
     /// The lidar, thinned: attached only.
@@ -352,12 +408,16 @@ pub enum Kind {
     Voxels,
     /// [`Frame::Others`].
     Others,
+    /// [`Frame::VoxelMap`].
+    VoxelMap,
     /// [`Frame::Car`].
     Car,
     /// [`Frame::Maps`].
     Maps,
     /// [`Frame::Parts`].
     Parts,
+    /// [`Frame::Ahead`].
+    Ahead,
     /// [`Frame::Update`].
     Update,
     /// [`Frame::Lidar`].
@@ -368,12 +428,13 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind a selected socket gets, in the order a new one gets the latest of each.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Car,
         Self::Maps,
         Self::Parts,
         Self::Pose,
         Self::Plan,
+        Self::Ahead,
         Self::Things,
         Self::Others,
     ];
@@ -383,7 +444,7 @@ impl Kind {
     pub const fn attached(self) -> bool {
         matches!(
             self,
-            Self::Voxels | Self::Update | Self::Lidar | Self::Camera
+            Self::Voxels | Self::VoxelMap | Self::Update | Self::Lidar | Self::Camera
         )
     }
 }
@@ -421,7 +482,7 @@ impl fmt::Display for WireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Json(why) => write!(f, "a text frame that doesn't read: {why}"),
-            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}: not 1, 2 or 3"),
+            Self::UnknownKind(k) => write!(f, "a binary frame of kind {k}: not 1 to 4"),
             Self::Length { wanted, got } => {
                 write!(f, "a binary frame of {got} bytes, its count needs {wanted}")
             }
@@ -444,6 +505,7 @@ enum Text {
     Car(Car),
     Maps(Maps),
     Parts(Parts),
+    Ahead(Ahead),
     Update { u: Json },
 }
 
@@ -457,9 +519,11 @@ impl Frame {
             Self::Things(_) => Kind::Things,
             Self::Voxels(_) => Kind::Voxels,
             Self::Others(_) => Kind::Others,
+            Self::VoxelMap(_) => Kind::VoxelMap,
             Self::Car(_) => Kind::Car,
             Self::Maps(_) => Kind::Maps,
             Self::Parts(_) => Kind::Parts,
+            Self::Ahead(_) => Kind::Ahead,
             Self::Update(_) => Kind::Update,
             Self::Lidar(_) => Kind::Lidar,
             Self::Camera(_) => Kind::Camera,
@@ -476,9 +540,11 @@ impl Frame {
             Self::Things(t) => text(&Text::Things(t.clone())),
             Self::Voxels(v) => Wire::Binary(voxels_to_bytes(v)),
             Self::Others(o) => text(&Text::Others(o.clone())),
+            Self::VoxelMap(v) => Wire::Binary(voxel_map_to_bytes(v)),
             Self::Car(c) => text(&Text::Car(c.clone())),
             Self::Maps(m) => text(&Text::Maps(m.clone())),
             Self::Parts(p) => text(&Text::Parts(p.clone())),
+            Self::Ahead(a) => text(&Text::Ahead(a.clone())),
             Self::Update(u) => text(&Text::Update { u: u.clone() }),
             Self::Lidar(l) => Wire::Binary(lidar_to_bytes(l)),
             Self::Camera(c) => Wire::Binary(camera_to_bytes(c)),
@@ -500,6 +566,7 @@ impl Frame {
             Text::Car(c) => Self::Car(c),
             Text::Maps(m) => Self::Maps(m),
             Text::Parts(p) => Self::Parts(p),
+            Text::Ahead(a) => Self::Ahead(a),
             Text::Update { u } => Self::Update(u),
         })
     }
@@ -515,6 +582,7 @@ impl Frame {
             .ok_or(WireError::Length { wanted: 5, got: 0 })?;
         match kind {
             VOXELS_KIND => {}
+            VOXEL_MAP_KIND => return voxel_map_from_bytes(bytes).map(Self::VoxelMap),
             LIDAR_KIND => return lidar_from_bytes(bytes).map(Self::Lidar),
             CAMERA_KIND => return camera_from_bytes(bytes).map(Self::Camera),
             _ => return Err(WireError::UnknownKind(kind)),
@@ -558,6 +626,51 @@ fn voxels_to_bytes(voxels: &[Voxel]) -> Vec<u8> {
         out.push(v.band.byte());
     }
     out
+}
+
+fn voxel_map_to_bytes(voxels: &[MapVoxel]) -> Vec<u8> {
+    let n = voxels.len().min(MAX_VOXEL_MAP);
+    let mut out = Vec::with_capacity(5 + n * MAP_VOXEL_BYTES);
+    out.push(VOXEL_MAP_KIND);
+    out.extend_from_slice(&(n as u32).to_le_bytes());
+    for v in &voxels[..n] {
+        v.at.iter()
+            .chain(std::iter::once(&v.size))
+            .for_each(|c| out.extend_from_slice(&c.to_le_bytes()));
+        out.push(v.level);
+        out.push(if v.ground { GROUND_FLAG } else { 0 } | if v.new { NEW_FLAG } else { 0 });
+    }
+    out
+}
+
+fn voxel_map_from_bytes(bytes: &[u8]) -> Result<Vec<MapVoxel>, WireError> {
+    let count = bytes.get(1..5).ok_or(WireError::Length {
+        wanted: 5,
+        got: bytes.len(),
+    })?;
+    let n = u32::from_le_bytes([count[0], count[1], count[2], count[3]]) as usize;
+    let wanted = 5 + n.saturating_mul(MAP_VOXEL_BYTES);
+    if bytes.len() != wanted {
+        return Err(WireError::Length {
+            wanted,
+            got: bytes.len(),
+        });
+    }
+    Ok(bytes[5..]
+        .as_chunks::<MAP_VOXEL_BYTES>()
+        .0
+        .iter()
+        .map(|v| {
+            let f = |i: usize| f32::from_le_bytes([v[i], v[i + 1], v[i + 2], v[i + 3]]);
+            MapVoxel {
+                at: [f(0), f(4), f(8)],
+                size: f(12),
+                level: v[16],
+                ground: v[17] & GROUND_FLAG != 0,
+                new: v[17] & NEW_FLAG != 0,
+            }
+        })
+        .collect())
 }
 
 fn f64_at(bytes: &[u8], at: usize) -> f64 {
@@ -748,16 +861,98 @@ pub fn nearest_first(mut voxels: Vec<Voxel>, car: [f64; 2], max: usize) -> Vec<V
     voxels
 }
 
+/// The `max` voxel-map cubes to send: what stands on the road first, then the road, each
+/// nearest the car (in the plane) first.
+#[must_use]
+pub fn nearest_map_first(mut voxels: Vec<MapVoxel>, car: [f64; 2], max: usize) -> Vec<MapVoxel> {
+    let d = |v: &MapVoxel| {
+        let (dx, dy) = (f64::from(v.at[0]) - car[0], f64::from(v.at[1]) - car[1]);
+        dx * dx + dy * dy
+    };
+    // What stands on the road first, then the road: the cap goes to real things.
+    voxels.sort_by(|a, b| a.ground.cmp(&b.ground).then(d(a).total_cmp(&d(b))));
+    voxels.truncate(max);
+    voxels
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_voxel_map_is_binary_and_keeps_each_cubes_size_and_level() {
+        let cubes = vec![
+            MapVoxel {
+                at: [1.0, 2.0, 0.5],
+                size: 0.25,
+                level: 1,
+                ground: false,
+                new: true,
+            },
+            MapVoxel {
+                at: [-30.0, 4.0, 1.0],
+                size: 2.0,
+                level: 4,
+                ground: true,
+                new: false,
+            },
+        ];
+        let frame = Frame::VoxelMap(cubes.clone());
+        assert_eq!(frame.kind(), Kind::VoxelMap);
+        assert!(Kind::VoxelMap.attached());
+        let Wire::Binary(bytes) = frame.to_wire() else {
+            panic!("the voxel map is binary");
+        };
+        assert_eq!(bytes.len(), 5 + 2 * 18);
+        assert_eq!(bytes[0], VOXEL_MAP_KIND);
+        assert_eq!(&bytes[1..5], &2u32.to_le_bytes());
+        assert_eq!(&bytes[17..21], &0.25f32.to_le_bytes());
+        assert_eq!((bytes[21], bytes[22]), (1, NEW_FLAG));
+        assert_eq!((bytes[39], bytes[40]), (4, 1));
+        assert_eq!(Frame::from_binary(&bytes), Ok(Frame::VoxelMap(cubes)));
+        assert!(matches!(
+            Frame::from_binary(&bytes[..20]),
+            Err(WireError::Length { .. })
+        ));
+        assert!(matches!(
+            Frame::from_binary(&[VOXEL_MAP_KIND, 1]),
+            Err(WireError::Length { .. })
+        ));
+    }
+
+    #[test]
+    fn the_voxel_map_sends_the_nearest_first() {
+        let at = |x: f32| MapVoxel {
+            at: [x, 0.0, 0.0],
+            size: 1.0,
+            level: 3,
+            ground: false,
+            new: false,
+        };
+        let got = nearest_map_first(vec![at(30.0), at(-2.0), at(10.0)], [0.0, 0.0], 2);
+        assert_eq!(got, vec![at(-2.0), at(10.0)]);
+        // The road waits behind what stands on it, however near.
+        let road = MapVoxel {
+            ground: true,
+            ..at(0.5)
+        };
+        let got = nearest_map_first(vec![road, at(30.0), at(10.0)], [0.0, 0.0], 2);
+        assert_eq!(got, vec![at(10.0), at(30.0)]);
+        let got = nearest_map_first(vec![road, at(30.0)], [0.0, 0.0], 5);
+        assert_eq!(got, vec![at(30.0), road], "kept while there is room");
+        let many = vec![at(1.0); MAX_VOXEL_MAP + 10];
+        let Wire::Binary(bytes) = Frame::VoxelMap(many).to_wire() else {
+            panic!("binary");
+        };
+        assert_eq!(bytes.len(), 5 + MAX_VOXEL_MAP * 18);
+    }
 
     #[test]
     fn the_car_frame_is_an_api_cars_row() {
         let car = Frame::Car(Car {
             id: "61".into(),
             own: false,
-            name: "mppi-1".into(),
+            name: "twin-1".into(),
             domain: 61,
             kind: "virtual".into(),
             colour: "#e6194b".into(),
@@ -769,7 +964,7 @@ mod tests {
         let Wire::Text(text) = car.to_wire() else {
             panic!("the car is text");
         };
-        assert!(text.starts_with(r#"{"t":"car","id":"61","own":false,"name":"mppi-1""#));
+        assert!(text.starts_with(r#"{"t":"car","id":"61","own":false,"name":"twin-1""#));
         assert!(text.ends_with(r#""heard_s":0.5,"relayed_from":null}"#));
         assert_eq!(Frame::from_text(&text), Ok(car));
         assert_eq!(
@@ -828,6 +1023,7 @@ mod tests {
                 l: 0.5,
                 w: 0.5,
                 yaw: 0.0,
+                speed: 1.2,
             }],
         });
         let Wire::Text(text) = things.to_wire() else {
@@ -837,7 +1033,7 @@ mod tests {
         assert_eq!(Frame::from_text(&text), Ok(things));
         let others = Frame::Others(Others {
             list: vec![Other {
-                name: "mpc_lag_rs-2".into(),
+                name: "mpc-2".into(),
                 x: 3.0,
                 y: 4.0,
                 yaw: 1.0,
@@ -848,7 +1044,7 @@ mod tests {
         };
         assert_eq!(
             text,
-            r#"{"t":"others","list":[{"name":"mpc_lag_rs-2","x":3.0,"y":4.0,"yaw":1.0}]}"#
+            r#"{"t":"others","list":[{"name":"mpc-2","x":3.0,"y":4.0,"yaw":1.0}]}"#
         );
         assert_eq!(Frame::from_text(&text), Ok(others));
         assert!(Frame::from_text(r#"{"t":"moon"}"#).is_err());
@@ -863,8 +1059,8 @@ mod tests {
             y: 0.0,
             yaw: 0.0,
         };
-        assert_eq!(car("mppi_lag-1").colour(), [0x3c, 0xb4, 0x4b]);
-        assert_eq!(car("mpc_lag_rs-4").colour(), [0xf5, 0x82, 0x31]);
+        assert_eq!(car("twin-1").colour(), [0x3c, 0xb4, 0x4b]);
+        assert_eq!(car("mpc-4").colour(), [0xf5, 0x82, 0x31]);
         assert_eq!(car("box").colour(), [0xa0, 0xa0, 0xa0]);
         assert_eq!(car("x-0").colour(), [0xa0, 0xa0, 0xa0]);
         assert_eq!(car("x-11").colour(), [0xa0, 0xa0, 0xa0]);
@@ -950,6 +1146,23 @@ mod tests {
             r#"{"t":"parts","list":[{"slot":"gps","part":"sim_gps","source":1}]}"#
         );
         assert_eq!(Frame::from_text(&text), Ok(parts));
+        let ahead = Frame::Ahead(Ahead {
+            look: "reacting".into(),
+            headline: "SLOWING".into(),
+            why: "person ahead".into(),
+            reason: "person".into(),
+            stop_m: Some(9.5),
+            trace: vec![[1.0, 2.0]],
+        });
+        let Wire::Text(text) = ahead.to_wire() else {
+            panic!("ahead is text");
+        };
+        assert_eq!(
+            text,
+            r#"{"t":"ahead","look":"reacting","headline":"SLOWING","why":"person ahead","reason":"person","stop_m":9.5,"trace":[[1.0,2.0]]}"#
+        );
+        assert_eq!(Frame::from_text(&text), Ok(ahead));
+        assert!(!Kind::Ahead.attached() && Kind::ALL.contains(&Kind::Ahead));
         let update = Frame::Update(serde_json::json!({"Gate": "OPEN"}));
         let Wire::Text(text) = update.to_wire() else {
             panic!("an update is text");

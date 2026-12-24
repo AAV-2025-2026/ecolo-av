@@ -174,9 +174,34 @@ pub struct Lanelet {
     pub speed_limit: Option<f64>,
     /// The rules that bind on this lanelet (stop signs, right of way).
     pub rules: Vec<Id>,
+    /// The street's name (a lane layer's `road`, Lanelet2's `name` tag), if any.
+    pub road: Option<String>,
+    /// What kind of way it is (a lane layer's `kind`): OpenStreetMap's `highway=` tag, or
+    /// [`PARKING_AISLE`] for a lot's aisle (`service=parking_aisle`), if any.
+    pub kind: Option<String>,
+}
+
+/// The `kind` of a lane along a parking lot's aisle (OpenStreetMap's
+/// `service=parking_aisle`). It is a lane on the map; the lane-centre planner leaves it to
+/// the lattice and takes the lanes from the lot's exit on (19 Dec, the lane layer's gate 2).
+pub const PARKING_AISLE: &str = "parking_aisle";
+
+/// A lanelet's kind from its tags: [`PARKING_AISLE`] for `service=parking_aisle`, else
+/// the `highway` tag, if any.
+fn kind_of(tags: &HashMap<String, String>) -> Option<String> {
+    if tags.get("service").map(String::as_str) == Some(PARKING_AISLE) {
+        return Some(PARKING_AISLE.to_string());
+    }
+    tags.get("highway").filter(|v| !v.is_empty()).cloned()
 }
 
 impl Lanelet {
+    /// Is it a lane along a parking lot's aisle ([`PARKING_AISLE`])?
+    #[must_use]
+    pub fn is_parking_aisle(&self) -> bool {
+        self.kind.as_deref() == Some(PARKING_AISLE)
+    }
+
     /// The centre line's length (m).
     #[must_use]
     pub fn length(&self) -> f64 {
@@ -307,6 +332,20 @@ pub struct LaneletMap {
     /// Every centre line's segments, in an R-tree (TODO 201): `nearest` looks at the few
     /// near a point, not every lanelet's whole line.
     index: rstar::RTree<Segment>,
+    /// Lanelet -> the lanes beside it, from a lane layer (`left_lane`, `right_lane`,
+    /// `opposite`); none from an `.osm`.
+    sides: BTreeMap<Id, Sides>,
+}
+
+/// The lanes beside a lane, as a lane layer links them ([`yaml::Lane`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Sides {
+    /// The lane on its left going the same way.
+    pub left_lane: Option<Id>,
+    /// The lane on its right going the same way.
+    pub right_lane: Option<Id>,
+    /// The lane beside it going the other way.
+    pub opposite: Option<Id>,
 }
 
 /// One segment of a lanelet's centre line, in the R-tree.
@@ -367,10 +406,93 @@ pub const TURN_ROUND_ANGLE: f64 = 150.0 * std::f64::consts::PI / 180.0;
 /// m: see [`TURN_ROUND_ANGLE`].
 pub const TURN_ROUND_SPAN: f64 = 15.0;
 
+mod import;
+mod lane_at;
 mod routing;
+pub mod validate;
+pub mod yaml;
+pub use import::Import;
+pub use lane_at::{LaneAt, EDGE_INSET};
 pub use routing::{Place, Route, LANE_CHANGE_LENGTH};
+pub use validate::{Checks, Level, Problem, Report};
+pub use yaml::{LaneLayer, LayerError, Paint};
 
 impl LaneletMap {
+    /// Each lane's centre between its painted lines, not its kerb: where one of a lane's
+    /// lines is a kerb, its own edge is [`EDGE_INSET`] inside it (where `lanes.yaml` paints
+    /// its edge line and [`LaneletMap::lane_at`] puts the soft bound), so the centre moves
+    /// half that away from the kerb. A lane with no kerb and an unpainted line (a join across
+    /// a junction) moves as the lanes before and after it do, eased from the one to the
+    /// other; a lane between two kerbs, or between painted lines, not at all. Then the index again. 19 Dec, the lane layer's gate 2: the
+    /// campus's lanes ran to the kerb, their centre 0.25 m nearer it than `lanes.yaml`'s,
+    /// and every goal set on `lanes.yaml`'s centre was eased 0.25 m sideways.
+    fn inset_at_kerbs(&mut self) {
+        let kerb = |line: Id| {
+            self.lines
+                .get(&line)
+                .is_some_and(|l| l.kind == LineKind::Curb)
+        };
+        let unpainted = |line: Id| {
+            self.lines
+                .get(&line)
+                .is_some_and(|l| l.kind == LineKind::Virtual)
+        };
+        let own: BTreeMap<Id, Option<f64>> = self
+            .lanelets
+            .values()
+            .map(|l| {
+                let shift = match (kerb(l.left), kerb(l.right)) {
+                    (false, true) => Some(0.5 * EDGE_INSET),
+                    (true, false) => Some(-0.5 * EDGE_INSET),
+                    (false, false) if unpainted(l.left) || unpainted(l.right) => None,
+                    _ => Some(0.0),
+                };
+                (l.id, shift)
+            })
+            .collect();
+        let mut before: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        for (&from, tos) in &self.next {
+            for &to in tos {
+                before.entry(to).or_default().push(from);
+            }
+        }
+        let mean = |ids: &[Id]| {
+            let known: Vec<f64> = ids
+                .iter()
+                .filter_map(|i| own.get(i).copied().flatten())
+                .collect();
+            (!known.is_empty()).then(|| known.iter().sum::<f64>() / known.len() as f64)
+        };
+        let shifts: BTreeMap<Id, (f64, f64)> = own
+            .iter()
+            .map(|(&id, &shift)| {
+                let ends = shift.map_or_else(
+                    || {
+                        let start = mean(before.get(&id).map_or(&[][..], Vec::as_slice));
+                        let end = mean(self.following(id));
+                        match (start, end) {
+                            (Some(a), Some(b)) => (a, b),
+                            (Some(a), None) => (a, a),
+                            (None, Some(b)) => (b, b),
+                            (None, None) => (0.0, 0.0),
+                        }
+                    },
+                    |s| (s, s),
+                );
+                (id, ends)
+            })
+            .collect();
+        for (id, (from, to)) in shifts {
+            if from.abs() < 1e-12 && to.abs() < 1e-12 {
+                continue;
+            }
+            if let Some(l) = self.lanelets.get_mut(&id) {
+                l.centre = shifted(&l.centre, from, to);
+            }
+        }
+        self.index = rstar::RTree::bulk_load(Segment::of(&self.lanelets));
+    }
+
     /// Read a Lanelet2 `.osm` file's text.
     ///
     /// # Errors
@@ -498,6 +620,8 @@ impl LaneletMap {
                             centre,
                             speed_limit,
                             rules: members("regulatory_element"),
+                            road: t.get("name").filter(|n| !n.is_empty()).cloned(),
+                            kind: kind_of(&t),
                         },
                     );
                 }
@@ -536,9 +660,10 @@ impl LaneletMap {
             next: BTreeMap::new(),
             beside: BTreeMap::new(),
             index: rstar::RTree::new(),
+            sides: BTreeMap::new(),
         };
-        map.index = rstar::RTree::bulk_load(Segment::of(&map.lanelets));
         map.link();
+        map.inset_at_kerbs();
         Ok(map)
     }
 
@@ -589,6 +714,28 @@ impl LaneletMap {
         }
     }
 
+    /// The map with only the lanelets `keep` says yes to: the others gone from the routing
+    /// graph (no follower, neighbour or side points at one) and from the index. The lines
+    /// and rules stay.
+    #[must_use]
+    pub fn retain(mut self, keep: impl Fn(&Lanelet) -> bool) -> Self {
+        self.lanelets.retain(|_, l| keep(l));
+        let kept = |id: &Id| self.lanelets.contains_key(id);
+        self.next.retain(|id, _| kept(id));
+        self.beside.retain(|id, _| kept(id));
+        self.sides.retain(|id, _| kept(id));
+        for ids in self.next.values_mut().chain(self.beside.values_mut()) {
+            ids.retain(|id| self.lanelets.contains_key(id));
+        }
+        for s in self.sides.values_mut() {
+            for side in [&mut s.left_lane, &mut s.right_lane, &mut s.opposite] {
+                *side = side.filter(|id| self.lanelets.contains_key(id));
+            }
+        }
+        self.index = rstar::RTree::bulk_load(Segment::of(&self.lanelets));
+        self
+    }
+
     /// Every lanelet.
     pub fn lanelets(&self) -> impl Iterator<Item = &Lanelet> {
         self.lanelets.values()
@@ -610,6 +757,17 @@ impl LaneletMap {
     #[must_use]
     pub fn rule(&self, id: Id) -> Option<&Rule> {
         self.rules.get(&id)
+    }
+
+    /// Every rule.
+    pub fn rules(&self) -> impl Iterator<Item = &Rule> {
+        self.rules.values()
+    }
+
+    /// The lanes beside lanelet `id` (a lane layer's links; none from an `.osm`).
+    #[must_use]
+    pub fn sides(&self, id: Id) -> Sides {
+        self.sides.get(&id).copied().unwrap_or_default()
     }
 
     /// The lines a screen draws: every lanelet's painted sides and every stop line, each
@@ -658,7 +816,7 @@ impl LaneletMap {
     /// lane ends and the next begins), the smaller id.
     #[must_use]
     pub fn nearest(&self, x: f64, y: f64) -> Option<Id> {
-        let mut near = self.index.nearest_neighbor_iter_with_distance_2(&[x, y]);
+        let mut near = self.index.nearest_neighbor_iter_with_distance_2([x, y]);
         let (first, best) = near.next()?;
         let tied = near.take_while(|&(_, d)| d <= best).map(|(s, _)| s.lanelet);
         tied.chain([first.lanelet]).min()
@@ -783,6 +941,31 @@ impl PartialOrd for Open {
 /// than the outer, so by length a point on one meets one further round on the other, and
 /// the middle wanders off the lane's own (2 Dec: the joins of `tools/campus_lanelet.py`,
 /// drawn in pairs, turn at the car's radius only paired).
+/// `centre` moved left (+) along its normal by `from` m at its start, `to` m at its end,
+/// linearly by length between (the steps before and after each point added: at a corner,
+/// its bisector).
+fn shifted(centre: &[Point], from: f64, to: f64) -> Vec<Point> {
+    let n = centre.len();
+    let total = line_length(centre).max(1e-9);
+    let mut walked = 0.0;
+    (0..n)
+        .map(|k| {
+            if k > 0 {
+                walked += centre[k - 1].distance(centre[k]);
+            }
+            let (a, b) = (centre[k.saturating_sub(1)], centre[(k + 1).min(n - 1)]);
+            let (dx, dy) = (b.x - a.x, b.y - a.y);
+            let l = dx.hypot(dy);
+            let p = centre[k];
+            if l < 1e-9 {
+                return p;
+            }
+            let shift = from + (to - from) * walked / total;
+            Point::new(p.x - shift * dy / l, p.y + shift * dx / l)
+        })
+        .collect()
+}
+
 fn centre_line(left: &[Point], right: &[Point]) -> Vec<Point> {
     let middle = |(a, b): (&Point, &Point)| Point::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
     if drawn_across(left, right) {
@@ -871,6 +1054,28 @@ fn resample(line: &[Point], n: usize) -> Vec<Point> {
     out
 }
 
+/// The point of a line nearest `p`; `None` for an empty line.
+fn nearest_on(line: &[Point], p: Point) -> Option<Point> {
+    match line {
+        [] => None,
+        [only] => Some(*only),
+        _ => line
+            .windows(2)
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                let span = dx * dx + dy * dy;
+                let t = if span > 0.0 {
+                    (((p.x - a.x) * dx + (p.y - a.y) * dy) / span).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                Point::new(a.x + t * dx, a.y + t * dy)
+            })
+            .min_by(|a, b| p.distance(*a).total_cmp(&p.distance(*b))),
+    }
+}
+
 /// The shortest distance from `p` to a line.
 fn distance_to_line(p: Point, line: &[Point]) -> f64 {
     match line {
@@ -895,3 +1100,5 @@ fn distance_to_line(p: Point, line: &[Point]) -> f64 {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_layer;

@@ -13,6 +13,8 @@
 //! sim_cameras --poses p.csv --save D  # one picture per camera at each x,y,yaw line, then stop
 //!                                     # (tools/lane_data.py: the learned lane finder's data)
 //! sim_cameras --image-topic front_left=/x/image_raw  # its picture elsewhere (faults)
+//! sim_cameras --camera-rate rear=5 --camera-mount-error front_left=0,0,0,0,0,0.05
+//!                                   # a car file's camera slot (RavenBody step 9)
 //! sim_cameras --software              # a software renderer only (lavapipe), even beside a GPU
 //! sim_cameras --graphics simple       # plain colours, flat sky (default in software; pretty on a GPU)
 //! sim_cameras --graphics pretty       # grass blades too (TODO 280); --grass off: none
@@ -33,6 +35,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+use camera_core::rig::Hz;
 use camera_core::{world, Cameras, Frame, Pose, Rig, SimWorld};
 use camera_core::{SeasonChoice, SunTime};
 use sim_cameras::{Adapter, BevyRenderer, Graphics, Grass, Looks, Sky};
@@ -55,6 +58,21 @@ enum PoseSource {
     Script,
     /// /vehicle/sim/truth, on the simulator's clock.
     Truth,
+    /// /vehicle/sim/sprung, the sprung body (the simulator's `body_springs`), on its clock.
+    Sprung,
+}
+
+impl PoseSource {
+    /// The simulator's topic it reads, if any.
+    fn topic(self) -> Option<&'static str> {
+        match self {
+            PoseSource::Script => None,
+            // base_link, on the ground.
+            PoseSource::Truth => Some("/vehicle/sim/truth"),
+            // The sprung body (body_springs:=true): the cameras ride it.
+            PoseSource::Sprung => Some("/vehicle/sim/sprung"),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -71,6 +89,10 @@ struct Options {
     world: Option<PathBuf>,
     models: Vec<PathBuf>,
     topics: Vec<(String, String)>,
+    /// A car file's camera slot (RavenBody step 9): each camera's rate, Hz.
+    rates: Vec<(String, f64)>,
+    /// ...and where it really sits off its mount: x, y, z (m), roll, pitch, yaw (rad).
+    mount_errors: Vec<(String, [f64; 6])>,
     at: Option<[f64; 3]>,
     /// A file of `x,y,yaw` lines: draw each pose once, save, and stop.
     poses: Option<PathBuf>,
@@ -100,6 +122,8 @@ impl Options {
             world: None,
             models: Vec::new(),
             topics: Vec::new(),
+            rates: Vec::new(),
+            mount_errors: Vec::new(),
             at: None,
             poses: None,
             adapter: Adapter::Any,
@@ -119,7 +143,8 @@ impl Options {
                     o.pose = match value("--pose")?.as_str() {
                         "script" => PoseSource::Script,
                         "truth" => PoseSource::Truth,
-                        other => return Err(format!("--pose {other}: script or truth")),
+                        "sprung" => PoseSource::Sprung,
+                        other => return Err(format!("--pose {other}: script, truth or sprung")),
                     }
                 }
                 "--ros" => o.ros = true,
@@ -153,6 +178,24 @@ impl Options {
                         .filter(|p| !p.is_empty())
                         .map(PathBuf::from),
                 ),
+                "--camera-rate" => {
+                    let v = value("--camera-rate")?;
+                    let (name, hz) = v
+                        .split_once('=')
+                        .ok_or(format!("--camera-rate {v}: camera=HZ"))?;
+                    o.rates.push((name.to_owned(), number(hz)?));
+                }
+                "--camera-mount-error" => {
+                    let v = value("--camera-mount-error")?;
+                    let bad = || format!("--camera-mount-error {v}: camera=x,y,z,roll,pitch,yaw");
+                    let (name, six) = v.split_once('=').ok_or_else(bad)?;
+                    let numbers = six
+                        .split(',')
+                        .map(number)
+                        .collect::<Result<Vec<f64>, _>>()?;
+                    let six: [f64; 6] = numbers.try_into().map_err(|_| bad())?;
+                    o.mount_errors.push((name.to_owned(), six));
+                }
                 "--image-topic" => {
                     let v = value("--image-topic")?;
                     let (name, topic) = v
@@ -188,15 +231,15 @@ impl Options {
         if o.poses.is_some() && (o.ros || o.save.is_none()) {
             return Err("--poses needs --save DIR, and no --ros".into());
         }
-        if o.pose == PoseSource::Truth && !o.ros {
-            return Err("--pose truth needs --ros".into());
+        if o.pose.topic().is_some() && !o.ros {
+            return Err("--pose truth and sprung need --ros".into());
         }
         Ok(o)
     }
 }
 
-const USAGE: &str = "sim_cameras [--ros] [--pose script|truth] [--seconds S] \
-[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM|HH:MM]";
+const USAGE: &str = "sim_cameras [--ros] [--pose script|truth|sprung] [--seconds S] \
+[--cameras front_left,front_right,rear,chase] [--save DIR] [--speed M/S] [--from X] [--plain-sign] [--bench N] [--at X,Y,YAW] [--poses FILE] [--world FILE.sdf] [--models DIR:DIR] [--image-topic camera=/topic] [--camera-rate camera=HZ] [--camera-mount-error camera=x,y,z,roll,pitch,yaw] [--software] [--graphics auto|simple|pretty] [--grass off|full|light] [--season auto|christmas|none] [--sun-time YYYY-MM-DDTHH:MM|HH:MM]";
 
 fn number(s: &str) -> Result<f64, String> {
     s.parse().map_err(|e| format!("{s}: {e}"))
@@ -259,6 +302,17 @@ fn run(o: &Options) -> Result<(), String> {
             .ok_or(format!("--image-topic: no camera called {name}"))?;
         spec.image_override = Some(topic.clone());
     }
+    // A car file's camera slot (RavenBody step 9): rates, and mounts moved by their error.
+    for (name, hz) in &o.rates {
+        let rate = Hz::new(*hz).map_err(|e| format!("--camera-rate {name}: {e}"))?;
+        rig.set_rate(name, rate)
+            .map_err(|e| format!("--camera-rate: {e}"))?;
+    }
+    for (name, e) in &o.mount_errors {
+        let error = Pose::from_xyz_rpy([e[0], e[1], e[2]], [e[3], e[4], e[5]]);
+        rig.move_mount(name, &error)
+            .map_err(|e| format!("--camera-mount-error: {e}"))?;
+    }
     let world = match &o.world {
         Some(path) => sdf_world(path, &o.models)?,
         None => test_world(o.plain_sign),
@@ -314,8 +368,14 @@ fn sdf_world(path: &Path, models: &[PathBuf]) -> Result<SimWorld, String> {
         core.shapes.len()
     );
     let mut world = SimWorld::from_core(&core);
-    // The lane map beside the world (maps/campus/lanes.yaml): the pretty pictures' paint.
-    let lanes = path.with_file_name("lanes.yaml");
+    // The lane map beside the world (maps/campus/lanes.yaml, or the world's own:
+    // worlds/road.lanes.yaml beside road.sdf): the pretty pictures' paint.
+    let own = path
+        .file_stem()
+        .map(|stem| path.with_file_name(format!("{}.lanes.yaml", stem.to_string_lossy())));
+    let lanes = own
+        .filter(|p| p.is_file())
+        .unwrap_or_else(|| path.with_file_name("lanes.yaml"));
     if let Ok(text) = std::fs::read_to_string(&lanes) {
         match camera_core::paint::from_lanes_yaml(&text) {
             Ok(marks) => world.markings = marks,
@@ -390,8 +450,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
 
     #[cfg(feature = "ros")]
     let (out, truth, entities, entity_poses) = if o.ros {
-        let (out, (rx, placed, poses)) =
-            ros::RosOut::start(cameras.rig(), o.pose == PoseSource::Truth)?;
+        let (out, (rx, placed, poses)) = ros::RosOut::start(cameras.rig(), o.pose.topic())?;
         (Some(out), Some(rx), Some(placed), Some(poses))
     } else {
         (None, None, None, None)
@@ -435,7 +494,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
                 };
                 (wall, car)
             }
-            PoseSource::Truth => {
+            PoseSource::Truth | PoseSource::Sprung => {
                 #[cfg(feature = "ros")]
                 {
                     let rx = truth.as_ref().ok_or("no truth subscription")?;
@@ -448,7 +507,7 @@ fn run_in(o: &Options, rig: Rig, world: &SimWorld, dirs: &[PathBuf]) -> Result<(
                     }
                 }
                 #[cfg(not(feature = "ros"))]
-                unreachable!("--pose truth needs --ros")
+                unreachable!("--pose truth and sprung need --ros")
             }
         };
         #[cfg(feature = "ros")]

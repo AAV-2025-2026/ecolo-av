@@ -2,10 +2,8 @@
 
 from pathlib import Path
 import re
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import car_day_check as cdc  # noqa: E402
+import car_day_check as cdc
 
 ROOT = Path(__file__).resolve().parents[2]
 HEAD = 'f5730bef0123456789abcdef0123456789abcdef'
@@ -92,10 +90,10 @@ def test_an_old_kit_says_what_is_old():
 
 
 def test_a_kit_without_the_campus_says_which_command_makes_it():
-    maps = [name for name in cdc.KIT_MAPS if name != 'carla/carleton.osm']
+    maps = [name for name in cdc.KIT_MAPS if name != 'osm/carleton.osm']
     line = cdc.kit_line(KIT, HEAD, 'ef172a1478b0', ['rf-detr-nano.pth'], maps)
     assert line.status == 'MISSING'
-    assert 'carla/carleton.osm' in line.detail and 'get carla-osm' in line.detail
+    assert 'osm/carleton.osm' in line.detail and 'get campus-osm' in line.detail
     # The kit's script copies the same files this check looks for.
     kit = (Path(cdc.__file__).parent / 'car_kit.sh').read_text()
     assert all(f'maps/{name}' in kit for name in cdc.KIT_MAPS)
@@ -177,15 +175,24 @@ def test_the_build_script_writes_the_keys_the_check_reads():
 
 
 def test_esp_tools_need_all_three(tmp_path):
-    line = cdc.check_esp_tools(tmp_path, 'stable-aarch64-apple-darwin\nesp\n')
+    line = cdc.check_esp_tools(tmp_path, 'stable-aarch64-apple-darwin\nesp-1.100.0.0\n')
     assert line.status == 'MISSING'
     (tmp_path / 'vendor/esp').mkdir(parents=True)
     (tmp_path / 'vendor/esp/export-esp.sh').write_text('')
     (tmp_path / 'vendor/cargo-tools/bin').mkdir(parents=True)
     (tmp_path / 'vendor/cargo-tools/bin/espflash').write_text('')
-    assert cdc.check_esp_tools(tmp_path, 'stable\nesp\n').status == 'OK'
-    assert cdc.check_esp_tools(tmp_path, 'stable\nespresso\n').status == 'MISSING'
+    toolchain = tmp_path / cdc.ESP_TOOLCHAIN_FILE
+    toolchain.parent.mkdir(parents=True)
+    toolchain.write_text('[toolchain]\nchannel = "esp-1.100.0.0"\n')
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp-1.100.0.0\n').status == 'OK'
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp-1.100.0.0 (active)\n').status == 'OK'
+    # An older Xtensa Rust under another name isn't the one the board asks for.
+    assert cdc.check_esp_tools(tmp_path, 'stable\nesp\n').status == 'MISSING'
     assert cdc.check_esp_tools(tmp_path, None).status == 'MISSING'
+
+
+def test_esp_toolchain_is_the_boards():
+    assert cdc.esp_toolchain(cdc.ROOT).startswith('esp-')
 
 
 def test_secrets_are_compared_never_shown():

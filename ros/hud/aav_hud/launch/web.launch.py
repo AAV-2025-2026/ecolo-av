@@ -6,6 +6,9 @@ The Orin's web page (aav_hud's `aav_web`): no window; read only unless drive:=tr
   ros2 launch aav_hud web.launch.py profile:=virtual esp32:=ws://127.0.0.1:8766/ws
   ros2 launch aav_hud web.launch.py drive:=true              the Drive tab sends (D1)
   ros2 launch aav_hud web.launch.py parts:=true              the Parts tab's swaps
+  ros2 launch aav_hud web.launch.py lab:=maps/scenes/lab stands:=true   the Places tab's Lab
+  ros2 launch aav_hud web.launch.py places:=~/aav hall:=true   the Places tab's Hall, Lot, Campus
+      [preroll:=true]   the record strip keeps the last minute before REC
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views views_assets:=~/aav/maps/campus
   ros2 launch aav_hud web.launch.py views:=~/aav/web-views maps:=~/aav/maps   chunks streamed
   ros2 launch aav_hud web.launch.py domains:=42,61-80             the car picker: these too
@@ -26,6 +29,18 @@ views_assets: the campus model's files for it (maps/campus). Read only: /ws/view
 maps: the folder of maps (~/aav/maps, each map a folder with chunks/), off by default
 (empty): /api/maps and /maps/, the chunks streamed round the camera (the screens in the
 browser, step 3); the views use it when it answers, else views_assets as before.
+
+lab: the Places tab's Lab page (the car on stands), off by default (empty): the scene's
+folder (maps/scenes/lab). It writes the steering calibration request (limp, jog), the pedal
+pulses (the buttons slot, held, 0.3 m/s for at most 2 s) and the room's scene.yaml there.
+stands:=true: a person says the wheels are off the ground (the pedals may send on REAL).
+
+places: the Places tab's Hall, Lot and Campus pages, off by default (empty): the repository's
+folder, where their tools run (tools/record.sh, tools/map_area.py, tools/course_run.py), one at
+a time, each in its own process group. The hall's scene is places/maps/scenes/<hall_scene>
+(hall). It writes the hall's held moves (the buttons slot, held: 0.3 m/s straight, or up to
+0.5 m/s and down) and AMCL's start (/localization/amcl/initial_pose). hall:=true: the car is in
+the hall, on the ground, spotters out (the held moves may send on REAL).
 
 ladder: the Tests tab, off by default (empty): the repository's folder, for the test
 ladder's results (tools/ladder.py). Read only here: no launch file can turn its Run on.
@@ -57,7 +72,9 @@ from launch_ros.actions import Node
 
 def web_node(context):
     """Make the node; the address, the profile and the ESP32 are its arguments."""
-    arg = lambda name: LaunchConfiguration(name).perform(context).strip()  # noqa: E731
+    def arg(name):
+        return LaunchConfiguration(name).perform(context).strip()
+
     arguments = ['--bind', arg('bind'), '--port', arg('port'), '--profile', arg('profile')]
     if arg('esp32'):
         arguments += ['--esp32', arg('esp32')]
@@ -73,6 +90,17 @@ def web_node(context):
             arguments += ['--views-assets', os.path.expanduser(arg('views_assets'))]
         if arg('maps'):
             arguments += ['--maps', os.path.expanduser(arg('maps'))]
+    if arg('lab'):
+        arguments += ['--lab', os.path.abspath(os.path.expanduser(arg('lab')))]
+        if arg('stands').lower() == 'true':
+            arguments.append('--stands')
+    if arg('places'):
+        arguments += ['--places', os.path.abspath(os.path.expanduser(arg('places'))),
+                      '--hall-scene', arg('hall_scene')]
+        if arg('hall').lower() == 'true':
+            arguments.append('--hall')
+        if arg('preroll').lower() == 'true':
+            arguments.append('--preroll')
     if arg('ladder'):
         # Read only, always: --ladder-run is for a laptop (pixi run tests-page).
         arguments += ['--ladder', os.path.expanduser(arg('ladder'))]
@@ -125,6 +153,25 @@ def generate_launch_description():
         DeclareLaunchArgument('maps', default_value='',
                               description='The folder of maps (each with chunks/), streamed '
                                           'chunk by chunk to the Views tab. Empty: none'),
+        DeclareLaunchArgument('lab', default_value='',
+                              description="The Places tab's Lab page: the scene's folder "
+                                          '(maps/scenes/lab). Empty: off'),
+        DeclareLaunchArgument('stands', default_value='false',
+                              description='true: the wheels are off the ground (the Lab '
+                                          "page's pedals may send on the real car)"),
+        DeclareLaunchArgument('places', default_value='',
+                              description="The Places tab's Hall, Lot and Campus: the "
+                                          "repository's folder, where their tools run. Empty: "
+                                          'off'),
+        DeclareLaunchArgument('hall', default_value='false',
+                              description='true: the car is in the hall, on the ground (the '
+                                          "Hall's held moves may send on the real car)"),
+        DeclareLaunchArgument('hall_scene', default_value='hall',
+                              description="The hall's scene: maps/scenes/<this>"),
+        DeclareLaunchArgument('preroll', default_value='false',
+                              description='true (with places:=): the record strip keeps the '
+                                          'last minute before REC (two snapshot recorders, '
+                                          'about 320 MB of memory)'),
         DeclareLaunchArgument('ladder', default_value='',
                               description="The Tests tab, read only: the repository's folder, "
                                           'whose tools/ladder.py gives the results. Empty: off'),

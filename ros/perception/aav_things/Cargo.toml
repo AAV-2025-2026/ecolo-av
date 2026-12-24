@@ -1,0 +1,47 @@
+[workspace]
+resolver = "2"
+# things-core: the grouping, the tracker, the saved map as background, the clouds waiting
+#   for TF, the names from the cameras, the looks. No ROS (aav_things' Python modules,
+#   ported):
+#   cargo test -p things-core
+# things-node: the ROS node (rclrs), binary `things`. colcon builds it through
+#   CMakeLists.txt.
+# scene-core: a still place (the Lab's room) recorded in passes and baked; the things
+#   node drops cubes on it (background_scene), the Orin's web page records and bakes it.
+#   No ROS, no dependencies: cargo test -p scene-core
+members = ["crates/things-core", "crates/things-node", "crates/scene-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "TODO"
+publish = false
+
+# The vectors test runs long tracks: build it optimised.
+[profile.test]
+opt-level = 3
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+# rclrs 0.8.0 and one fix, from Ben's fork, until ros2-rust releases it: a wait rcl_wait
+# ends early waits again (issue 741; docs/languages.md, "rclrs from Ben's fork"). Every
+# workspace that builds rclrs has this block, the same rev: tools/tests/test_rclrs_patch.py.
+[patch.crates-io]
+rclrs = { git = "https://github.com/zander1976/ros2_rust", rev = "a3aedca26f26486b571657f0537dbc8712952c11" }
+
+# A panic ends the program at once, loudly (its message on stderr): the watchdogs see it
+# gone and stop the car (navigation's nodes respawn). Never a node living on with a dead
+# thread (Ben, 22 Dec; rclrs #613).
+[profile.release]
+panic = "abort"

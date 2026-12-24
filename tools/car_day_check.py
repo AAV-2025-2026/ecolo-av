@@ -23,11 +23,14 @@ import shutil
 import subprocess
 import sys
 import time
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 GITHUB = 'https://github.com/AAV-2025-2026/ecolo-av.git'
 CAR_DAY = 'car-day'                 # pixi run car-day-build writes here; git ignores it
 ESP32_DIR = f'{CAR_DAY}/esp32'
+# The board's Xtensa Rust, named by its version (pixi run esp tools installs it).
+ESP_TOOLCHAIN_FILE = 'firmware/spine/boards/esp32-umod/rust-toolchain.toml'
 FIRMWARES = {                       # what car-day-build saves, and what each is for
     'spine-esp32-umod-v2.elf': 'Rust, version 2 frames (the heartbeat; the default)',
     'spine-esp32-umod-v1.elf': 'Rust, the 13-byte frames (link-v1)',
@@ -167,7 +170,7 @@ KIT_MAPS = {'streets/ottawa.pmtiles': 'pixi run get street-map',
             'places/ottawa.db': 'pixi run get places',
             'campus/lanes.yaml': 'pixi run campus',
             'campus/place.yaml': 'pixi run campus',
-            'carla/carleton.osm': 'pixi run get carla-osm'}
+            'osm/carleton.osm': 'pixi run get campus-osm'}
 
 
 def kit_line(kit_txt, head, lock_hash, kit_models, kit_maps=tuple(KIT_MAPS)):
@@ -356,11 +359,22 @@ def check_firmware(root):
                           tree_id(root, LEGACY))
 
 
+def esp_toolchain(root):
+    """Return the Xtensa Rust toolchain the ESP32 board names (rust-toolchain.toml), or None."""
+    try:
+        text = (root / ESP_TOOLCHAIN_FILE).read_text()
+        return tomllib.loads(text)['toolchain']['channel']
+    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        return None
+
+
 def check_esp_tools(root, toolchains):
     """toolchains: `rustup toolchain list`'s output, or None without rustup."""
+    name = esp_toolchain(root)
+    installed = [line.split()[0] for line in (toolchains or '').splitlines() if line.strip()]
     have = [(root / 'vendor/esp/export-esp.sh').is_file(),
             (root / 'vendor/cargo-tools/bin/espflash').is_file(),
-            bool(toolchains and re.search(r'^esp( |$)', toolchains, re.M))]
+            name is not None and name in installed]
     if all(have):
         return Line('OK', 'ESP32 tools', 'Xtensa Rust, espflash (vendor/esp, '
                     'vendor/cargo-tools)')

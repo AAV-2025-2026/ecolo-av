@@ -14,12 +14,15 @@ map-core = { path = "../map-core", default-features = false }
 # with its tests. No ROS, no dependencies of its own.
 radar-clustering = { path = "../../../../perception/aav_radar_clusters/crates/radar-clustering" }
 # NDT's map file (key M): aav_ndt's own PCD reader, with its tests. Brings nalgebra.
-ndt-core = { path = "../../../../localization/aav_ndt/crates/ndt-core" }
+ndt-core = { path = "../../../../pose/aav_ndt/crates/ndt-core" }
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 thiserror = "2"
 
 [features]
 # wire: serde on the debug screen's news (state::Update and what it carries), for aav_web's
 #   `update` frame (the screens in the browser, step 4). Off by default.
 wire = ["hud-core/wire", "map-core/wire"]
+
+[lints]
+workspace = true

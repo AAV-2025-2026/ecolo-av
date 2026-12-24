@@ -38,7 +38,7 @@ On top, the same rungs run with one part swapped, to compare algorithms:
 | Compare | On rungs | Scored by |
 |---|---|---|
 | Path followers: MPPI, MPC, pure pursuit | 4 to 6 | metres off the plan, sway, time |
-| Planners: lattice, diffusion | 4 to 6 | the path's length and turns, how often the guard refuses |
+| Planners: the lattice, Hybrid-A*, the lane's centre | 4 to 6 | the path's length and turns |
 | With and without the MPC's barriers and the safety filter | 5, 6 | least gap, who stopped the car |
 
 ## 2. One software, two worlds, and both at once
@@ -132,7 +132,7 @@ a consinstent map between all 3." (TODO 288)
 
 | Command | What it does now (26 Nov) |
 |---|---|
-| `pixi run virtualcar` | `sim.launch.py setup:=car`: everything the car provides, no windows. Carleton's campus (`world:=campus`), the ESP32 stand-in, the Motor Pi's bridge, the Orin's stack with the stop-sign detector (`perception:=true detector_impl:=rust`). A named set-up (`aav_description` `setups.py`), not a new default: with no `setup:=` the launch file keeps `world:=empty esp32:=false perception:=false`, so `sim-check`, `car-test --sim`, `dry-run`, `measure` and the launch tests start what they did. A switch by hand wins. `pixi run sim` is its old name |
+| `pixi run virtualcar` | `sim.launch.py setup:=car`: everything the car provides, no windows. Carleton's campus (`world:=campus`), the ESP32 stand-in, the Motor Pi's bridge, the Orin's stack with the stop-sign detector (`perception:=true detector_impl:=rust`). A named set-up (`aav_description` `setups.py`), not a new default: with no `setup:=` the launch file keeps `world:=empty esp32:=false perception:=false`, so `sim-check`, `car-test --sim`, `dry-run`, `measure` and the launch tests start what they did. A switch by hand wins. Its old name, `sim`, went on 13 Dec |
 | `pixi run ravensim` | the world view (window 4) on the running virtual car: no simulator of its own. It asks the simulator which world it runs and draws that world's maps |
 | `pixi run screens` | the HUD and the map window, each in its own process group; `--sim`, `--car` or asks `/system/source`. The virtual car's world view is `ravensim`'s (`--only world` opens one here). The real car is only watched: the world view `--watch`, the map without its hardware page, no HUD |
 | `pixi run ladder` | the tests window (window 3). Any word after it is the text tool: `ladder table`, `ladder next`, `ladder run 1` |
@@ -158,7 +158,7 @@ One chapter a layer, the same five parts each, filled from the rungs' results:
 | Sensors | S |
 | Localization and mapping | S, 4 |
 | Perception | 7, 8 |
-| Planning | 4 to 6, lattice against diffusion |
+| Planning | 4 to 6, the planners compared |
 | Following | 4 to 6, the followers compared |
 | Behaviour | 9 |
 | Safety | 1 (the faults), 5, 6 |

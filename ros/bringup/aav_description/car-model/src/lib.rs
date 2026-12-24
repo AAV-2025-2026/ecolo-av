@@ -35,6 +35,8 @@ use std::collections::VecDeque;
 use std::fmt;
 use std::path::Path;
 
+pub mod springs;
+
 use serde::Deserialize;
 pub use spine_core::speed_loop::{SpeedLoop, SpeedLoopConfig, SpeedLoopProfile};
 
@@ -109,7 +111,7 @@ pub enum ConfigError {
     /// The file couldn't be opened or read.
     Read(std::io::Error),
     /// It isn't the YAML expected: a `vehicle:` with `wheelbase` and `max_steering_angle`.
-    Yaml(serde_yaml_ng::Error),
+    Yaml(serde_saphyr::Error),
 }
 
 impl fmt::Display for ConfigError {
@@ -164,7 +166,7 @@ impl ActuatorConfig {
     ///
     /// [`ConfigError::Yaml`] if it isn't the YAML expected.
     pub fn from_vehicle_yaml_str(text: &str) -> Result<Self, ConfigError> {
-        let file: VehicleFile = serde_yaml_ng::from_str(text).map_err(ConfigError::Yaml)?;
+        let file: VehicleFile = serde_saphyr::from_str(text).map_err(ConfigError::Yaml)?;
         let base = file.actuators.unwrap_or_default();
         Ok(ActuatorConfig {
             max_steering: file.vehicle.max_steering_angle,
@@ -295,11 +297,18 @@ pub fn delay_steps(dead_time: f64, dt: f64) -> usize {
 
 /// Push `value` into a delay line; return what comes out now: the value pushed `steps`
 /// steps ago, or `rest` until the line is that long. A longer line (dt grew) drops its
-/// oldest values.
+/// oldest values; a shorter one (dt shrank, so one step more) repeats its oldest, never
+/// `rest` again: a dt jittering round a step's edge (0.05 s at 50 Hz, 19 Dec) put `rest`,
+/// a released pedal, into the brake every few ticks.
 pub fn delay(line: &mut VecDeque<f64>, value: f64, steps: usize, rest: f64) -> f64 {
     if steps == 0 {
         line.clear();
         return value;
+    }
+    // A new line starts full of `rest`; a short one is filled with its oldest.
+    let fill = line.front().copied().unwrap_or(rest);
+    while line.len() < steps {
+        line.push_front(fill);
     }
     line.push_back(value);
     if line.len() > steps {
@@ -466,6 +475,18 @@ mod tests {
         let mut long = VecDeque::from([1.0, 2.0, 3.0]);
         assert_eq!(delay(&mut long, 4.0, 1, 0.0), 3.0);
         assert_eq!(long, VecDeque::from([4.0]));
+    }
+
+    #[test]
+    fn a_jittering_dt_never_lets_the_rest_back_in() {
+        // 0.05 s at a 50 Hz tick that wobbles: 2 steps, then 3, then 2... (19 Dec: the
+        // brake read 0 every few ticks, its level a saw-tooth under a held 0.3).
+        let mut line = VecDeque::new();
+        let outs: Vec<f64> = (0..40)
+            .map(|k| delay(&mut line, 0.3, if k % 3 == 0 { 3 } else { 2 }, 0.0))
+            .collect();
+        assert!(outs[..2].iter().all(|v| *v == 0.0), "{outs:?}");
+        assert!(outs[3..].iter().all(|v| *v == 0.3), "{outs:?}");
     }
 
     #[test]

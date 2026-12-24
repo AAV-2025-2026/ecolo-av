@@ -10,23 +10,37 @@ touching the others.
 
 ## The parts by name
 
-Seven parts on the car, two around it (Ben, 9 Dec). A Raven name marks a part you could
-swap out whole; anything smaller has a plain name inside its part. Package names don't
-follow yet.
+Seven parts on the car, two around it (Ben, 9 Dec; RavenSim became RavenBody on 14 Dec).
+A Raven name marks a part you could swap out whole; anything smaller has a plain name
+inside its part. Each part has its own page: its job, a picture, its topics, its packages,
+its defaults and challengers, and what is tested. The folders under `ros/` follow the
+parts (13 Dec): `perception`, `pose`, `plan`, `control`, `safety`, `spine`, `sim`, `hud`
+and `view`, beside `sensors`, `inputs`, `bringup` and `interfaces`
+([ros/README.md](../ros/README.md)).
+
+```text
+ sensors ─▶ RavenPerception ─┐
+         ─▶ RavenPose ───────┼─▶ RavenPlan ─▶ RavenControl (ego) ─▶ RavenSpine   (the real car)
+            RavenWorld ──────┘                    ▲    │        └▶ RavenBody (a virtual car)
+                                       RavenSafety: the locks round it all
+ RavenView watches every part, from outside
+```
 
 | Part | What it does | Inside it |
 |---|---|---|
-| RavenPerception | what's around the car | lidar, cameras, radar, the lane finder, the things tracker |
-| RavenPose | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
-| RavenWorld | the map | tiles (the file format), lanes, mapping, online and offline SLAM |
-| RavenPlan | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
-| RavenControl | how to move | MPC, MPPI; then `ego` turns it into steering, throttle and brake; the car model (Ackermann, lags) |
-| RavenSafety | keeps it safe; never swapped | the command mux, the safety filter, the locks, the watchdogs |
-| RavenSpine | the hardware | the ESP32 firmware, the boards, CAN |
-| RavenSim *(around the car)* | the truth for virtual cars | physics, virtual sensors |
-| RavenView *(around the car)* | every screen | browser views, the HUD |
+| [RavenPerception](arch-perception.md) | what's around the car | lidar, cameras, radar, the lane finder, the things tracker |
+| [RavenPose](arch-pose.md) | where the car is | IMU, wheels, GPS, NDT, the two EKFs; RTK next |
+| [RavenWorld](arch-world.md) | the map | tiles (RavenTiles), lanes, maps from drives, the bakes |
+| [RavenPlan](arch-plan.md) | what to do, in three layers | **route** (which roads), **rules** (stop, yield, pass: behaviour), **path and speed** near the car, with its costmap |
+| [RavenControl](arch-control.md) | how to move | the MPC (the one follower), the command limiter; then `ego`, the command point; the car model |
+| [RavenSafety](arch-safety.md) | keeps it safe; **never swapped** | the command mux and its locks, the sensor and output muxes, the watchdog, the e-stop, the stop zone |
+| [RavenSpine](arch-spine.md) | the hardware | the ESP32 firmware, the spine bridge, `aav.dbc` |
+| [RavenBody](arch-virtual.md) *(around the car)* | a virtual car's body, or a robot's or a drone's (17 Dec) | physics, virtual sensors (the program: Ravensim) |
+| [RavenView](arch-view.md) *(around the car)* | every screen | the HUD, the web page, the developer window, the world sim |
 
-The digital twin is RavenWorld, RavenSim and RavenView together, with each car's live data.
+Two more pages tie them together: [The real car = the virtual car](arch-real-and-virtual.md)
+(ego + RavenSpine against ego + RavenBody; RavenState) and
+[One world: peers and maps](arch-one-world.md).
 
 ## Many cars, one world: seen from outside, never inside
 
@@ -49,6 +63,8 @@ aren't ours. Each car has its own ROS network (its domain), which keeps them apa
 virtual car's simulator gets the other cars' bodies, to draw for its lidar and cameras, and
 nothing else. The names, colours and lines are for the people watching, in RavenView; there
 you can also open **one** car and look at everything inside it, to debug it.
+
+How the cars share the world, and the maps they all read: [One world: peers and maps](arch-one-world.md).
 
 ## 1. Sensors: raw data
 
@@ -80,9 +96,9 @@ it without changing anything downstream.
   top of `ekf_local`'s `odom → base_link`. Chained together, they give the car's true
   position, and the local estimate stays smooth.
 
-Three more localizers run **beside** the EKFs as trials, off by default ([Trials](trials.md)):
-NDT on a saved lidar map (`aav_ndt`, `ndt:=true`; into `ekf_global` with `ndt_ekf:=true`),
-KISS-ICP lidar odometry (`kiss_icp:=true`) and AMCL (`amcl:=true`).
+Two more localizers run **beside** the EKFs as trials, off by default ([Trials](trials.md)):
+NDT on a saved lidar map (`aav_ndt`, `ndt:=true`; into `ekf_global` with `ndt_ekf:=true`)
+and AMCL (`amcl:=true`). KISS-ICP lidar odometry went on 13 Dec.
 
 ## 3. Drivers propose, the mux picks
 
@@ -123,12 +139,13 @@ level of [the league](league.md), with challengers beside the champion
 | Step | Ours | Other choices |
 |---|---|---|
 | Which roads | none: a goal on the map | street routes (Valhalla) or the campus's road graph, `aav_routes` |
-| The rules: slow, stop, wait | the behaviour planner, `aav_behaviour_rs` ([Stopping](stopping.md)), in `stack:=ours` | `behaviour:=false` |
+| The rules: slow, stop, wait | the behaviour planner, `aav_behaviour` ([Stopping](stopping.md)), in `stack:=ours` | `behaviour:=false` |
 | Plan, follow, replan, recover | `aav_navigator` | |
 | Where may I go | `aav_costmap` | |
-| The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid_rs`), the lane's centre (`path:=lane`), the diffusion planner (`planner:=diffusion`) |
-| Steer along it | `aav_mppi_lag` | the one MPC, `mpc_lag_rs` (`tracker:=`) |
-| Smooth the command | `aav_smoother` | |
+| The path | `aav_planner` (Nav2's lattice in Rust) | Hybrid-A* (`path:=hybrid`), the lane's centre (`path:=lane`) |
+| Round the path's corners (**path rounding**) | the planner's plan smoothing | |
+| Steer along it | `aav_mpc`, the one MPC (since 13 Dec), with **follow-smoothing** (its reference averaged over ±2 m) | none (MPPI removed 15 Dec, git tag `save/mppi-2026-12-15`) |
+| Limit the command (**command limiter**) | `aav_smoother` | |
 | Stop for what is ahead | `aav_stop_zone` | |
 
 ## 4. ego: the car's brain
@@ -153,9 +170,9 @@ files hand them to every part that needs them.
 |---|---|
 | ego | the wheelbase and steering limit, for the bicycle model |
 | URDF (`robot_state_publisher`) | where each sensor sits |
-| Navigation (costmaps, planner, mppi_lag, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
+| Navigation (costmaps, planner, mpc, stop zone) | the footprint, and the tightest turn: wheelbase ÷ tan(max steer) = 2.86 m |
 | `turtlesim_adapter`, `sim_adapter` | the wheelbase, so the turtle and the simulated car turn like the car |
-| `aav_spine`, `aav_legacy` | the wheelbase, track and wheel size |
+| `aav_spine_py`, `aav_legacy` | the wheelbase, track and wheel size |
 | The car model (`car_model.py`, and its Rust twin) | the actuators' lags and dead times, the mass: shared by ego, the simulators and the lag-aware followers |
 
 The wheelbase and track are measured (1 Nov); most other numbers are still guesses: see [Car numbers](car_measurements.md).
@@ -167,10 +184,9 @@ margins with the delays): [The car as a linear model](vehicle-model.md).
 | Backend | Package | Does |
 |---|---|---|
 | The car, today (`actuators:=uart`) | `aav_legacy` | `legacy_uart_bridge` on the Motor Pi: UART frames for the ESP32 |
-| The CAN spine, later (`actuators:=can`) | `aav_spine_bridge` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
+| The CAN spine, later (`actuators:=can`) | `aav_spine` | `spine_bridge` on the Orin: CAN frames for the spine firmware |
 | turtlesim | `aav_turtlesim` | the stock turtlesim, steered with the bicycle model |
-| Ravensim (`pixi run sim`, the default since 8 Nov) | `aav_simulator`, `aav_sim_cameras` | Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels and cameras, on the real car's topics ([page](own-simulator.md)) |
-| CARLA | `aav_carla` | adapter ready, untested: needs the NVIDIA computer ([CARLA](carla.md)) |
+| Ravensim (`pixi run virtualcar`, the default since 8 Nov) | `aav_simulator`, `aav_sim_cameras` | Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels and cameras, on the real car's topics ([page](own-simulator.md)) |
 
 Each backend reports the car's speed back on `/vehicle/odom`. That closes the loop into
 the EKFs. On today's car the UART link sends nothing back, so the wheel sensors on the
@@ -222,7 +238,7 @@ Two more, for the automatic drivers only (navigation and the AI slot; never a pe
 | Layer | Stops navigation when |
 |---|---|
 | The stop zone (`aav_stop_zone`) | radar or lidar points in the box just ahead (behind, reversing); or the radar or lidar goes quiet for 1 s |
-| The stop-sign lock (`aav_detector`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
+| The stop-sign lock (`aav_stop_sign`'s watcher) | a stop sign is close: a 4 s stop, then time to drive past |
 | The stop hold (`aav_safety`) | the stop zone stopped the car: held until the zone stays clear for 1 s |
 | The sensor watchdog (`aav_safety`) | the wheels, the IMU, the GPS or an EKF go quiet, send NaN or freeze; the GPS jumps; the wheels disagree with the IMU or the GPS; the HUD's screen freezes or dies (its [heartbeat](hud.md#the-heartbeat), on the car); a front camera's stream goes quiet (its detections, on the car); the watchdog itself goes quiet (fail-safe: twist_mux's lock times out). A twist_mux lock, shown on the HUD and the map window ([simulation](simulation.md#sensor-failures-on-purpose)) |
 
@@ -232,10 +248,11 @@ still drive ([Geofence](geofence.md)).
 
 !!! warning "Layer 5 on the car: there, but not yet timed"
   The Rust ESP32 firmware has the timeout (QEMU: it brakes 111-120 ms after the frames
-  stop). It's on the car's ESP32, but nobody has timed a stop there yet. Tell the bridge
-  with `frame_version:=2`. Without it the bridge expects the 2025-26 firmware, which has no
-  timeout (if the bridge dies, the last throttle stays on), so it locks every program out:
-  scripted, replay, point, navigation and AI. Until the stop is timed on stands, keep the
+  stop). It's on the car's ESP32, but nobody has timed a stop there yet. The bridge sends
+  version 2 by default (12 Dec); the hardware lead confirms it on the bench. With
+  `frame_version: 1` (the 2025-26 firmware, which has no timeout: if the bridge dies, the
+  last throttle stays on) it locks every program out: scripted, replay, point, navigation
+  and AI. Until the stop is timed on stands, keep the
   wheels off the ground and the e-stop in hand: see [Firmware](firmware.md).
 
 ## 8. The real graph, three ways
@@ -249,7 +266,7 @@ car) change.
 |---|---|---|
 | `pixi run turtle` | 9, 23 | the whole command path on one line: `scripted_driver` → `twist_mux` → `ego` → `turtlesim_adapter`, and `/vehicle/odom` back into `ekf_local` |
 | `pixi run bench` | 27, 50 | the stand-ins on the left (`mock_*`, `spine_sim`); `/vehicle/bench/truth` feeding every mock; `spine_bridge` and `spine_sim` talking over `/can/tx`, `/can/rx` |
-| `pixi run sim` (empty world) | 19, 38 | no mocks: Ravensim publishes `/vehicle/sim/imu` and `/vehicle/sim/navsat`, and `sim_imu` and `sim_gps` turn them into `/sensors/...` |
+| `pixi run virtualcar` (empty world) | 19, 38 | no mocks: Ravensim publishes `/vehicle/sim/imu` and `/vehicle/sim/navsat`, and `sim_imu` and `sim_gps` turn them into `/sensors/...` |
 
 ### The turtle
 
@@ -259,7 +276,7 @@ car) change.
 
 ![Bench mode's graph](img/graph-bench.svg)
 
-### The simulator (drawn with Gazebo, before 16 Nov; Ravensim's graph has the same topics)
+### The simulator (saved 20 Oct; Ravensim's graph has the same topics)
 
 ![The simulator's graph](img/graph-sim.svg)
 

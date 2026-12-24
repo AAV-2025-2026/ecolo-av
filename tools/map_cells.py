@@ -13,6 +13,14 @@ map's, never a moving thing's.
   python3 tools/map_cells.py maps/campus                 # chunks/ndt/ + campus.sdf's signs
   python3 tools/map_cells.py maps/campus --points DIR    # another NDT map's chunks (a drive)
   python3 tools/map_cells.py maps/campus --check         # count, write nothing
+  python3 tools/map_cells.py maps/campus --out maps/campus/chunks-7 --chunks 1_0,2_0
+                                                         # a join's folder: only those chunks
+
+`--out` is the tiles folder to write (default `<map>/chunks`); its `ndt/` is read unless
+`--points` says otherwise. `--chunks` remakes only those chunks' files (the map joiner's
+changed chunks, `tile-join`) and leaves the others as they are. A file is removed before it
+is written: in a join's folder the others are hard links to the folder it came from, which
+must never change.
 
 A chunk's file, `chunks/cells/<i>_<j>.bin`, little-endian:
 
@@ -179,34 +187,74 @@ def chunk_points(folder: Path):
     return np.concatenate(clouds) if clouds else np.zeros((0, 3))
 
 
+def remove(path: Path):
+    """Remove a file and its web copies (`.gz`, `.br`), if there."""
+    path.unlink(missing_ok=True)
+    for packed in ('.gz', '.br'):
+        path.with_name(path.name + packed).unlink(missing_ok=True)
+
+
+def write_new(path: Path, data: bytes):
+    """Write a file afresh: unlinked first, so a hard link's other name keeps its bytes."""
+    remove(path)
+    path.write_bytes(data)
+
+
 def set_layer(manifest: Path, name: str, count: int):
     """Write `name: count` under `layers:` in chunks.yaml, its comments kept."""
     text = manifest.read_text()
     head = ''.join(line for line in text.splitlines(keepends=True) if line.startswith('#'))
     data = yaml.safe_load(text)
     data.setdefault('layers', {})[name] = count
-    manifest.write_text(head + yaml.safe_dump(data, sort_keys=False))
+    write_new(manifest, (head + yaml.safe_dump(data, sort_keys=False)).encode())
+
+
+def parse_chunks(text: str):
+    """Return the chunks of `1_0,2_0` as {(1, 0), (2, 0)}."""
+    keys = set()
+    for word in text.split(','):
+        i, _, j = word.strip().partition('_')
+        keys.add((int(i), int(j)))
+    return keys
 
 
 def build(map_dir: Path, points_dir: Path = None, world: Path = None, check=False,
-          cell: float = CELL):
-    """Make `map_dir`/chunks/cells/; return (chunks, cells)."""
-    chunks = map_dir / 'chunks'
+          cell: float = CELL, out: Path = None, only=None):
+    """
+    Make the tiles' cells/ (`out`, default `map_dir`/chunks); return (chunks, cells).
+
+    `only`: a set of (i, j): remake just those chunks' files, the others left as they are.
+    """
+    chunks = out or map_dir / 'chunks'
     manifest = yaml.safe_load((chunks / 'chunks.yaml').read_text())
     origin, size = manifest['origin'], float(manifest['size'])
-    points = chunk_points(points_dir or chunks / 'ndt')
+    folder = points_dir or chunks / 'ndt'
+    if only is None:
+        points = chunk_points(folder)
+    else:
+        clouds = [read_pcd((folder / f'{i}_{j}.pcd').read_bytes()) for i, j in sorted(only)
+                  if (folder / f'{i}_{j}.pcd').exists()]
+        points = np.concatenate(clouds) if clouds else np.zeros((0, 3))
     world = world or map_dir / 'campus.sdf'
     signs = sign_points(world.read_text()) if world.exists() else np.zeros((0, 3))
     by_chunk = cells_by_chunk(np.concatenate([points, signs]), origin, size, cell)
+    if only is not None:
+        by_chunk = {key: c for key, c in by_chunk.items() if key in only}
     total = sum(len(c) for c in by_chunk.values())
     if not check:
-        out = chunks / 'cells'
-        if out.exists():
-            shutil.rmtree(out)
-        out.mkdir()
-        for (i, j), cells in by_chunk.items():
-            (out / f'{i}_{j}.bin').write_bytes(encode(cells, cell))
-        set_layer(chunks / 'chunks.yaml', 'cells', len(by_chunk))
+        cells = chunks / 'cells'
+        if only is None:
+            if cells.exists():
+                shutil.rmtree(cells)
+            cells.mkdir()
+        else:
+            cells.mkdir(exist_ok=True)
+            for i, j in only:
+                remove(cells / f'{i}_{j}.bin')
+        for (i, j), found in by_chunk.items():
+            write_new(cells / f'{i}_{j}.bin', encode(found, cell))
+        files = len(list(cells.glob('*.bin')))
+        set_layer(chunks / 'chunks.yaml', 'cells', files)
     n_signs = len(includes(world.read_text(), 'stop_sign')) if world.exists() else 0
     print(f'map_cells: {len(points)} NDT points, {n_signs} stop signs '
           f'-> {total} cells of {cell} m in {len(by_chunk)} chunks'
@@ -220,10 +268,15 @@ def main(argv=None):
     parser.add_argument('--points', type=Path, help='NDT chunks (.pcd); default chunks/ndt')
     parser.add_argument('--world', type=Path, help='the world file; default campus.sdf')
     parser.add_argument('--check', action='store_true', help='count only, write nothing')
+    parser.add_argument('--out', type=Path,
+                        help='the tiles folder to write; default <map>/chunks')
+    parser.add_argument('--chunks', type=parse_chunks,
+                        help='only these chunks, as 1_0,2_0 (the others left as they are)')
     args = parser.parse_args(argv)
-    if not (args.map / 'chunks' / 'chunks.yaml').exists():
-        sys.exit(f'map_cells: no {args.map / "chunks" / "chunks.yaml"}')
-    build(args.map, args.points, args.world, args.check)
+    tiles = args.out or args.map / 'chunks'
+    if not (tiles / 'chunks.yaml').exists():
+        sys.exit(f'map_cells: no {tiles / "chunks.yaml"}')
+    build(args.map, args.points, args.world, args.check, out=args.out, only=args.chunks)
 
 
 if __name__ == '__main__':

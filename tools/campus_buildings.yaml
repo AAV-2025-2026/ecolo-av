@@ -1,7 +1,7 @@
 # Carleton's buildings as they look: the facts tools/campus_world.py draws them from (Ben,
 # 5 Dec: "Can you find photos of each of the buildings and make them look correct").
 #
-# One entry per building, keyed by its OpenStreetMap way in maps/carla/carleton.osm (the
+# One entry per building, keyed by its OpenStreetMap way in maps/osm/carleton.osm (the
 # footprint comes from there; nothing here moves a wall). Read off photos on 5 Dec 2026; no
 # photo is kept anywhere in the repository, only what was read off it.
 #

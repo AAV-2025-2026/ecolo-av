@@ -1,0 +1,115 @@
+<?xml version="1.0"?>
+<!--
+  A person standing, 1.76 m tall, facing +x: a course's `things:` of kind person
+  (tools/courses.py), so the camera's detector can name them. A walker is
+  models/person_walking.
+
+  The sensors meet what the post (models/post) is: one 0.5 x 0.5 x 1.8 m box (visibility_flags
+  1: the rays only), so the lidar finds a person where it found the post. The cameras draw a
+  figure inside it (visibility_flags 2: the cameras only): shoes, legs, hips, a shirt with arms,
+  hands, a neck, a head and hair, in plain colours (boxes and cylinders: Ravensim draws no
+  spheres). Made here from numbers, no downloaded assets. Named 93 % of the time on
+  perception's course, the post 0 % (19 Dec).
+
+  Its origin is the middle of its feet, on the ground: place it at z = 0.
+-->
+<sdf version="1.9">
+  <model name="person">
+    <static>true</static>
+    <link name="link">
+      <visual name="outline">
+        <visibility_flags>1</visibility_flags>
+        <pose>0 0 0.9 0 0 0</pose>
+        <geometry><box><size>0.5 0.5 1.8</size></box></geometry>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.9 0 0 0</pose>
+        <geometry><box><size>0.5 0.5 1.8</size></box></geometry>
+      </collision>
+      <visual name="shoe_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.03 0.1 0.04 0 0 0</pose>
+        <geometry><box><size>0.26 0.11 0.08</size></box></geometry>
+        <material><diffuse>0.12 0.11 0.1 1</diffuse><ambient>0.12 0.11 0.1 1</ambient></material>
+      </visual>
+      <visual name="shoe_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>0.03 -0.1 0.04 0 0 0</pose>
+        <geometry><box><size>0.26 0.11 0.08</size></box></geometry>
+        <material><diffuse>0.12 0.11 0.1 1</diffuse><ambient>0.12 0.11 0.1 1</ambient></material>
+      </visual>
+      <visual name="leg_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0.1 0.48 0 0 0</pose>
+        <geometry><cylinder><radius>0.075</radius><length>0.8</length></cylinder></geometry>
+        <material><diffuse>0.16 0.22 0.38 1</diffuse><ambient>0.16 0.22 0.38 1</ambient></material>
+      </visual>
+      <visual name="leg_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 -0.1 0.48 0 0 0</pose>
+        <geometry><cylinder><radius>0.075</radius><length>0.8</length></cylinder></geometry>
+        <material><diffuse>0.16 0.22 0.38 1</diffuse><ambient>0.16 0.22 0.38 1</ambient></material>
+      </visual>
+      <visual name="hips">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0 0.92 0 0 0</pose>
+        <geometry><box><size>0.22 0.36 0.16</size></box></geometry>
+        <material><diffuse>0.16 0.22 0.38 1</diffuse><ambient>0.16 0.22 0.38 1</ambient></material>
+      </visual>
+      <visual name="torso">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0 1.2 0 0 0</pose>
+        <geometry><box><size>0.24 0.4 0.44</size></box></geometry>
+        <material><diffuse>0.72 0.16 0.14 1</diffuse><ambient>0.72 0.16 0.14 1</ambient></material>
+      </visual>
+      <visual name="shoulders">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0 1.4 0 0 0</pose>
+        <geometry><box><size>0.22 0.46 0.06</size></box></geometry>
+        <material><diffuse>0.72 0.16 0.14 1</diffuse><ambient>0.72 0.16 0.14 1</ambient></material>
+      </visual>
+      <visual name="arm_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0.26 1.15 0 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.56</length></cylinder></geometry>
+        <material><diffuse>0.72 0.16 0.14 1</diffuse><ambient>0.72 0.16 0.14 1</ambient></material>
+      </visual>
+      <visual name="arm_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 -0.26 1.15 0 0 0</pose>
+        <geometry><cylinder><radius>0.05</radius><length>0.56</length></cylinder></geometry>
+        <material><diffuse>0.72 0.16 0.14 1</diffuse><ambient>0.72 0.16 0.14 1</ambient></material>
+      </visual>
+      <visual name="hand_left">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0.26 0.82 0 0 0</pose>
+        <geometry><box><size>0.07 0.06 0.1</size></box></geometry>
+        <material><diffuse>0.8 0.6 0.47 1</diffuse><ambient>0.8 0.6 0.47 1</ambient></material>
+      </visual>
+      <visual name="hand_right">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 -0.26 0.82 0 0 0</pose>
+        <geometry><box><size>0.07 0.06 0.1</size></box></geometry>
+        <material><diffuse>0.8 0.6 0.47 1</diffuse><ambient>0.8 0.6 0.47 1</ambient></material>
+      </visual>
+      <visual name="neck">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0 1.47 0 0 0</pose>
+        <geometry><cylinder><radius>0.055</radius><length>0.08</length></cylinder></geometry>
+        <material><diffuse>0.8 0.6 0.47 1</diffuse><ambient>0.8 0.6 0.47 1</ambient></material>
+      </visual>
+      <visual name="head">
+        <visibility_flags>2</visibility_flags>
+        <pose>0 0 1.61 0 0 0</pose>
+        <geometry><cylinder><radius>0.1</radius><length>0.22</length></cylinder></geometry>
+        <material><diffuse>0.8 0.6 0.47 1</diffuse><ambient>0.8 0.6 0.47 1</ambient></material>
+      </visual>
+      <visual name="hair">
+        <visibility_flags>2</visibility_flags>
+        <pose>-0.01 0 1.735 0 0 0</pose>
+        <geometry><box><size>0.21 0.2 0.05</size></box></geometry>
+        <material><diffuse>0.2 0.13 0.08 1</diffuse><ambient>0.2 0.13 0.08 1</ambient></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

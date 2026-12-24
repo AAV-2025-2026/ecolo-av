@@ -5,7 +5,7 @@
 //! EKF's pose at the cloud's stamp, [`crate::poses`]). A cube is there if any point fell
 //! in it: one `HashSet` of cube indices per scan. Heights are above base_link: the EKF
 //! is 2D (no roll or pitch), so a pitched car tilts the cubes. The VLP-16's 0.1 s sweep
-//! is ignored (Gazebo's lidar has none). Flat ground a little higher than the road (the
+//! is ignored (the simulated lidar has none). Flat ground a little higher than the road (the
 //! lidar's rings on raised grass) is ground too ([`crate::flat`]).
 
 use std::collections::HashSet;

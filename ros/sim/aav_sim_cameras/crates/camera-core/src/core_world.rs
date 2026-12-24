@@ -159,19 +159,15 @@ mod tests {
     }
 
     #[test]
-    fn the_road_world_as_the_test_copy_has_it() {
+    fn the_road_worlds_east_lane_as_the_test_copy_has_it() {
+        // The test copy is the one-lane road as it was; since 20 Dec the road world has
+        // two lanes (tools/road_world.py), the east one the copy's: its right line the same.
         let w = road();
-        let test = SimWorld::test_world();
-        assert_eq!(w.sky, test.sky);
-        assert!((w.ambient - test.ambient).abs() < 1e-6);
-        let sun = w.sun.expect("the sun");
-        assert!((sun.strength - 0.54).abs() < 1e-6);
-        // The lines: where the test copy has them, the same colour.
         let line = w
             .shapes
             .iter()
-            .find(|s| s.name == "road/left_line")
-            .expect("the left line");
+            .find(|s| s.name.starts_with("right_line"))
+            .expect("the right line");
         assert_eq!(
             line.geometry,
             Geometry::Cuboid {
@@ -180,8 +176,10 @@ mod tests {
                 z: 0.004
             }
         );
-        assert!((line.pose.translation.y - 1.75).abs() < 1e-9);
+        assert!((line.pose.translation.y + 1.75).abs() < 1e-9);
         assert_eq!(line.look.colour, looks_line());
+        let sun = w.sun.expect("the sun");
+        assert!(sun.strength > 0.0);
     }
 
     fn looks_line() -> Rgb {

@@ -12,7 +12,7 @@ path = "src/main.rs"
 [features]
 # colcon builds with ROS. `--no-default-features`: the logic and its tests only.
 default = ["ros"]
-ros = ["panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
+ros = ["dep:panel-feed", "panel-feed/ros", "dep:rclrs", "dep:ros-env", "dep:world-ros", "dep:feed-ros"]
 
 [dependencies]
 anyhow = "1"
@@ -36,27 +36,38 @@ cloud-view = { path = "../../../../bringup/aav_description/cloud-view" }
 tokio = { version = "1", features = ["rt-multi-thread", "net", "macros", "signal", "time", "sync"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 # The Tests tab (--ladder): the test ladder's types, its Run rules and its tool as a child.
 # No Bevy, no egui, no ROS.
-ladder-core = { path = "../../../aav_dev_window/crates/ladder-core" }
+ladder-core = { path = "../../../../view/aav_dev_window/crates/ladder-core" }
+# The Tests tab's results: the one store of every test run (results.rs).
+results-core = { path = "../results-core" }
 # No raylib: the Orin runs no graphics.
 panel-core = { path = "../panel-core" }
-panel-feed = { path = "../panel-feed", default-features = false }
+# The Lab page (Places tab): the room recorded in passes and baked, as the things node reads it.
+scene-core = { path = "../../../../perception/aav_things/crates/scene-core" }
+# The same bakes into the voxel map's voxels/ layer (the Lab's passes, a hall's NDT map).
+voxel-map-core = { path = "../../../../perception/aav_voxel_map/crates/voxel-map-core" }
+voxel-place = { path = "../../../../perception/aav_voxel_map/crates/voxel-place" }
+# Only with ROS: its news comes from the nodes.
+panel-feed = { path = "../panel-feed", default-features = false, optional = true }
 hud-core = { path = "../hud-core" }
 # --maps: the campus's parking lots cut out of OpenStreetMap's export (streets.rs). No SQLite.
 map-core = { path = "../map-core", default-features = false }
 # The car picker (--domains; the screens in the browser, step 2): the world sim's registry and
 # guard (no ROS), and with ROS a watch-only context per other domain from its plan.
-world-core = { path = "../../../aav_world/crates/world-core" }
-world-ros = { path = "../../../aav_world/crates/world-ros", optional = true }
+world-core = { path = "../../../../view/aav_world/crates/world-core" }
+world-ros = { path = "../../../../view/aav_world/crates/world-ros", optional = true }
 # Attach (the screens in the browser, step 4): the info pages' news (world-view's
 # feed::Update, with serde: the `update` frame), made from ROS by feed-ros (the developer
 # window's, shared); a virtual car's camera pictures made 320 px JPEGs as the camera stream
 # makes its preview (stream-core). No Bevy, no rayon, no SQLite in any of them.
-world-view = { path = "../../../aav_dev_window/crates/world-view", default-features = false, features = ["wire"] }
-feed-ros = { path = "../../../aav_dev_window/crates/feed-ros", optional = true }
-stream-core = { path = "../../../../sources/aav_camera_stream_rs/crates/stream-core" }
+world-view = { path = "../../../../view/aav_dev_window/crates/world-view", default-features = false, features = ["wire"] }
+feed-ros = { path = "../../../../view/aav_dev_window/crates/feed-ros", optional = true }
+stream-core = { path = "../../../../sensors/aav_camera_stream/crates/stream-core" }
 # The Parts tab's own node (parts_ros.rs): /system/parts, /system/car, /system/swap_part.
 rclrs = { version = "0.8", optional = true }
 ros-env = { version = "0.3", optional = true }
+
+[lints]
+workspace = true

@@ -51,7 +51,7 @@ How twist_mux picks:
 | Navigation | `/drivers/nav/cmd_vel` | 20 |
 | AI (lane keeping) | `/drivers/ai/cmd_vel` | 10 |
 | **lock:** `/safety/estop` true | blocks everyone below 255 | 255 |
-| **lock:** `/safety/legacy_uart_bridge/lock` true: the ESP32's firmware has no timeout (`frame_version: 1`) | blocks scripted, replay, point, navigation and AI | 60 |
+| **lock:** `/safety/legacy_uart_bridge/lock` true: the ESP32's firmware has no timeout (`frame_version: 1`, the C++ only; the default is 2) | blocks scripted, replay, point, navigation and AI | 60 |
 | **lock:** `/perception/stop_sign` true | blocks point, navigation and AI | 30 |
 | **lock:** `/safety/sensor_watchdog/lock` true, or silent 1 s | blocks point, navigation and AI | 30 |
 
@@ -110,7 +110,7 @@ Navigation is just another driver, at priority 20. Its command joins the same pa
 | 1 | You, in the developer window: a click on its map | `/goal_pose` | `geometry_msgs/PoseStamped` | once | the goal is off the map | `ros2 topic echo /goal_pose` |
 | 2 | the navigator (`aav_navigator`) starts the action | `/navigate_to_pose` | `NavigateToPose` action | once | | `ros2 action list` |
 | 3 | the planner (`aav_planner`, the State Lattice: paths a car can drive) | `/plan` | `nav_msgs/Path` | when asked | no path fits the turning circle | the developer window shows the path |
-| 4 | `mppi_lag` (MPPI with lag) | `cmd_vel_nav` | `TwistStamped` | 20 Hz | no TF `map → odom → base_link` | `ros2 topic hz /cmd_vel_nav` |
+| 4 | `mppi` (MPPI with lag) | `cmd_vel_nav` | `TwistStamped` | 20 Hz | no TF `map → odom → base_link` | `ros2 topic hz /cmd_vel_nav` |
 | 5 | `velocity_smoother` | `/drivers/nav/cmd_vel`, or `/control/cmd_vel_smoothed` where the radar runs | `TwistStamped` | 20 Hz | | `ros2 topic echo /drivers/nav/cmd_vel` |
 | 6 | the stop zone (`aav_stop_zone`, where the radar or lidar runs) | `/drivers/nav/cmd_vel` | `TwistStamped` | 20 Hz | a radar point in the 1 m stop zone, or a silent radar: it sends zero | `ros2 topic echo /safety/stop_zone/state` |
 | 7 | `twist_mux`, then ego and the backend | as in sections 1 to 3 | | | the joystick, the keyboard or a stop sign outranks navigation | `ros2 topic echo /control/cmd_vel` |
@@ -173,14 +173,14 @@ with `docs/interfaces.yaml`.
 
 | Hop | Where |
 |---|---|
-| Joystick | `ros/drivers/aav_teleop/config/` |
+| Joystick | `ros/inputs/aav_teleop/config/` |
 | Keyboard | `tools/keyboard.sh` |
-| twist_mux priorities | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` |
-| ego | `ros/ego/aav_ego/` (the maths: `ackermann.py`; the limits: `config/`) |
-| Today's backend | `ros/can_bridge/aav_legacy/` (`legacy_uart_bridge.py`, `encoder_udp.py`) |
-| The CAN backend | `ros/can_bridge/aav_spine/` (`spine_bridge.py`, `can_codec.py`) |
+| twist_mux priorities | `ros/safety/aav_command_mux/config/twist_mux.yaml` |
+| ego | `ros/control/aav_ego/` (the maths: `ackermann.py`; the limits: `config/`) |
+| Today's backend | `ros/spine/aav_legacy/` (Rust: `legacy_uart_bridge`, `encoder_udp`) |
+| The CAN backend | `ros/spine/aav_spine_py/` (`spine_bridge.py`, `can_codec.py`) |
 | The CAN frames | `firmware/can/aav.dbc` |
 | The board's logic | `firmware/spine/crates/spine-core` |
-| Navigation | `ros/drivers/aav_navigation/` |
-| The EKFs | `ros/localization/aav_localization/config/` |
+| Navigation | `ros/plan/aav_navigation/` |
+| The EKFs | `ros/pose/aav_localization/config/` |
 | Every topic | `docs/interfaces.yaml`, shown as [Topics](interfaces.md) |

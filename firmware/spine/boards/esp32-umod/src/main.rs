@@ -44,6 +44,11 @@
 //! | `json-log` | the JSON status lines of `firmware/status` on the USB cable instead of the text lines, a chunk a tick (`report`) |
 //! | `wifi-status` | the same lines over WiFi, read only: a page, `/status.json`, `/scan`, a WebSocket (`wifi`). Off by default; its credentials come from an untracked file |
 //!
+//! One feature takes commands from a page, and only through the spine's own test mode
+//! and `SteerCal`, inside their rules: `wifi-control` (`control`, off by default, the
+//! hardware lead's call): `/direct`, the bench shared by every page (bench-core's
+//! `shared`); while a page sends, the computer's drive frames wait.
+//!
 //! With `--features qemu`, it runs in Espressif's QEMU instead (`tools/esp32.sh qemu-check`;
 //! `docs/esp32-bench.md`, "Before the board: the emulator"). Two things differ, both only
 //! in that build: stand-in devices on the I2C bus (`spine_board::StandInBus`: QEMU has
@@ -90,6 +95,8 @@ compile_error!(
 
 #[cfg(feature = "can")]
 mod can;
+#[cfg(feature = "wifi-control")]
+mod control;
 mod pins;
 #[cfg(any(feature = "json-log", feature = "wifi-status"))]
 mod report;
@@ -434,7 +441,7 @@ async fn main(spawner: Spawner) -> ! {
     #[cfg(not(feature = "qemu"))]
     {
         let timg0 = TimerGroup::new(p.TIMG0);
-        esp_rtos::start(timg0.timer0, p.FROM_CPU_INTR0);
+        esp_rtos::start(timg0.timer0);
     }
 
     // The watchdog first: from here on, a hang anywhere resets the chip.
@@ -639,6 +646,20 @@ async fn main(spawner: Spawner) -> ! {
     let mut link_health = spine_board::LinkHealth::new(config.cmd_timeout_ms);
 
     // The WiFi tasks, on this executor: each await gives the tick its turn (wifi.rs).
+    #[cfg(feature = "wifi-control")]
+    control::init(
+        bench_core::calibration::CalSettings {
+            jog_min: cal.steering.min.min(cal.steering.max),
+            jog_max: cal.steering.max.max(cal.steering.min),
+            left_sign: if cal.steering.counts_per_rad >= 0.0 {
+                1
+            } else {
+                -1
+            },
+            ..bench_core::calibration::CalSettings::default()
+        },
+        config.max_steering_angle,
+    );
     #[cfg(feature = "wifi-status")]
     wifi::start(
         spawner,
@@ -660,15 +681,56 @@ async fn main(spawner: Spawner) -> ! {
     let mut ticks: u32 = 0;
     let mut timing = TickTiming::new(TICK.as_micros() as u32);
     let mut last: Option<Summary> = None;
-    // For the C++-style lines: the faults and the Jrks' errors last logged.
-    let mut last_faults: u16 = 0;
-    let mut last_jrk_errors = (Some(ErrorFlags(0)), Some(ErrorFlags(0)));
+    let mut cpp = CppLines::new(config.max_steering_angle);
     #[cfg(feature = "qemu")]
     let mut last_devices = DeviceTargets::default();
     loop {
         timing.tick(Instant::now().duration_since_epoch().as_micros());
+        // wifi-control: the shared bench's command for this tick, before the spine's.
+        #[cfg(feature = "wifi-control")]
+        {
+            let now = now_ms();
+            let (cmd, held) = control::before_tick(now, ticks.is_multiple_of(50));
+            spine.page_estop(cmd.estop);
+            spine.hold_computer(held);
+            if let Some(request) = cmd.test {
+                spine.request_test(request);
+            }
+            #[cfg(feature = "legacy-uart")]
+            if let Some(request) = cmd.cal {
+                spine.link().request_calibration(request, now);
+            }
+        }
         let out = spine.tick();
         let now = now_ms();
+        #[cfg(feature = "wifi-control")]
+        {
+            #[cfg(feature = "legacy-uart")]
+            let (cal_state, position) =
+                spine
+                    .last_report()
+                    .copied()
+                    .map_or((legacy_link::CalState::Off, None), |r| {
+                        (
+                            spine.link().uplink_frame(&r, 0).calibration,
+                            r.positions.steering_counts,
+                        )
+                    });
+            #[cfg(not(feature = "legacy-uart"))]
+            let (cal_state, position) = (legacy_link::CalState::Off, None);
+            let car = bench_core::controls::Car {
+                // No wheel speed on this board, and no stands flag yet (open question 2):
+                // the bench asks no speed and no throttle pulse.
+                speed: f32::NAN,
+                steering_target: out.steering_target,
+                in_test: out.mode == Mode::Test,
+                estop: spine.state().safety == spine_core::Safety::Estop,
+                place: bench_core::controls::Where::OnTheGround,
+                position,
+                cal_state,
+            };
+            control::after_tick(now, car, spine.computer_asked());
+        }
         let board = spine.board();
         board.leds.show(&out, ticks);
         #[cfg(feature = "can")]
@@ -698,16 +760,13 @@ async fn main(spawner: Spawner) -> ! {
             link_line(text, now, &spine.link().stats());
         }
         if TEXT_LOG {
-            cpp_lines(
+            cpp.write(
                 text,
                 now,
                 ticks,
                 &out,
                 &found,
-                config.max_steering_angle,
                 spine.actuators().jrk_errors(),
-                &mut last_faults,
-                &mut last_jrk_errors,
             );
         }
         if TEXT_LOG && ticks % TIMING_EVERY_TICKS == TIMING_AT_TICK {
@@ -868,46 +927,63 @@ fn boot_pin_lines(pins: &pins::Pins) {
     );
 }
 
-/// The C++'s running lines (spine_board::cpp_log): its `STATUS:` line every 200 ms; a
-/// `FAULT` line when the faults change; a `JRK ... ERR` line when a Jrk's errors change.
-#[allow(clippy::too_many_arguments)]
-fn cpp_lines(
-    text: &mut TextLog,
-    now: u32,
-    ticks: u32,
-    out: &Outputs,
-    found: &DeviceCheck,
+/// The C++'s running lines (spine_board::cpp_log), and what they last said.
+struct CppLines {
     max_steering_angle: f32,
+    /// The faults last logged.
+    faults: u16,
+    /// The steering and brake Jrks' errors last logged.
     jrk_errors: (Option<ErrorFlags>, Option<ErrorFlags>),
-    last_faults: &mut u16,
-    last_jrk_errors: &mut (Option<ErrorFlags>, Option<ErrorFlags>),
-) {
-    use spine_board::cpp_log::{CppStatus, FaultChange, Jrk, JrkErrorLine};
-    if ticks % STATUS_EVERY_TICKS == CPP_STATUS_AT_TICK {
-        let line = CppStatus::new(out, &Calibration::TODAY.throttle, max_steering_angle, found);
-        text.line(format_args!("{line}"));
+}
+
+impl CppLines {
+    fn new(max_steering_angle: f32) -> Self {
+        Self {
+            max_steering_angle,
+            faults: 0,
+            jrk_errors: (Some(ErrorFlags(0)), Some(ErrorFlags(0))),
+        }
     }
-    if out.faults != *last_faults {
-        let line = FaultChange {
-            now_ms: now,
-            was: *last_faults,
-            now: out.faults,
-        };
-        text.line(format_args!("{line}"));
-        *last_faults = out.faults;
-    }
-    for (jrk, flags, last) in [
-        (Jrk::Steering, jrk_errors.0, &mut last_jrk_errors.0),
-        (Jrk::Brake, jrk_errors.1, &mut last_jrk_errors.1),
-    ] {
-        if flags != *last {
-            let line = JrkErrorLine {
-                jrk,
+
+    /// Its `STATUS:` line every 200 ms; a `FAULT` line when the faults change; a
+    /// `JRK ... ERR` line when a Jrk's errors change.
+    fn write(
+        &mut self,
+        text: &mut TextLog,
+        now: u32,
+        ticks: u32,
+        out: &Outputs,
+        found: &DeviceCheck,
+        jrk_errors: (Option<ErrorFlags>, Option<ErrorFlags>),
+    ) {
+        use spine_board::cpp_log::{CppStatus, FaultChange, Jrk, JrkErrorLine};
+        if ticks % STATUS_EVERY_TICKS == CPP_STATUS_AT_TICK {
+            let throttle = &Calibration::TODAY.throttle;
+            let line = CppStatus::new(out, throttle, self.max_steering_angle, found);
+            text.line(format_args!("{line}"));
+        }
+        if out.faults != self.faults {
+            let line = FaultChange {
                 now_ms: now,
-                flags,
+                was: self.faults,
+                now: out.faults,
             };
             text.line(format_args!("{line}"));
-            *last = flags;
+            self.faults = out.faults;
+        }
+        for (jrk, flags, last) in [
+            (Jrk::Steering, jrk_errors.0, &mut self.jrk_errors.0),
+            (Jrk::Brake, jrk_errors.1, &mut self.jrk_errors.1),
+        ] {
+            if flags != *last {
+                let line = JrkErrorLine {
+                    jrk,
+                    now_ms: now,
+                    flags,
+                };
+                text.line(format_args!("{line}"));
+                *last = flags;
+            }
         }
     }
 }

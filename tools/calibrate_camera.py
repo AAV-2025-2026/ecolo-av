@@ -13,7 +13,7 @@ camera_stream (no detector, no undistortion, every picture as image_raw), and op
 camera_calibration's window on it (the calib environment: pixi install --locked -e calib,
 done here once). Move the board until X, Y, Size and Skew are green, press CALIBRATE, then
 SAVE, then close the window. The result (/tmp/calibrationdata.tar.gz) is filed as
-ros/sources/aav_camera_stream/config/calibrations/<camera>.yaml, and config/cameras.yaml
+ros/sensors/aav_camera_stream/config/calibrations/<camera>.yaml, and config/cameras.yaml
 points to it: commit both. Everything stays on this computer's own ROS domain (LOCALHOST):
 only the RTSP stream comes over the network.
 
@@ -48,7 +48,7 @@ def option(args, name, default):
 
 
 def board(args):
-    from aav_camera_stream import calibration
+    import camera_calibration_board as calibration
     square = float(option(args, '--square', '0.025'))
     paper = option(args, '--paper', 'a4').lower()
     out = option(args, '--out', f'checkerboard-9x6-{1000 * square:g}mm.svg')
@@ -64,7 +64,7 @@ def board(args):
 
 
 def install(camera, path, note=''):
-    from aav_camera_stream import calibration
+    import camera_calibration_board as calibration
     try:
         relative = calibration.install(calibration.read_result(path), camera, ROOT,
                                        note=note)
@@ -79,7 +79,7 @@ def install(camera, path, note=''):
 
 def known_cameras():
     import yaml
-    from aav_camera_stream import calibration
+    import camera_calibration_board as calibration
     with open(os.path.join(ROOT, calibration.CAMERAS)) as f:
         return yaml.safe_load(f)['cameras']
 
@@ -119,7 +119,7 @@ def wait_for_publisher(topic, seconds=30.0):
 
 
 def calibrate(camera, args):
-    from aav_camera_stream import calibration
+    import camera_calibration_board as calibration
     cameras = known_cameras()
     if camera not in cameras:
         raise SystemExit(f'{camera}: not in config/cameras.yaml ({", ".join(cameras)})')
@@ -153,10 +153,10 @@ def calibrate(camera, args):
     try:
         # The raw picture: no calibration (even one there is), no detector, every picture.
         stream = subprocess.Popen(
-            [sys.executable, '-m', 'aav_camera_stream.camera_stream', '--ros-args',
+            ['ros2', 'run', 'aav_camera_stream', 'camera_stream', '--ros-args',
              '-r', f'__node:=calibrate_{camera}', '-p', f'camera:={camera}',
              '-p', f'url:={url}', '-p', f'frame_id:={cameras[camera]["frame_id"]}',
-             '-p', 'detector:=none', '-p', 'publish_image:=true',
+             '-p', 'publish_image:=true',
              '-p', 'preview_period:=0.0', '-p', 'publish_camera_info:=false'],
             process_group=0)
         if not wait_for_publisher(topic):
@@ -197,7 +197,7 @@ def main():
     if args[0] == 'install':
         if len(args) < 2:
             raise SystemExit('install <camera> [file]: which camera?')
-        from aav_camera_stream import calibration
+        import camera_calibration_board as calibration
         return install(args[1], args[2] if len(args) > 2 else calibration.RESULT)
     return calibrate(args[0], args[1:])
 

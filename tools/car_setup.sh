@@ -10,7 +10,7 @@
 #           localization  the IMU and GPS Pi (LOCALIZATION, .113)
 #           dash          the dashboard Pi with the two screens (aav-desktop, .196)
 #           camera_pi     a camera Pi on Pi OS, MediaMTX (CAM1-PI .108, CAM2-PI .118)
-#           lab_desktop   the lab's x86 Ubuntu desktop with CARLA (stays in the lab)
+#           lab_desktop   the lab's x86 Ubuntu desktop (stays in the lab)
 #   steps   backup upgrade install services check   (none given: all five, in this order)
 #
 #   --apply            really do it. Without it, a dry run: every step is printed, nothing
@@ -306,7 +306,6 @@ do_upgrade() {
   echo "  Ubuntu 22.04 to 24.04. Humble (/opt/ros/humble) is built for 22.04: after this the"
   echo "  2025-26 software on this computer stops working. The backup is the way back."
   echo "  Over ssh it opens a spare ssh on port 1022, in case this one drops."
-  [[ "$role" == lab_desktop ]] && echo "  The lab desktop: check CARLA's version supports 24.04 first (docs/carla.md)."
   if [[ $release == 1 ]]; then
     act sudo do-release-upgrade
   else
@@ -350,7 +349,7 @@ do_install() {
 do_services() {
   step "services: start at boot (docs/car-setup.md, step 5)"
   if [[ "$role" == lab_desktop ]]; then
-    note "lab desktop" "nothing starts at boot: CARLA runs by hand (docs/carla.md)"
+    note "lab desktop" "nothing starts at boot"
     return
   fi
 

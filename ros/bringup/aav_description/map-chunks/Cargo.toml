@@ -12,7 +12,7 @@ publish = false
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }
-serde_yaml_ng = "0.10"
+serde-saphyr = "3"
 # MIT/Apache-2.0 (TODO 195): each chunk loaded and built on its own core. Behind the
 # `parallel` feature (on by default): the browser's build (wasm32, one thread) turns it off.
 rayon = { version = "1", optional = true }
@@ -24,3 +24,25 @@ parallel = ["dep:rayon"]
 [dev-dependencies]
 # MIT/Apache-2.0 (TODO 204): the chunks' rules checked on random cars and routes.
 proptest = "1"
+
+# Clippy's pedantic lints we keep, on top of the default set (docs/analysis-2026-12-13.md:
+# each one found real problems here). tools/rust_lint.sh and tools/test.sh run clippy
+# with -D warnings, so a new one fails. Taste lints (doc_markdown, must_use_candidate...)
+# stay off.
+[workspace.lints.clippy]
+cast_lossless = "warn"
+implicit_clone = "warn"
+manual_assert_eq = "warn"
+missing_errors_doc = "warn"
+ref_option = "warn"
+trivially_copy_pass_by_ref = "warn"
+unused_self = "warn"
+
+[lints]
+workspace = true
+
+# A panic ends the program at once, loudly (its message on stderr): the watchdogs see it
+# gone and stop the car (navigation's nodes respawn). Never a node living on with a dead
+# thread (Ben, 22 Dec; rclrs #613).
+[profile.release]
+panic = "abort"

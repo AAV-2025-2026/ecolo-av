@@ -59,6 +59,12 @@ pub struct WithDrive {
     pub parts: crate::parts::PartsView,
     /// Which car this is (the car picker; the screens in the browser, step 2).
     pub car: PageCar,
+    /// The Places tab's Lab page (`--lab`), else null.
+    pub lab: Option<crate::lab::LabView>,
+    /// Its Monitor: the things as pills, what the car would do.
+    pub monitor: Option<crate::lab::MonitorView>,
+    /// The Places tab's Hall, Lot and Campus (`--places`), else null.
+    pub places: Option<crate::places::PlacesView>,
 }
 
 /// Which car a snapshot is of.
@@ -271,6 +277,7 @@ pub fn facts(
                 rate_hz: state.rate(row, now),
                 fix,
                 link: None,
+                no_camera: false,
             };
             (config.topic(topic).to_owned(), facts)
         })
@@ -293,6 +300,17 @@ pub fn facts(
             ..TopicFacts::default()
         },
     );
+    // The cameras' latched status, once heard: NO CAMERA makes a red row in NODES.
+    if state.cameras.heard() {
+        out.insert(
+            config.topic(Topic::CameraStatus).to_owned(),
+            TopicFacts {
+                heard: Some(Heard::Ok),
+                no_camera: state.cameras.missing().is_some(),
+                ..TopicFacts::default()
+            },
+        );
+    }
     for (topic, latched) in watched {
         let times = arrivals.get(topic).map_or(&[][..], Vec::as_slice);
         out.insert(topic.clone(), nodes::timed(times, *latched, now));
@@ -306,13 +324,16 @@ pub fn build(state: &PanelState, ros: Ros, nodes: nodes::Nodes, now: Instant) ->
     let rows = CAR_ROWS
         .iter()
         .map(|&row| {
-            let health = state.health(row, now);
+            // panel-core's rule, the same as hw_panel's: a quiet twist_mux is IDLE.
+            let status = state.status(row, now);
             CarRow {
                 name: row.label(),
-                health: health.word(),
-                age_s: health.age().map(|d| d.as_secs_f64()),
+                health: status.word(),
+                age_s: state.health(row, now).age().map(|d| d.as_secs_f64()),
                 rate_hz: state.rate(row, now),
-                detail: state.detail(row, now, None),
+                detail: status
+                    .why()
+                    .map_or_else(|| state.detail(row, now, None), str::to_owned),
             }
         })
         .collect();
@@ -405,8 +426,21 @@ fn estop(state: &PanelState, now: Instant) -> Option<bool> {
     }
 }
 
+/// A line's times are sent to the 10 ms (60 s across a graph: about 0.06 s a pixel):
+/// steps a second.
+const TIME_STEPS: f64 = 100.0;
+/// Its values to the 0.0001 (rad, m/s or the frame's -1..1): far under a pixel.
+const VALUE_STEPS: f64 = 10_000.0;
+
+/// `v` to the nearest 1 / `steps`: the JSON then carries a few digits, not seventeen
+/// (a whole number over a power of ten prints as its short decimal).
+fn round_to(v: f64, steps: f64) -> f64 {
+    (v * steps).round() / steps
+}
+
 /// A line as [seconds before now, value, gap before], at most [`MAX_POINTS`]: every
 /// n-th point, the last always kept, and a gap kept where any skipped point had one.
+/// Rounded to [`TIME_STEPS`] and [`VALUE_STEPS`].
 fn thin(points: &[Point], now: Instant) -> Vec<(f64, f64, bool)> {
     let step = points.len().div_ceil(MAX_POINTS).max(1);
     let at = |p: &Point| -(now.saturating_duration_since(p.at).as_secs_f64());
@@ -421,7 +455,133 @@ fn thin(points: &[Point], now: Instant) -> Vec<(f64, f64, bool)> {
         kept.0 = at(last);
         kept.1 = last.value;
     }
+    for p in &mut out {
+        p.0 = round_to(p.0, TIME_STEPS);
+        p.1 = round_to(p.1, VALUE_STEPS);
+    }
     out
+}
+
+/// The page's tab, as `/api/snapshot?tab=<tab>` names it. The snapshot's heavy parts go
+/// only to the tabs that draw them; the rest get them empty.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    /// Places (the home): the Lab, Hall, Campus pages and their monitor.
+    Places,
+    /// Drive.
+    Drive,
+    /// Car: the Monitor and the inputs graph.
+    Car,
+    /// Tests: the Lab's and Places' panels too.
+    Tests,
+    /// System's Nodes.
+    Nodes,
+    /// System's ROS.
+    Ros,
+    /// System's Hops.
+    Hops,
+    /// System's Parts.
+    Parts,
+    /// System's Views: the inputs graph beside them.
+    Views,
+}
+
+/// The parts of a snapshot that make it big.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Heavy {
+    /// `graphs`: 12 lines of up to 600 points.
+    Graphs,
+    /// `ros.rows`: every topic of the contract.
+    RosRows,
+    /// `nodes.rows` and `nodes.others`: every node and its topics.
+    NodeRows,
+    /// `monitor.cubes` and `monitor.voxel_map`: the Places pages' view from above.
+    Cloud,
+}
+
+impl Tab {
+    /// Every tab, with its name in the address.
+    const NAMES: [(&'static str, Tab); 9] = [
+        ("places", Tab::Places),
+        ("drive", Tab::Drive),
+        ("car", Tab::Car),
+        ("tests", Tab::Tests),
+        ("nodes", Tab::Nodes),
+        ("ros", Tab::Ros),
+        ("hops", Tab::Hops),
+        ("parts", Tab::Parts),
+        ("views", Tab::Views),
+    ];
+
+    /// The tab a query names (`tab=hops`); None: none or unknown (the whole snapshot).
+    #[must_use]
+    pub fn from_query(query: Option<&str>) -> Option<Self> {
+        let name = query?.split('&').find_map(|p| p.strip_prefix("tab="))?;
+        Self::NAMES
+            .iter()
+            .find_map(|&(n, tab)| (n == name).then_some(tab))
+    }
+
+    /// Its name in the address.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        Self::NAMES
+            .iter()
+            .find_map(|&(n, tab)| (tab == self).then_some(n))
+            .unwrap_or("places")
+    }
+
+    /// Whether it draws `part` (index.html's `draw`, `inputs`, `labTab`, `placesTab`).
+    fn draws(self, part: Heavy) -> bool {
+        match part {
+            Heavy::Graphs => matches!(self, Tab::Hops | Tab::Car | Tab::Views),
+            Heavy::RosRows => self == Tab::Ros,
+            Heavy::NodeRows => self == Tab::Nodes,
+            Heavy::Cloud => matches!(self, Tab::Places | Tab::Tests),
+        }
+    }
+}
+
+/// Whether the page asks to keep the heavy parts it has (`heavy=0`): it asks for them
+/// fresh once a second and polls four times a second.
+#[must_use]
+pub fn heavy_held(query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.split('&').any(|p| p == "heavy=0"))
+}
+
+/// The snapshot's JSON for `tab`: the heavy parts it doesn't draw sent empty, and
+/// `trimmed_for` naming the tab (the page draws a tab only from a snapshot made for it).
+/// `held`: the page keeps its last heavy parts, so all of them go empty and `held` says
+/// so. Anything else (`{"waiting": ...}`, an error) comes back as it was.
+#[must_use]
+pub fn for_tab(json: &str, tab: Tab, held: bool) -> String {
+    let Ok(mut v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return json.to_owned();
+    };
+    if v.get("rows").is_none() {
+        return json.to_owned();
+    }
+    let parts: [(Heavy, &[&str]); 4] = [
+        (Heavy::Graphs, &["/graphs"]),
+        (Heavy::RosRows, &["/ros/rows"]),
+        (Heavy::NodeRows, &["/nodes/rows", "/nodes/others"]),
+        (Heavy::Cloud, &["/monitor/cubes", "/monitor/voxel_map"]),
+    ];
+    for (part, pointers) in parts {
+        if tab.draws(part) && !held {
+            continue;
+        }
+        for p in pointers {
+            if let Some(x) = v.pointer_mut(p) {
+                *x = serde_json::Value::Array(Vec::new());
+            }
+        }
+    }
+    v["trimmed_for"] = tab.name().into();
+    if held {
+        v["held"] = true.into();
+    }
+    v.to_string()
 }
 
 #[cfg(test)]
@@ -439,7 +599,13 @@ mod tests {
         let s = build(&state, Ros::default(), nodes::Nodes::default(), now);
         assert_eq!(s.source, "UNKNOWN");
         assert_eq!(s.rows.len(), CAR_ROWS.len());
-        assert!(s.rows.iter().all(|r| r.health == "NEVER"));
+        // Nobody driving: twist_mux is quiet by design.
+        assert!(s.rows.iter().all(|r| r.health
+            == if r.name == "twist_mux" {
+                "IDLE"
+            } else {
+                "NEVER"
+            }));
         assert_eq!(s.hops.len(), Hop::ALL.len());
         assert!(
             s.hops.iter().all(|h| h.verdict == "NO DATA"),
@@ -542,5 +708,228 @@ mod tests {
         assert!(out.len() <= MAX_POINTS);
         assert_eq!(out.last().map(|p| p.1), Some(2999.0));
         assert_eq!(out.iter().filter(|p| p.2).count(), 1);
+    }
+
+    #[test]
+    fn a_lines_numbers_are_short() {
+        let now = Instant::now();
+        let points = [Point {
+            at: now - Duration::from_nanos(1_234_567_891),
+            value: 0.123_456_789,
+            gap_before: false,
+        }];
+        let out = thin(&points, now);
+        assert_eq!(out, vec![(-1.23, 0.1235, false)]);
+        let json = serde_json::to_string(&out).expect("serialises");
+        assert_eq!(json, "[[-1.23,0.1235,false]]");
+    }
+}
+
+#[cfg(test)]
+mod size {
+    //! What makes `/api/snapshot` big: `cargo test -p web-app --no-default-features
+    //! snapshot_size -- --ignored --nocapture`.
+    use std::time::Duration;
+
+    use panel_core::{graphs::Drive, state::Update};
+
+    use super::*;
+    use crate::contract::{Contract, Seen};
+
+    const CONTRACT: &str = include_str!("../../../../../../docs/interfaces.yaml");
+
+    /// A healthy run: every contract topic live, 60 s of ego (and on the car, the mux
+    /// and the Pi) at 50 Hz.
+    pub(super) fn busy(profile: &str, car: bool) -> (PanelState, Ros, nodes::Nodes, Instant) {
+        let contract = Contract::from_yaml(CONTRACT).expect("the contract");
+        let t = Instant::now();
+        let mut state = PanelState::new(Duration::from_secs(1));
+        let mut now = t;
+        for i in 0..3000u32 {
+            now = t + Duration::from_millis(20 * u64::from(i));
+            let x = f64::from(i) * 0.013;
+            let d = Drive {
+                stamp_ns: u64::from(i) + 1,
+                speed: 1.0 + 0.3 * x.sin(),
+                steering: 0.2 * (x * 0.7).cos(),
+            };
+            state.apply(Update::EgoCommand(d), now);
+            if car {
+                state.apply(Update::CarCommand(d), now);
+                state.apply(
+                    Update::LinkFrame(panel_core::graphs::PiFrame {
+                        version: 2,
+                        counter: (i % 256) as u8,
+                        check: 0,
+                        armed: true,
+                        estop: false,
+                        steering: d.steering / 0.4,
+                        speed: d.speed / 3.0,
+                        accel: 0.0,
+                        written: i,
+                        write_errors: 0,
+                    }),
+                    now,
+                );
+            }
+            state.apply(Update::Counted(PanelRow::Lidar), now);
+        }
+        let seen: Vec<Seen> = contract
+            .rules()
+            .map(|r| Seen {
+                name: r.name.clone(),
+                types: vec![r.kind.clone()],
+                publishers: r.publishers.len().max(1),
+                publisher_nodes: r.publishers.clone(),
+            })
+            .collect();
+        let mut on_graph: Vec<String> = seen
+            .iter()
+            .flat_map(|s| s.publisher_nodes.iter().cloned())
+            .collect();
+        on_graph.sort();
+        on_graph.dedup();
+        let ros = Ros::judge(&contract, profile, Some(&seen));
+        let config = PanelConfig::default();
+        let f = facts(&state, &config, &[], &HashMap::new(), now);
+        let graph = nodes::Graph {
+            topics: &seen,
+            nodes: &on_graph,
+        };
+        let n = nodes::judge(&contract, profile, Some(graph), &f);
+        (state, ros, n, now)
+    }
+
+    /// The page's JSON as `tabs_json` makes it: the snapshot, and the Places monitor.
+    fn page_json(profile: &str, car: bool) -> String {
+        let (state, ros, n, now) = busy(profile, car);
+        let mut v = serde_json::to_value(build(&state, ros, n, now)).expect("a value");
+        // As the page gets it: f32s printed short, not widened to f64.
+        let m = serde_json::to_string(&monitor()).expect("serialises");
+        v["monitor"] = serde_json::from_str(&m).expect("a value");
+        v.to_string()
+    }
+
+    #[test]
+    fn each_tab_gets_only_the_heavy_parts_it_draws() {
+        let json = page_json("car", true);
+        let size = |tab| for_tab(&json, tab, false).len();
+        // Every tab's snapshot is smaller than the whole; Places keeps its cloud.
+        for &(_, tab) in &Tab::NAMES {
+            assert!(size(tab) < json.len(), "{tab:?}");
+        }
+        let hops: serde_json::Value =
+            serde_json::from_str(&for_tab(&json, Tab::Hops, false)).expect("json");
+        assert_eq!(hops["trimmed_for"], "hops");
+        assert!(hops["graphs"].as_array().is_some_and(|g| g.len() == 3));
+        assert!(hops["ros"]["rows"].as_array().is_some_and(Vec::is_empty));
+        assert!(hops["monitor"]["cubes"]
+            .as_array()
+            .is_some_and(Vec::is_empty));
+        // The header's numbers stay on every tab.
+        assert!(hops["ros"]["needed"].as_u64().is_some_and(|n| n > 0));
+        assert!(hops["nodes"]["expected"].as_u64().is_some_and(|n| n > 0));
+        let places: serde_json::Value =
+            serde_json::from_str(&for_tab(&json, Tab::Places, false)).expect("json");
+        assert!(places["graphs"].as_array().is_some_and(Vec::is_empty));
+        assert!(places["monitor"]["voxel_map"]
+            .as_array()
+            .is_some_and(|v| !v.is_empty()));
+        // A waiting car's answer and garbage come back as they were.
+        let waiting = r#"{"waiting":"starting the watch"}"#;
+        assert_eq!(for_tab(waiting, Tab::Ros, false), waiting);
+        assert_eq!(for_tab("{}x", Tab::Ros, true), "{}x");
+        // Held: the page keeps its last heavy parts; the rest still comes.
+        let held: serde_json::Value =
+            serde_json::from_str(&for_tab(&json, Tab::Places, true)).expect("json");
+        assert_eq!(held["held"], true);
+        assert!(held["monitor"]["voxel_map"]
+            .as_array()
+            .is_some_and(Vec::is_empty));
+        assert!(held["monitor"]["pills"].is_array());
+        assert!(held["rows"].as_array().is_some_and(|r| !r.is_empty()));
+        assert!(places.get("held").is_none());
+    }
+
+    #[test]
+    fn the_tab_comes_from_the_query() {
+        assert_eq!(Tab::from_query(Some("car=61&tab=hops")), Some(Tab::Hops));
+        assert_eq!(Tab::from_query(Some("tab=ros")), Some(Tab::Ros));
+        assert_eq!(Tab::from_query(Some("tab=nope")), None);
+        assert_eq!(Tab::from_query(Some("car=61")), None);
+        assert_eq!(Tab::from_query(None), None);
+        assert!(heavy_held(Some("tab=hops&heavy=0")));
+        assert!(!heavy_held(Some("tab=hops&heavy=1")));
+        assert!(!heavy_held(Some("tab=hops")));
+        assert!(!heavy_held(None));
+        for &(name, tab) in &Tab::NAMES {
+            assert_eq!(tab.name(), name);
+        }
+    }
+
+    #[test]
+    #[ignore = "a measurement: run it by name"]
+    fn snapshot_size() {
+        for (profile, car) in [("sim", false), ("car", true)] {
+            let json = page_json(profile, car);
+            println!("{profile} with the Places monitor: {} bytes", json.len());
+            for &(name, tab) in &Tab::NAMES {
+                println!(
+                    "  ?tab={name:7} {:7} bytes, held {:6} bytes",
+                    for_tab(&json, tab, false).len(),
+                    for_tab(&json, tab, true).len()
+                );
+            }
+            let (state, ros, n, now) = busy(profile, car);
+            let s = build(&state, ros, n, now);
+            let json = serde_json::to_string(&s).expect("serialises");
+            println!("{profile}: the snapshot {} bytes", json.len());
+            let v = serde_json::to_value(&s).expect("a value");
+            if let Some(o) = v.as_object() {
+                for (k, v) in o {
+                    println!("  {k:8} {:7} bytes", v.to_string().len());
+                }
+            }
+        }
+        let m = monitor();
+        let json = serde_json::to_string(&m).expect("serialises");
+        println!(
+            "the Places monitor: {} bytes ({} cubes, {} voxel squares)",
+            json.len(),
+            m.cubes.len(),
+            m.voxel_map.len()
+        );
+        let cubes = serde_json::to_string(&m.cubes).expect("serialises").len();
+        let voxels = serde_json::to_string(&m.voxel_map)
+            .expect("serialises")
+            .len();
+        println!("  cubes     {cubes:7} bytes\n  voxel_map {voxels:7} bytes");
+    }
+
+    /// The Places pages' monitor on a busy lot: the lidar's cubes within 16 m (the walls
+    /// and cars round a lot) and a voxel map at its cap.
+    pub(super) fn monitor() -> crate::lab::MonitorView {
+        let points: Vec<[f64; 3]> = (0..20_000u32)
+            .map(|i| {
+                let a = f64::from(i) * 0.000_314;
+                let r = 4.0 + f64::from(i % 12);
+                [r * a.cos() + 0.013, r * a.sin() - 0.007, 0.5]
+            })
+            .collect();
+        let voxels: Vec<[f64; 5]> = (0..80u32)
+            .flat_map(|i| {
+                (0..80u32).map(move |j| {
+                    let x = f64::from(i) * 0.5 - 20.0 + 0.25;
+                    let y = f64::from(j) * 0.5 - 20.0 + 0.25;
+                    [x, y, 0.123_456 * f64::from(i % 7), 0.5, 1.0]
+                })
+            })
+            .collect();
+        crate::lab::Monitor {
+            cubes: crate::lab::cubes_from_above(&points),
+            voxel_map: crate::lab::voxel_map_from_above(&voxels),
+            ..Default::default()
+        }
+        .view()
     }
 }

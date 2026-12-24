@@ -22,8 +22,9 @@
 //!   announcer's one message even when it starts later;
 //! - the trajectory line (`/ego/trace`, `/ego/plan_ahead`, `/ego/stop_point`, `/ego/ahead`):
 //!   best effort, as the small messages; all base_link, so the HUD needs no TF;
-//! - the things (`/world/things`, odom) and the car's pose (`/localization/odom/local`,
-//!   odom): best effort; the pose places the things in AHEAD, so still no TF;
+//! - the things (`/world/things`; the virtual ones, `/world/virtual/things`; odom) and
+//!   the car's pose (`/localization/odom/local`, odom): best effort; the pose places the
+//!   things in AHEAD, so still no TF;
 //! - only with the campus face: who drives (`/control/command_mux/state`) and the plan
 //!   reliable, depth 1; the goal reliable; the car on the map (`/localization/odom/global`)
 //!   and the behaviour planner's state best effort. Their news goes to map-core's state,
@@ -43,6 +44,7 @@ use anyhow::{anyhow, Context as _, Result};
 use hud_core::{
     ahead::{Point, StopMark, Summary},
     behaviour,
+    camera::Said,
     config::{Face, HudConfig, Topic, NODE_NAME},
     estop::EstopButton,
     gps::{Fix, RawFix},
@@ -284,6 +286,24 @@ fn spin(
             move |m: StringMsg| send(&tx, Update::OutputMux(m.data))
         },
     )?;
+    // One latched status per machine with a camera part: deep enough for them all.
+    let _camera_status = node.create_subscription(
+        config.topic(Topic::CameraStatus).qos(
+            QoSProfile::topics_default()
+                .reliable()
+                .transient_local()
+                .keep_last(10),
+        ),
+        {
+            let tx = tx.clone();
+            move |m: DiagnosticStatus| {
+                send(
+                    &tx,
+                    Update::Camera(m.hardware_id, Said::from_status(m.level, &m.message)),
+                )
+            }
+        },
+    )?;
     let _self_test = node.create_subscription(
         config
             .topic(Topic::SelfTest)
@@ -338,6 +358,16 @@ fn spin(
         let tx = tx.clone();
         move |m: Things| send(&tx, Update::Things(m.things.iter().map(thing).collect()))
     })?;
+    let _virtual_list =
+        node.create_subscription(config.topic(Topic::VirtualThingList).sensor_data_qos(), {
+            let tx = tx.clone();
+            move |m: Things| {
+                send(
+                    &tx,
+                    Update::VirtualThingList(m.things.iter().map(thing).collect()),
+                )
+            }
+        })?;
     let _odom = node.create_subscription(config.topic(Topic::Odom).sensor_data_qos(), {
         let tx = tx.clone();
         move |m: Odometry| {
@@ -351,10 +381,16 @@ fn spin(
         .reliable()
         .transient_local()
         .keep_last(1);
-    let _source = node.create_subscription(config.topic(Topic::Source).qos(latched), {
+    let source_qos = latched.keep_last(hud_core::origin::ANNOUNCEMENT_DEPTH);
+    let _source = node.create_subscription(config.topic(Topic::Source).qos(source_qos), {
         let tx = tx.clone();
         move |m: DataSource| send(&tx, Update::Source(announcement(&m)))
     })?;
+    let _virtual_things =
+        node.create_subscription(config.topic(Topic::VirtualThings).qos(latched), {
+            let tx = tx.clone();
+            move |m: DiagnosticStatus| send(&tx, Update::VirtualThings(m.message))
+        })?;
 
     let estop_qos = QoSProfile::topics_default().reliable().keep_last(10);
     let estop_pub: Publisher<Bool> =

@@ -10,16 +10,23 @@
 use std::path::PathBuf;
 
 use crate::car::{CarModel, CarState, Command};
+use crate::contact::{
+    knock, Ahead, Contact, ContactKind, Memory, ModelKind, Outline, Slider, FEEL_HEIGHT, WORLD,
+};
+use crate::drone::Drone;
 use crate::geo::Geodetic;
 use crate::ground::Ground;
 use crate::jacks::{FreeWheels, SpeedWheels, Stance};
 use crate::lidar::{LidarSpec, Scan};
 use crate::math::{Pose, Rot3, Vec3};
 use crate::noise::{component_seed, Noise};
-use crate::scene::Mesh;
+use crate::scene::{Mesh, Ray, Scene};
 use crate::sensors::gps::{FixStatus, GpsFix, GpsNoise};
 use crate::sensors::imu::ImuNoise;
+use crate::sensors::wheels::WheelEncoder;
 use crate::sensors::{Components, NoiseProfile};
+use crate::springs::{Ride, Suspension};
+use crate::vehicle::Vehicle;
 use crate::world::World;
 
 /// The car's size, for the wheels.
@@ -64,32 +71,76 @@ impl Body {
     }
 
     /// Whether anything in the scene crosses the outline, with the car at `base`.
+    #[must_use]
+    pub fn touches(&self, scene: &crate::scene::Scene, base: &Pose) -> bool {
+        self.touching(scene, base, |_| false).is_some()
+    }
+
+    /// What in the scene crosses the outline first, with the car at `base`, passing
+    /// through the placed objects `skip` names (pushed things: `contact.rs`).
     ///
     /// Rays along each side and across both diagonals, at each feeler height: something
     /// that reaches into the car crosses one of them first. The diagonals catch a thing
     /// exactly as wide as the car and in line with it, whose faces lie along the sides.
     /// Cheap (18 short rays a step), and enough to stop at a wall.
     #[must_use]
-    pub fn touches(&self, scene: &crate::scene::Scene, base: &Pose) -> bool {
+    pub fn touching<'s>(
+        &self,
+        scene: &'s crate::scene::Scene,
+        base: &Pose,
+        skip: impl Fn(&str) -> bool,
+    ) -> Option<Touched<'s>> {
         let c = self.corners();
         const LINES: [(usize, usize); 6] = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2), (1, 3)];
-        Self::FEELERS
-            .iter()
-            .filter(|&&z| z < self.height)
-            .any(|&z| {
-                LINES.iter().any(|&(i, j)| {
-                    let a = base.apply(Vec3::new(c[i].x, c[i].y, z));
-                    let b = base.apply(Vec3::new(c[j].x, c[j].y, z));
-                    let line = b - a;
-                    let length = line.length();
-                    let ray = crate::scene::Ray {
-                        origin: a,
-                        direction: line * (1.0 / length),
-                    };
-                    scene.cast(&ray, length).is_some()
-                })
+        // A body lower than every feeler (a small robot, RavenBody step 7) is felt at half
+        // its height; our car's feelers stay as they were.
+        let low = [self.height / 2.0];
+        let feelers: &[f64] = if self.height > Self::FEELERS[0] {
+            &Self::FEELERS
+        } else {
+            &low
+        };
+        feelers.iter().filter(|&&z| z < self.height).find_map(|&z| {
+            LINES.iter().find_map(|&(i, j)| {
+                let a = base.apply(Vec3::new(c[i].x, c[i].y, z));
+                let b = base.apply(Vec3::new(c[j].x, c[j].y, z));
+                let line = b - a;
+                let length = line.length();
+                let ray = crate::scene::Ray {
+                    origin: a,
+                    direction: line * (1.0 / length),
+                };
+                scene
+                    .cast_named_but(&ray, length, &skip)
+                    .map(|(d, name)| Touched {
+                        name,
+                        at: ray.origin + ray.direction * d,
+                    })
             })
+        })
     }
+
+    /// The outline on the ground with `base_link` at (x, y, yaw), for pushing things.
+    #[must_use]
+    pub fn outline(&self, x: f64, y: f64, yaw: f64) -> Outline {
+        Outline {
+            x,
+            y,
+            yaw,
+            back: -self.rear_overhang,
+            front: self.length - self.rear_overhang,
+            half_width: self.width / 2.0,
+        }
+    }
+}
+
+/// What the outline met ([`Body::touching`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Touched<'s> {
+    /// The placed model's name; `None`: the fixed world.
+    pub name: Option<&'s str>,
+    /// m, in the map: where.
+    pub at: Vec3,
 }
 
 /// Where each sensor sits on the car, from `base_link` (vehicle.yaml's `sensors:`).
@@ -224,7 +275,7 @@ pub struct ImuReading {
     pub orientation: [f64; 4],
     /// rad/s.
     pub angular_velocity: Vec3,
-    /// m/s²: what an accelerometer reads, gravity included (+9.8 up at rest).
+    /// m/s²: what an accelerometer reads, gravity included (+g up at rest, `World::gravity`).
     pub linear_acceleration: Vec3,
 }
 
@@ -282,6 +333,9 @@ pub enum Output {
     Odom(Odometry),
     /// Where the car really is, in the map (`/vehicle/sim/truth`).
     Truth(Odometry),
+    /// Where the sprung body is, in the map, beside each truth: `base_link` moved by the
+    /// springs (`/vehicle/sim/sprung`, the cameras' pose). Only with a [`Suspension`].
+    Body(Odometry),
     /// An IMU reading.
     Imu(ImuReading),
     /// A GPS fix (`sensor_noise:=plain`: today's, always a fix, no covariance).
@@ -294,12 +348,16 @@ pub enum Output {
     Lidar(Scan),
     /// A radar scan.
     Radar(Scan),
-    /// The car has just hit something, here (x, y in the map), and stopped.
-    Hit {
-        /// m, east.
-        x: f64,
-        /// m, north.
-        y: f64,
+    /// The vehicle has just touched something (`/vehicle/sim/contacts`): a wall or a
+    /// person, and stopped; or a light thing, and pushed it (`contact.rs`).
+    Contact(Contact),
+    /// A placed model the loop itself moved (a pushed cone sliding, a person stopped where
+    /// they were touched): where it is now, at the truth's rate while it moves.
+    Moved {
+        /// The model's name.
+        name: String,
+        /// Where it stands, in the map.
+        pose: Pose,
     },
 }
 
@@ -344,11 +402,11 @@ fn period_ns(hz: f64, step_ns: u64) -> u64 {
 }
 
 /// The loop's state.
-// Debug by hand: the car model and the plug-ins are trait objects, shown by name.
+// Debug by hand: the vehicle and the plug-ins are trait objects, shown by name.
 pub struct Simulator {
     settings: Settings,
     world: World,
-    car: Box<dyn CarModel>,
+    vehicle: Vehicle,
     plugins: Vec<Box<dyn SensorPlugin>>,
     time_ns: u64,
     start: CarState,
@@ -363,12 +421,24 @@ pub struct Simulator {
     lidar_noise: Noise,
     radar_noise: Noise,
     wheel_noise: Noise,
+    /// The wheels' encoder under `sensor_noise:=measured` with a wheels component.
+    wheels_measured: Option<WheelEncoder>,
     /// m, m, rad: how far the wheels' odometry has drifted from the truth's (noisy
     /// wheels only), in the odometry's frame.
     drift: [f64; 3],
-    /// When the car last pushed against something (ns): a new hit is one after a second
-    /// clear of it, not each step it keeps pushing.
-    last_contact_ns: Option<u64>,
+    /// What the vehicle touched lately, by name: a new contact is one after a second clear
+    /// of it, not each step it keeps pushing.
+    contacts: Memory,
+    /// Each placed model's kind (`contact.rs`), by name: fixed unless said.
+    kinds: std::collections::BTreeMap<String, ModelKind>,
+    /// The pushed things placed (cones), in the order placed.
+    sliders: Vec<Pushed>,
+    /// The people touched: they stand where they were, whatever they are told after.
+    struck: std::collections::BTreeSet<String>,
+    /// Models the loop moved since the last [`Output::Moved`]s.
+    moved: std::collections::BTreeSet<String>,
+    /// Where each placed model (not a pushed thing) stands now.
+    placed_at: std::collections::BTreeMap<String, Pose>,
     /// Each wheel's ground height (m): rear right, rear left, front right, front left.
     wheel_heights: [f64; 4],
     /// Placed models that move on their own (`set_motion`): a person walking.
@@ -380,6 +450,30 @@ pub struct Simulator {
     stance: Stance,
     /// Which wheels the odometry reads: on stands only the driven rear ones turn.
     speed_wheels: SpeedWheels,
+    /// The body on springs (`body_springs:=true`): the sensors ride it. None: the body is
+    /// `base_link`, flat, as before.
+    springs: Option<Box<dyn Suspension>>,
+    /// `base_link`'s height and up speed at the last step, for the ground's push on the
+    /// springs (None after a jump).
+    ground_z: Option<(f64, f64)>,
+}
+
+/// m: a pushed thing's foot as a disc: half its widest side on the ground.
+fn footprint(mesh: &Mesh) -> f64 {
+    let (mut low, mut high) = (
+        Vec3::new(f64::MAX, f64::MAX, 0.0),
+        Vec3::new(f64::MIN, f64::MIN, 0.0),
+    );
+    for t in &mesh.triangles {
+        for p in [t.a, t.b, t.c] {
+            low = low.min(p);
+            high = high.max(p);
+        }
+    }
+    if mesh.triangles.is_empty() {
+        return 0.0;
+    }
+    ((high.x - low.x).max(high.y - low.y) / 2.0).max(0.0)
 }
 
 /// What the IMU remembers from its last reading.
@@ -392,6 +486,10 @@ struct ImuMemory {
     yaw_rate: f64,
     /// `base_link`'s rotation in the world.
     rotation: Rot3,
+    /// m, in the world: where the springs have moved the IMU off where a flat body holds
+    /// it, and that point's speed (m/s) from the reading before. Zero without springs.
+    sway: Vec3,
+    sway_rate: Vec3,
 }
 
 impl std::fmt::Debug for Simulator {
@@ -421,6 +519,75 @@ struct Mover {
     velocity: Velocity,
 }
 
+/// A light placed model the vehicle pushes (a cone): its shape, and its disc on the ground.
+#[derive(Debug, Clone)]
+struct Pushed {
+    name: String,
+    mesh: Mesh,
+    /// m and rad: its height and heading, which a push leaves alone.
+    z: f64,
+    yaw: f64,
+    /// m over `z` where it feels the walls it slides into ([`feel_height`]).
+    feel: f64,
+    slider: Slider,
+}
+
+impl Pushed {
+    fn pose(&self) -> Pose {
+        Pose::new(
+            Vec3::new(self.slider.x, self.slider.y, self.z),
+            Rot3::from_yaw(self.yaw),
+        )
+    }
+
+    /// What it meets this step if it slides `dt` on: three rays along its way at its feel
+    /// height, from its middle and from both sides of its foot, through the pushed things
+    /// (they meet each other by [`knock`]). The nearest gap, and that surface's normal.
+    fn ahead(&self, scene: &Scene, dt: f64, pushed: impl Fn(&str) -> bool) -> Option<Ahead> {
+        let s = &self.slider;
+        let v = s.speed();
+        if v == 0.0 {
+            return None;
+        }
+        let way = Vec3::new(s.vx / v, s.vy / v, 0.0);
+        let side = Vec3::new(-way.y, way.x, 0.0) * s.radius;
+        let middle = Vec3::new(s.x, s.y, self.z + self.feel);
+        let limit = v * dt + s.radius;
+        // From the middle, the foot's edge is a radius ahead; from its sides, level with it.
+        [
+            (middle, s.radius),
+            (middle + side, 0.0),
+            (middle - side, 0.0),
+        ]
+        .into_iter()
+        .filter_map(|(origin, edge)| {
+            let ray = Ray {
+                origin,
+                direction: way,
+            };
+            scene.cast_hit_but(&ray, limit, &pushed).map(|h| Ahead {
+                gap: h.distance - edge,
+                normal: h.normal,
+            })
+        })
+        .min_by(|a, b| a.gap.total_cmp(&b.gap))
+    }
+}
+
+/// m over a pushed thing's origin where it feels walls: [`FEEL_HEIGHT`] over its lowest
+/// point, or halfway up it if it is lower than that.
+fn feel_height(mesh: &Mesh) -> f64 {
+    let (low, high) = mesh
+        .triangles
+        .iter()
+        .flat_map(|t| [t.a.z, t.b.z, t.c.z])
+        .fold((f64::MAX, f64::MIN), |(lo, hi), z| (lo.min(z), hi.max(z)));
+    if low > high {
+        return FEEL_HEIGHT; // no shape
+    }
+    low + FEEL_HEIGHT.min((high - low) / 2.0)
+}
+
 /// A placed model's steady motion, in the world frame (Gazebo's SetEntityState twist).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Velocity {
@@ -446,12 +613,23 @@ impl Simulator {
     pub fn new(
         settings: Settings,
         world: World,
-        mut car: Box<dyn CarModel>,
+        car: Box<dyn CarModel>,
         start: (f64, f64, f64),
     ) -> Self {
-        car.reset(start.0, start.1, start.2);
+        Self::with_vehicle(settings, world, Vehicle::Car(car), start)
+    }
+
+    /// A simulator moving any kind of [`Vehicle`], at (x, y, yaw) in the world.
+    #[must_use]
+    pub fn with_vehicle(
+        mut settings: Settings,
+        world: World,
+        mut vehicle: Vehicle,
+        start: (f64, f64, f64),
+    ) -> Self {
+        vehicle.model_mut().reset(start.0, start.1, start.2);
         let mut seed = Noise::new(settings.seed);
-        let state = car.state();
+        let state = vehicle.model().state();
         // Measured: the IMU's own stream, from its slot and seed; the forks below stay in
         // today's order, so the other sensors' noise is as it was.
         let imu_measured = (settings.profile == NoiseProfile::Measured).then(|| {
@@ -468,21 +646,51 @@ impl Simulator {
                 Noise::portable(component_seed(settings.seed, "gps", gps.seed)),
             )
         });
+        let imu_noise = seed.fork();
+        let gps_noise = seed.fork();
+        let mut lidar_noise = seed.fork();
+        let mut radar_noise = seed.fork();
+        // Forked last: the other sensors' noise stays as it was.
+        let wheel_noise = seed.fork();
+        let mut wheels_measured = None;
+        if settings.profile == NoiseProfile::Measured {
+            // RavenBody step 4: the lidar's, the radar's and the wheels' components, each
+            // on its own stream; a sensor without one stays today's.
+            let run = settings.seed;
+            let c = settings.components.clone();
+            if let Some(lidar) = c.lidar {
+                settings.lidar = settings.lidar.map(|spec| lidar.spec(spec));
+                // Where it really sits: the stack still believes vehicle.yaml's mount.
+                settings.mounts.lidar = settings.mounts.lidar.then(&lidar.mount_error);
+                lidar_noise = Noise::portable(component_seed(run, "lidar", lidar.seed));
+            }
+            if let Some(radar) = c.radar {
+                settings.radar = settings.radar.map(|spec| radar.spec(spec));
+                settings.mounts.radar = settings.mounts.radar.then(&radar.mount_error);
+                radar_noise = Noise::portable(component_seed(run, "radar", radar.seed));
+            }
+            wheels_measured = c.wheels.map(|w| {
+                WheelEncoder::new(
+                    w.model,
+                    Noise::portable(component_seed(run, "wheels", w.seed)),
+                )
+            });
+        }
         Self {
-            imu_noise: seed.fork(),
+            imu_noise,
             imu_measured,
-            gps_noise: seed.fork(),
+            gps_noise,
             gps_measured,
-            lidar_noise: seed.fork(),
-            radar_noise: seed.fork(),
-            // Forked last: the other sensors' noise stays as it was.
-            wheel_noise: seed.fork(),
+            lidar_noise,
+            radar_noise,
+            wheel_noise,
+            wheels_measured,
             drift: [0.0; 3],
             movers: Vec::new(),
             imu_last: None,
             settings,
             world,
-            car,
+            vehicle,
             plugins: Vec::new(),
             time_ns: 0,
             start: state,
@@ -497,10 +705,63 @@ impl Simulator {
                 pitch: 0.0,
             },
             joints: Joints::default(),
-            last_contact_ns: None,
+            contacts: Memory::default(),
+            kinds: std::collections::BTreeMap::new(),
+            sliders: Vec::new(),
+            struck: std::collections::BTreeSet::new(),
+            moved: std::collections::BTreeSet::new(),
+            placed_at: std::collections::BTreeMap::new(),
             wheel_heights: [0.0; 4],
             stance: Stance::OnGround,
             speed_wheels: SpeedWheels::default(),
+            springs: None,
+            ground_z: None,
+        }
+    }
+
+    /// Put the body on springs from now on (`body_springs:=true`): the lidar, radar, IMU
+    /// and GPS ride it, and [`Output::Body`] says where it is for the cameras.
+    pub fn set_springs(&mut self, springs: Box<dyn Suspension>) {
+        self.springs = Some(springs);
+    }
+
+    /// The body on springs, if any.
+    #[must_use]
+    pub fn springs(&self) -> Option<&dyn Suspension> {
+        self.springs.as_deref()
+    }
+
+    /// Where a sensor's mount is bolted, in the world: `base` itself without springs (no
+    /// sum at all, so the streams stay bit for bit), else the sprung body and the mast.
+    fn carrier(&self, base: &Pose, link: &str, mount: &Pose) -> Pose {
+        match &self.springs {
+            None => *base,
+            Some(springs) => base.then(&springs.carrier(link, mount)),
+        }
+    }
+
+    /// The springs' step: pushed by the body's motion and the ground's rise.
+    fn sway(&mut self, dt: f64) {
+        if self.springs.is_none() {
+            return;
+        }
+        let s = self.body();
+        let z = self.base_link().position.z;
+        let (rise, vertical) = match self.ground_z {
+            Some((z0, rise0)) => {
+                let rise = (z - z0) / dt;
+                (rise, (rise - rise0) / dt)
+            }
+            None => (0.0, 0.0),
+        };
+        self.ground_z = Some((z, rise));
+        let ride = Ride {
+            accel: s.accel,
+            lateral: s.speed * s.yaw_rate,
+            vertical,
+        };
+        if let Some(springs) = self.springs.as_mut() {
+            springs.step(ride, dt);
         }
     }
 
@@ -518,8 +779,8 @@ impl Simulator {
             return;
         }
         self.stance = stance;
-        let here = self.car.state();
-        self.car.hold(&here);
+        let here = self.vehicle.model().state();
+        self.vehicle.model_mut().hold(&here);
         // Not a motion: the IMU starts afresh.
         self.imu_last = None;
     }
@@ -533,14 +794,14 @@ impl Simulator {
     /// driven wheels', while the car stands.
     #[must_use]
     pub fn wheel_speed(&self) -> f64 {
-        self.car.state().speed
+        self.vehicle.model().state().speed
     }
 
     /// The body's motion: the car model's on the ground; on stands it stands still where
     /// it is, whatever the wheels do. The steering is the wheels' own either way.
     #[must_use]
     pub fn body(&self) -> CarState {
-        let s = self.car.state();
+        let s = self.vehicle.model().state();
         match self.stance {
             Stance::OnGround => s,
             Stance::OnStands => CarState {
@@ -566,13 +827,19 @@ impl Simulator {
     /// Where the car is and what it's doing.
     #[must_use]
     pub fn car(&self) -> CarState {
-        self.car.state()
+        self.vehicle.model().state()
     }
 
-    /// The car model it drives.
+    /// The car model it drives (any vehicle's motion in the plane).
     #[must_use]
     pub fn car_model(&self) -> &dyn CarModel {
-        self.car.as_ref()
+        self.vehicle.model()
+    }
+
+    /// The vehicle it moves.
+    #[must_use]
+    pub fn vehicle(&self) -> &Vehicle {
+        &self.vehicle
     }
 
     /// The world, as it is now.
@@ -596,7 +863,11 @@ impl Simulator {
     /// (flat at z = 0 without `ground_step`).
     #[must_use]
     pub fn base_link(&self) -> Pose {
-        let s = self.car.state();
+        if let Some(drone) = self.vehicle.drone() {
+            // In the air: its own height and tilt, over flat ground.
+            return drone.pose();
+        }
+        let s = self.vehicle.model().state();
         match self.ground() {
             Some(g) => g.pose(s.x, s.y, s.yaw, self.wheel_heights),
             None => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
@@ -614,12 +885,29 @@ impl Simulator {
 
     /// Put a model in the world at `pose` (x, y, z and yaw used), moving at `velocity` from
     /// now on (still: it stands there). Replaces any model of the same name.
+    ///
+    /// A person touched stays where they were: a later place or walk is ignored. A pushed
+    /// thing ([`Simulator::set_model_kind`]) stands still where put, until pushed.
     pub fn place_model(&mut self, name: &str, mesh: Mesh, pose: &Pose, velocity: Velocity) {
+        if self.struck.contains(name) {
+            return;
+        }
         self.movers.retain(|m| m.name != name);
+        self.sliders.retain(|m| m.name != name);
         self.world.scene.place(name, &mesh, pose);
-        if !velocity.is_still() {
-            let at = pose.position;
-            let f = pose.rotation.apply(Vec3::new(1.0, 0.0, 0.0));
+        self.placed_at.insert(name.to_string(), *pose);
+        let at = pose.position;
+        let f = pose.rotation.apply(Vec3::new(1.0, 0.0, 0.0));
+        if let Some(ModelKind::Pushed { mass }) = self.kinds.get(name).copied() {
+            self.sliders.push(Pushed {
+                name: name.to_string(),
+                z: at.z,
+                yaw: f.y.atan2(f.x),
+                feel: feel_height(&mesh),
+                slider: Slider::at(at.x, at.y, mass, footprint(&mesh)),
+                mesh,
+            });
+        } else if !velocity.is_still() {
             self.movers.push(Mover {
                 name: name.to_string(),
                 mesh,
@@ -635,7 +923,34 @@ impl Simulator {
     /// Take a placed model away; false if there was none of that name.
     pub fn remove_model(&mut self, name: &str) -> bool {
         self.movers.retain(|m| m.name != name);
+        self.sliders.retain(|m| m.name != name);
+        self.kinds.remove(name);
+        self.struck.remove(name);
+        self.moved.remove(name);
+        self.placed_at.remove(name);
+        self.contacts.forget(name);
         self.world.scene.remove(name)
+    }
+
+    /// Say what a placed model is, for touching (`contact.rs`), before placing it: the
+    /// node reads it from the model's SDF at spawn. Unsaid: [`ModelKind::Fixed`].
+    pub fn set_model_kind(&mut self, name: &str, kind: ModelKind) {
+        self.kinds.insert(name.to_string(), kind);
+    }
+
+    /// Where a pushed thing is now (x, y in the world) and how fast it slides (m/s).
+    #[must_use]
+    pub fn pushed(&self, name: &str) -> Option<(f64, f64, f64)> {
+        self.sliders
+            .iter()
+            .find(|m| m.name == name)
+            .map(|m| (m.slider.x, m.slider.y, m.slider.speed()))
+    }
+
+    /// Whether a person was touched and stands where they were.
+    #[must_use]
+    pub fn is_struck(&self, name: &str) -> bool {
+        self.struck.contains(name)
     }
 
     /// Where a moving model is now (x, y, yaw in the world), if it moves.
@@ -655,6 +970,110 @@ impl Simulator {
             m.yaw = crate::math::wrap(m.yaw + m.velocity.yaw_rate * dt);
             let pose = Pose::new(Vec3::new(m.x, m.y, m.z), Rot3::from_yaw(m.yaw));
             self.world.scene.place(&m.name, &m.mesh, &pose);
+            self.placed_at.insert(m.name.clone(), pose);
+        }
+        self.slide_things(dt);
+    }
+
+    /// Slide each pushed thing on by dt: it stops at the walls it meets, and knocks the
+    /// other pushed things it meets (`contact.rs`).
+    fn slide_things(&mut self, dt: f64) {
+        if self.sliders.iter().all(|m| m.slider.speed() == 0.0) {
+            return;
+        }
+        let g = self.world.gravity;
+        let aheads: Vec<Option<Ahead>> = {
+            let sliders = &self.sliders;
+            let pushed = |name: &str| sliders.iter().any(|m| m.name == name);
+            sliders
+                .iter()
+                .map(|m| m.ahead(&self.world.scene, dt, pushed))
+                .collect()
+        };
+        let mut moved = vec![false; self.sliders.len()];
+        for ((m, ahead), moved) in self.sliders.iter_mut().zip(aheads).zip(&mut moved) {
+            *moved = m.slider.slide_until(dt, g, ahead);
+        }
+        // Each pair once, while one of them moves; things at rest stay as placed.
+        for i in 1..self.sliders.len() {
+            let (before, rest) = self.sliders.split_at_mut(i);
+            let Some(b) = rest.first_mut() else {
+                continue;
+            };
+            let (moved_before, moved_rest) = moved.split_at_mut(i);
+            for (a, a_moved) in before.iter_mut().zip(moved_before) {
+                if a.slider.speed() == 0.0 && b.slider.speed() == 0.0 {
+                    continue;
+                }
+                if knock(&mut a.slider, &mut b.slider).is_some() {
+                    *a_moved = true;
+                    if let Some(b_moved) = moved_rest.first_mut() {
+                        *b_moved = true;
+                    }
+                }
+            }
+        }
+        for (m, moved) in self.sliders.iter().zip(moved) {
+            if moved {
+                self.world.scene.place(&m.name, &m.mesh, &m.pose());
+                self.moved.insert(m.name.clone());
+            }
+        }
+    }
+
+    /// The vehicle touched a person: they stop where they are, and stay.
+    fn strike(&mut self, name: &str) {
+        if let Some(i) = self.movers.iter().position(|m| m.name == name) {
+            self.movers.remove(i);
+        }
+        if self.struck.insert(name.to_string()) {
+            self.moved.insert(name.to_string());
+        }
+    }
+
+    /// The vehicle at `s` pushes the light things its outline touches (not a drone: it
+    /// flies over them).
+    fn push_things(&mut self, s: &CarState, out: &mut Vec<Output>) {
+        let Some(body) = self.settings.body else {
+            return;
+        };
+        if self.sliders.is_empty() || self.vehicle.drone().is_some() {
+            return;
+        }
+        let outline: Outline = body.outline(s.x, s.y, s.yaw);
+        for m in &mut self.sliders {
+            let centre = Vec3::new(m.slider.x, m.slider.y, 0.0);
+            let Some(touch) = outline.touch(centre, m.slider.radius) else {
+                continue;
+            };
+            let pushing = outline.velocity_at(touch.point, s.speed, s.yaw_rate);
+            let impulse = m.slider.push(&touch, pushing);
+            self.world.scene.place(&m.name, &m.mesh, &m.pose());
+            self.moved.insert(m.name.clone());
+            if self.contacts.touch(&m.name, self.time_ns) {
+                out.push(Output::Contact(Contact {
+                    other: m.name.clone(),
+                    kind: ContactKind::Pushed,
+                    x: touch.point.x,
+                    y: touch.point.y,
+                    speed: s.speed.abs(),
+                    impulse,
+                }));
+            }
+        }
+    }
+
+    /// Where each model the loop moved now stands, once each.
+    fn say_moved(&mut self, out: &mut Vec<Output>) {
+        for name in std::mem::take(&mut self.moved) {
+            let pose = match self.sliders.iter().find(|m| m.name == name) {
+                Some(m) => m.pose(),
+                None => match self.placed_at.get(&name).copied() {
+                    Some(pose) => pose,
+                    None => continue,
+                },
+            };
+            out.push(Output::Moved { name, pose });
         }
     }
 
@@ -662,16 +1081,17 @@ impl Simulator {
     /// `set_pose`; the node's SetEntityState). The truth and wheel odometry jump with it,
     /// as in Gazebo; on a ground with steps the wheels settle again.
     pub fn place_car(&mut self, x: f64, y: f64, yaw: f64) {
-        self.car.reset(x, y, yaw);
+        self.vehicle.model_mut().reset(x, y, yaw);
         self.settle();
-        // A jump, not a motion: the IMU starts afresh.
+        // A jump, not a motion: the IMU and the springs' ground start afresh.
         self.imu_last = None;
+        self.ground_z = None;
     }
 
     /// The wheels' heights where the car stands, found from a little up.
     fn settle(&mut self) {
         if let Some(g) = self.ground() {
-            let s = self.car.state();
+            let s = self.vehicle.model().state();
             let anywhere = Ground {
                 max_step: f64::INFINITY,
                 ..g
@@ -698,43 +1118,65 @@ impl Simulator {
         if self.stance.is_on_stands() {
             return self.step_on_stands(command, dt);
         }
-        let before = self.car.state();
-        let mut s = self.car.step(command, dt);
+        let before = self.vehicle.model().state();
+        let mut s = self.vehicle.model_mut().step(command, dt);
         self.time_ns += self.settings.step_ns;
         let mut out = Vec::new();
         let mut heights = self.wheel_heights;
         let mut blocked = false;
-        if let Some(g) = self.ground() {
+        let mut touched = None;
+        let flying = self.vehicle.drone().map(Drone::pose);
+        if let (Some(g), None) = (self.ground(), flying) {
             match g.settle(&self.world.scene, s.x, s.y, s.yaw, self.wheel_heights) {
                 Ok(h) => heights = h,
                 Err(_) => blocked = true,
             }
         }
         if let Some(body) = self.settings.body {
-            let at = match self.ground() {
-                Some(g) => g.pose(s.x, s.y, s.yaw, heights),
-                None => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
+            let at = match (flying, self.ground()) {
+                (Some(pose), _) => pose,
+                (None, Some(g)) => g.pose(s.x, s.y, s.yaw, heights),
+                (None, None) => Pose::new(Vec3::new(s.x, s.y, 0.0), Rot3::from_yaw(s.yaw)),
             };
-            blocked = blocked || body.touches(&self.world.scene, &at);
-        }
-        if !blocked {
-            self.wheel_heights = heights;
-        }
-        {
-            if blocked {
-                // Back to where it was, standing: a wall stops the car, as Gazebo's physics.
-                self.car.hold(&before);
-                s = self.car.state();
-                let new = self
-                    .last_contact_ns
-                    .is_none_or(|t| self.time_ns - t > 1_000_000_000);
-                if new {
-                    out.push(Output::Hit { x: s.x, y: s.y });
-                }
-                self.last_contact_ns = Some(self.time_ns);
+            let sliders = &self.sliders;
+            let pushed = |name: &str| sliders.iter().any(|m| m.name == name);
+            if let Some(t) = body.touching(&self.world.scene, &at, pushed) {
+                touched = Some((t.name.map(str::to_string), t.at));
             }
         }
+        if blocked || touched.is_some() {
+            // Back to where it was, standing: a wall stops the car, its speed into the
+            // wall gone (the car can't slide sideways).
+            self.vehicle.model_mut().hold(&before);
+            s = self.vehicle.model().state();
+            let (name, at) = touched.unwrap_or((None, Vec3::new(s.x, s.y, 0.0)));
+            let kind = name
+                .as_deref()
+                .and_then(|n| self.kinds.get(n))
+                .map_or(ContactKind::Wall, |k| k.contact());
+            let other = name.unwrap_or_else(|| WORLD.to_string());
+            if kind == ContactKind::Person {
+                self.strike(&other);
+            }
+            if self.contacts.touch(&other, self.time_ns) {
+                out.push(Output::Contact(Contact {
+                    other,
+                    kind,
+                    x: at.x,
+                    y: at.y,
+                    speed: before.speed.abs(),
+                    impulse: 0.0,
+                }));
+            }
+        } else {
+            self.wheel_heights = heights;
+            self.push_things(&s, &mut out);
+        }
+        if self.due(self.settings.rates.truth) {
+            self.say_moved(&mut out);
+        }
         self.integrate(&s, dt);
+        self.sway(dt);
         self.speak(&mut out, false);
         out
     }
@@ -743,12 +1185,14 @@ impl Simulator {
     /// the steering, through the same limits), and the body is put back where it stood.
     /// Nothing can be hit and no ground is felt: the car doesn't move.
     fn step_on_stands(&mut self, command: &Command, dt: f64) -> Vec<Output> {
-        let stood = self.car.state();
-        self.car.step(command, dt);
-        self.car.pin(stood.x, stood.y, stood.yaw);
+        let stood = self.vehicle.model().state();
+        let car = self.vehicle.model_mut();
+        car.step(command, dt);
+        car.pin(stood.x, stood.y, stood.yaw);
         self.time_ns += self.settings.step_ns;
-        let s = self.car.state();
+        let s = self.vehicle.model().state();
         self.integrate(&s, dt);
+        self.sway(dt);
         let mut out = Vec::new();
         self.speak(&mut out, false);
         out
@@ -781,6 +1225,20 @@ impl Simulator {
                 roll,
                 pitch,
             }));
+            if let Some(springs) = &self.springs {
+                let body = base.then(&springs.body());
+                let (roll, pitch, yaw) = body.rotation.rpy();
+                out.push(Output::Body(Odometry {
+                    x: body.position.x,
+                    y: body.position.y,
+                    yaw,
+                    speed: s.speed,
+                    yaw_rate: s.yaw_rate,
+                    z: body.position.z,
+                    roll,
+                    pitch,
+                }));
+            }
         }
         if self.due(self.imu_rate()) {
             out.push(Output::Imu(self.imu()));
@@ -806,7 +1264,8 @@ impl Simulator {
         };
         if let Some(spec) = self.settings.lidar {
             if self.due(spec.rate) {
-                let pose = base.then(&self.settings.mounts.lidar);
+                let mount = self.settings.mounts.lidar;
+                let pose = self.carrier(&base, "lidar_link", &mount).then(&mount);
                 out.push(Output::Lidar(Scan::cast_moving(
                     &spec,
                     &self.world.scene,
@@ -819,7 +1278,8 @@ impl Simulator {
         }
         if let Some(spec) = self.settings.radar {
             if self.due(spec.rate) {
-                let pose = base.then(&self.settings.mounts.radar);
+                let mount = self.settings.mounts.radar;
+                let pose = self.carrier(&base, "radar_link", &mount).then(&mount);
                 out.push(Output::Radar(Scan::cast_moving(
                     &spec,
                     &self.world.scene,
@@ -865,7 +1325,16 @@ impl Simulator {
         let g = self.settings.geometry;
         let tyres = match self.stance {
             Stance::OnGround => {
-                if self.settings.noise.wheels_noisy() {
+                if let Some(encoder) = self.wheels_measured.as_mut() {
+                    // Measured: whole edges and slip with acceleration (RavenBody step 4).
+                    let read = encoder.read(s.speed, s.accel, dt);
+                    let yaw_rate = if s.speed.abs() > 0.01 {
+                        s.yaw_rate * read / s.speed
+                    } else {
+                        0.0
+                    };
+                    self.read(read, yaw_rate, &body, dt);
+                } else if self.settings.noise.wheels_noisy() {
                     self.read_wheels(s.speed, s.yaw_rate, &body, dt);
                 } else if self.drift != [0.0; 3] {
                     // What the wheels counted on stands stays counted.
@@ -970,15 +1439,35 @@ impl Simulator {
             Some(ref m) => self.settings.mounts.imu.then(&m.model().mount_error),
             None => self.settings.mounts.imu,
         };
-        let base = self.base_link();
+        // Where it is bolted: base_link, or the sprung body and its mast.
+        let flat = self.base_link();
+        let base = self.carrier(&flat, "imu_link", &mount);
         let world = base.then(&mount);
         let into_imu = mount.rotation.transpose();
-        let now = ImuMemory {
+        // The springs move the IMU's point off the flat body's: its acceleration from that
+        // (the body's own turn and lift, the mast's swing) is felt too. Zero without
+        // springs, so today's streams stay bit for bit.
+        let sway = if self.springs.is_some() {
+            world.position - flat.then(&mount).position
+        } else {
+            Vec3::ZERO
+        };
+        let mut now = ImuMemory {
             time_ns: self.time_ns,
             speed: s.speed,
             yaw_rate: s.yaw_rate,
             rotation: base.rotation,
+            sway,
+            sway_rate: Vec3::ZERO,
         };
+        let mut sway_accel = Vec3::ZERO;
+        if let Some(before) = self.imu_last {
+            if now.time_ns > before.time_ns && self.springs.is_some() {
+                let dt = (now.time_ns - before.time_ns) as f64 * 1e-9;
+                now.sway_rate = (sway - before.sway) * (1.0 / dt);
+                sway_accel = (now.sway_rate - before.sway_rate) * (1.0 / dt);
+            }
+        }
         let last = self.imu_last.replace(now);
         let motion = match last {
             Some(before) if now.time_ns > before.time_ns => {
@@ -995,13 +1484,24 @@ impl Simulator {
             .rotation
             .transpose()
             .apply(Vec3::new(0.0, 0.0, self.world.gravity));
-        let accel = sensor_acceleration(
-            motion.accel,
-            s.speed,
-            s.yaw_rate,
-            motion.yaw_accel,
-            mount.position,
-        ) + up;
+        let accel = match self.vehicle.drone() {
+            // A drone feels its rotors' push (thrust less drag), not the ground's.
+            Some(drone) => base.rotation.transpose().apply(drone.specific_force()),
+            None => {
+                let felt = sensor_acceleration(
+                    motion.accel,
+                    s.speed,
+                    s.yaw_rate,
+                    motion.yaw_accel,
+                    mount.position,
+                ) + up;
+                if self.springs.is_some() {
+                    felt + base.rotation.transpose().apply(sway_accel)
+                } else {
+                    felt
+                }
+            }
+        };
         let rate = into_imu.apply(motion.rate);
         let accel = into_imu.apply(accel);
         if let Some(measured) = self.imu_measured.as_mut() {
@@ -1040,7 +1540,10 @@ impl Simulator {
     }
 
     fn navsat(&mut self) -> Geodetic {
-        let antenna = self.base_link().apply(self.settings.mounts.gps.position);
+        let mount = self.settings.mounts.gps;
+        let antenna = self
+            .carrier(&self.base_link(), "gps_link", &mount)
+            .apply(mount.position);
         let mut fix = self.world.datum.to_geodetic(antenna);
         let n = self.settings.noise;
         let g = &mut self.gps_noise;
@@ -1055,9 +1558,10 @@ impl Simulator {
     /// the component's drift, multipath, dropout and white noise (`sensors/gps.rs`).
     fn gps_fix(&mut self) -> GpsFix {
         let gps = &self.settings.components.gps;
+        let mount = self.settings.mounts.gps;
         let antenna = self
-            .base_link()
-            .apply(self.settings.mounts.gps.position + gps.mount_error);
+            .carrier(&self.base_link(), "gps_link", &mount)
+            .apply(mount.position + gps.mount_error);
         let dt = period_ns(gps.rate, self.settings.step_ns) as f64 * 1e-9;
         let datum = self.world.datum;
         match self.gps_measured.as_mut() {
@@ -1365,7 +1869,7 @@ mod tests {
             hits += sim
                 .step(&go)
                 .iter()
-                .filter(|o| matches!(o, Output::Hit { .. }))
+                .filter(|o| matches!(o, Output::Contact(_)))
                 .count();
         }
         let s = sim.car();
@@ -1408,7 +1912,7 @@ mod tests {
             for o in sim.step(&go) {
                 match o {
                     Output::Truth(t) if (4.0..5.0).contains(&t.x) => on_mat = Some(t),
-                    Output::Hit { .. } => hits += 1,
+                    Output::Contact(_) => hits += 1,
                     _ => {}
                 }
             }
@@ -1436,12 +1940,14 @@ mod tests {
                     Output::Clock => "clock",
                     Output::Odom(_) => "odom",
                     Output::Truth(_) => "truth",
+                    Output::Body(_) => "body",
                     Output::Imu(_) => "imu",
                     Output::NavSat(_) | Output::GpsFix(_) => "navsat",
                     Output::Joints(_) => "joints",
                     Output::Lidar(_) => "lidar",
                     Output::Radar(_) => "radar",
-                    Output::Hit { .. } => "hit",
+                    Output::Contact(_) => "hit",
+                    Output::Moved { .. } => "moved",
                 };
                 *counts.entry(name).or_insert(0) += 1;
             }

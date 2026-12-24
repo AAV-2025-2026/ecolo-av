@@ -92,7 +92,7 @@ purpose first, ICP put it back (-0.96 m, 0.56 m, -3.03°).
 `ndt:=true` in Ravensim's test lot, the lot tour (4 legs, 152 m), the loop drive's maps:
 
 ```sh
-pixi run measure controllers --ndt --ndt-map bags/<drive>/map/ndt.pcd --tours lot --controllers mppi
+pixi run measure controllers --ndt --ndt-map bags/<drive>/map/ndt.pcd --tours lot --trackers mpc
 ```
 
 | NDT's map | Off the truth, mean per leg | Worst | Clouds with a pose | Restarts |

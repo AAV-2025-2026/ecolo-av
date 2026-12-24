@@ -11,7 +11,7 @@ Four raylib programs in one package, `ros/hud/aav_hud`, each also its own ROS no
 
 **Where each runs (Ben, 5 Nov):** the HUD and the map stay raylib, on the dash Pi. The
 Orin runs no graphics, so the other two run on a laptop. Laptop screens can be Bevy: the
-**developer window** (`ros/hud/aav_dev_window`, `pixi run dev-window`; not a ROS package)
+**developer window** (`ros/view/aav_dev_window`, `pixi run dev-window`; not a ROS package)
 is one, live on the simulators since 5 Nov, and `debug_hud` retires once it covers the
 same ground ([design](designs/2026-11-05_one-window.md)). Its README is the reference; what it took
 over from RViz is in [RViz and ours](#rviz-and-ours). Since 25 Nov (wrap-up step 4) it is
@@ -26,11 +26,11 @@ pretend data fills them too.
 | PLOTS | speed (wheels, local EKF, command) and steering (command, measured), the last 20 s | Foxglove's plots |
 | EVENTS | each change of the watchdog lock, both muxes, the e-stop, behaviour, who drives; newest first, coloured | Foxglove's state timeline |
 | DIAGNOSTICS | every `/diagnostics` status: level, message, the watchdog's rate and longest gap | Foxglove's diagnostics panel |
-| CAR | the car's body and every sensor frame on `/tf_static`, from above and the side, against `vehicle.yaml` | `pixi run view` (RViz) |
+| CAR | the car's body and every sensor frame on `/tf_static`, from above and the side, against `vehicle.yaml` | RViz's robot view (`view`, removed 28 Nov) |
 | Radar (map, key X) | the radar's points, and its clusters boxed | `radar_rviz:=true` (RViz) |
 
 `pixi run dev-window --page plots` (or `events`, `diagnostics`, `car`) starts on one.
-Pictures and the details: [the window's README](../ros/hud/aav_dev_window/README.md#plots-events-diagnostics-car-and-the-radar-28-nov).
+Pictures and the details: [the window's README](../ros/view/aav_dev_window/README.md#plots-events-diagnostics-car-and-the-radar-28-nov).
 
 An easter egg hides in three of them: [the little robot](#the-little-robot-easter-egg).
 
@@ -71,19 +71,19 @@ section is the **classic** one, the gauge: `hud_face:=classic`.
 
 ### The trajectory line (AHEAD)
 
-Ben, 7 Nov, of his Tesla: "the squiggly line gets shorter when braking and longer when
+Ben, 7 Nov: "the [trajectory] line gets shorter when braking and longer when
 accelerating and it curves to show the predictive path and what it's avoiding ... We also
 want that to compare to the map and the localization information to show that we will stop
 based on the model in the correct location." He chose both lines and a stop marker, on the
 HUD and on the developer window.
 
-![AHEAD while the car bends left, a little off the plan (amber), pretend data](img/hud-squiggly.png)
+![AHEAD while the car bends left, a little off the plan (amber), pretend data](img/hud-trajectory-line.png)
 
 | On screen | Means | From |
 |---|---|---|
 | **bold line** | where the car WILL go in the next 2 s, from the car model: shorter when braking, longer when speeding up, bent where it turns | `/ego/trace` (ego) |
 | its colour | **green**: within 0.3 m of the plan. **amber**: within 0.6 m. **red**: further. White: no plan (a person drives) | `/ego/ahead` |
-| thin grey line | what the planner WANTS: MPPI's own future, or the planner's plan ahead | `/ego/plan_ahead` |
+| thin grey line | what the planner WANTS: the planner's plan ahead | `/ego/plan_ahead` |
 | white bar across | where the **front bumper** stops if the car brakes fully now | `/ego/stop_point` |
 | red bar | the first obstacle in the local costmap the bumper would meet | `/ego/ahead` |
 | the box | the car, from `vehicle.yaml` (sent by `look_ahead`, never copied) | `/ego/ahead` |
@@ -100,7 +100,7 @@ The road line, on Ben's Mac (14 Nov, `pixi run hud --demo --face classic`): "ROA
 
 While braking for the goal, the bold line shrinks to the bar and goes green:
 
-![AHEAD braking for the goal: the line short, on the plan](img/hud-squiggly-braking.png)
+![AHEAD braking for the goal: the line short, on the plan](img/hud-trajectory-line-braking.png)
 
 **Live, 8 Nov** (Ravensim, `simulator:=own world:=test_lot`, a goal (then Nav2's) at
 (14, 3), which succeeded): the faint line is MPPI's own future (Nav2's then)
@@ -108,7 +108,7 @@ While braking for the goal, the bold line shrinks to the bar and goes green:
 the goal" while it drove; here the trace runs 0.31 m off MPPI's future (amber): MPPI plans
 without the lag, ego's model has it.
 
-![AHEAD live in Ravensim, driving to a goal](img/hud-squiggly-live.png)
+![AHEAD live in Ravensim, driving to a goal](img/hud-trajectory-line-live.png)
 
 **One answer for every screen.** The maths lives in ROS, once; the screens only draw:
 
@@ -121,7 +121,7 @@ look_ahead ──▶ /ego/plan_ahead (base_link)  the plan, moved with TF, cut a
 
 All four are in base_link, so the screens need no TF. The stop-point check in `sim-check`
 reads the same `/ego/stop_point`. The faint line is `/drivers/nav/local_plan` while a
-follower sends one (`mppi_lag`, the default), else the planner's `/plan`.
+follower sends one (none does since MPPI went, 15 Dec), else the planner's `/plan`.
 
 The GPS fix moved into the top strip (GPS: 3D FIX, RTK FIXED, NO GPS, SILENT) to make room.
 Its lat, lon and accuracy are on the hardware panel and the map window.
@@ -206,15 +206,29 @@ gets the flat map.
 > panel stays grey while the navigator drives: "the road ahead: never heard". RC and
 > joystick driving show white, as they should.
 
-**What the car is doing:** one look for the panel and the line on the road.
+**What the car is doing:** one look for the panel and the trajectory line (TODO 16, Ben's
+light HUD of 10 Dec).
 
-| Panel | Line | When |
+| Panel | Trajectory line | When |
 |---|---|---|
-| green **DRIVING**, road is clear | blue | the navigator drives, nothing ahead |
-| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead... | orange, to a **red bar** where the bumper stops | the behaviour planner reacts, or a passing lock (stop sign, stop zone) holds |
+| green **DRIVING**, road is clear | **blue** | the navigator drives, nothing ahead |
+| orange **SLOWING**, **STOPPED**, **WAITING**: person ahead, stop sign ahead, oncoming lane... | **orange**, ending at a **red bar** where the bumper stops | the behaviour planner controls for something, or a passing lock (stop sign, stop zone) holds |
 | red **E-STOP**, **STOP**, **AUTO STOP**, **LOCKED**, **FAULT** | grey | the car is held: the GO / STOP panel's rules, and every lock |
 | white **MANUAL**, **DRIVING** (a person: joystick), **REVERSING** | blue, the car's own 2 s | someone else drives |
 | grey **NO DATA**, **NOT ARMED**, **NOT READY**, **STANDING** | grey, or none | it can't or doesn't drive, or we don't know |
+
+**The line has two parts:**
+
+| Part | Is | From |
+|---|---|---|
+| **bold** | where the car will drive: the plan from the car on, cut at the road ahead's stop (25 m at most) | `/plan`, `/ego/ahead` `road_m` |
+| **faint**, under it | the car model's own next 2 s | `/ego/trace` |
+| **orange capsule** | the thing the car controls for, drawn as the MPC's keep-out pill (`scene-core`), with its name and distance: "person 6 m" | `/world/things`, the planner's reason |
+
+The thing is the nearest one ahead that the reason is about: a person for `person`, a stop
+sign for `sign`, anything moving for `moving` and `oncoming lane`, anything for `obstacle`.
+Other things stay grey. The rule is `map-core`'s `trajectory`; the web page's views draw
+the same one, with the P2P world's virtual people too (`/world/virtual/things`).
 
 **Green is earned.** It shows only when all of these are fresh and well: the car's status,
 the output mux, the watchdog, who drives and the locks, the position, ego's line, the
@@ -222,7 +236,7 @@ behaviour planner. Anything silent or never heard says so in words.
 
 | Part | From | Without it |
 |---|---|---|
-| the line | `/ego/trace`, then `/plan` from its end, 25 m | no trace: no line |
+| the trajectory line | `/plan` (bold), `/ego/trace` (faint) | no plan: the car's own 2 s, bold |
 | the red bar, NEXT | `/ego/ahead` `road_m`, `road_why` (`behaviour:=true`) | no bar; NEXT says `--` |
 | why | `/drivers/nav/behaviour/state` (`behaviour:=true`) | grey: "the road ahead: never heard" |
 | the person, other named things | `/world/things` (`things:=true`) | nothing drawn |
@@ -306,7 +320,7 @@ in `aav_safety` `watchdog.py`, with tests. The HUD shows it: **AUTO STOP, HUD LO
 |---|---|
 | Car | yes: `car.launch.py watch_hud:=true`, the default. `watch_hud:=false` for a session with no HUD screen |
 | Ravensim | with `hud:=true` (the window), or `watch_hud:=true` (something else beats) |
-| Bench, turtle, CARLA | no: no HUD window there |
+| Bench, turtle | no: no HUD window there |
 
 - People, the joystick and the e-stop are never held by it: only navigation and the AI slot.
 - The e-stop button doesn't depend on it. It's the same timer, so a beat also proves the
@@ -318,14 +332,14 @@ in `aav_safety` `watchdog.py`, with tests. The HUD shows it: **AUTO STOP, HUD LO
 
 The HUD reads topics, so it works next to anything that publishes them. Start the backend,
 then `pixi run hud` in another terminal (the same `ROS_DOMAIN_ID`).
-In Ravensim, one command does both: `pixi run sim world:=test_lot hud:=true`.
+In Ravensim, one command does both: `pixi run virtualcar world:=test_lot hud:=true`.
 
-| HUD panel | Turtle (`pixi run turtle`) | Sim (`pixi run sim world:=road`; Ravensim, Gazebo until 16 Nov) | Bench (`pixi run bench`) | Car |
+| HUD panel | Turtle (`pixi run turtle`) | Sim (`pixi run virtualcar world:=road`; Ravensim, Gazebo until 16 Nov) | Bench (`pixi run bench`) | Car |
 |---|---|---|---|---|
 | Speed, steering, mode, armed | ✅ from the turtle's motion (15 Oct) | ✅ 50 Hz, from the simulated wheels | ✅ | the backend's `/vehicle/status` |
 | GPS panel | NEVER: no GPS | ✅ 3D fix, about 5 Hz | ✅ | the NEO-M9N, 10 Hz on the car |
 | Camera | NEVER: no camera | ✅ road world, about 9 Hz | ✅ the drawn road | the camera Pis |
-| Stop sign | NEVER | with `perception:=true` (`pixi run -e ml sim ...`) | with `--perception` | YOLO |
+| Stop sign | NEVER | with `perception:=true` (`pixi run -e ml virtualcar ...`) | with `--perception` | YOLO |
 | Battery | NEVER | NEVER: not simulated | ✅ | the battery monitor |
 | Orange banner (`/system/source`, 15 Oct) | SIMULATED | SIMULATED | BENCH | none: `spine_bridge` and `legacy_uart_bridge` say REAL |
 
@@ -336,7 +350,7 @@ nothing publishes that topic there.
 
 ## READY: the boot self-test
 
-The car's boot self-test (`aav_self_test_rs`, TODO 255) says whether everything that keeps
+The car's boot self-test (`aav_self_test`, TODO 255) says whether everything that keeps
 the car safe is here. `spine_bridge` won't arm until it says READY. The HUD shows it on
 the camera panel, under the watchdog's banner (`self_test_topic`, `/safety/self_test/status`).
 
@@ -465,7 +479,7 @@ show who drives the car and what may stop it. Press D again for the map.
 
 | Card | Says | From |
 |---|---|---|
-| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi_lag`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/command_mux/aav_mux_state/README.md)); `/system/algorithms` |
+| WHO DRIVES | JOYSTICK, RC REMOTE, KEYBOARD, PANEL BUTTONS (a person); ACTUATOR TEST, SCRIPT, REPLAY, DRIVE TO POINT, NAVIGATOR (AI), AI SLOT (a program); NOBODY. The navigator's line names its path follower (`mppi`...) | `/control/command_mux/state` ([`aav_mux_state`](../ros/safety/aav_mux_state/README.md)); `/system/algorithms` |
 | IT ASKS | its speed (m/s) and turn (rad/s, left or right) | `/control/cmd_vel` |
 | EGO SENDS | speed, steering angle, braking or speeding up | `/ego/actuator_cmd` |
 | GATE | OPEN, WAIT or STOP, and why | `/safety/output_mux/state` |
@@ -485,20 +499,20 @@ Each card has one colour, on its big word and down its left edge:
 
 **Who is driving** is new: twist_mux passes on one driver but never says which.
 `command_mux_state` reads twist_mux's own files and applies its rule beside it
-([its README](../ros/command_mux/aav_mux_state/README.md)). The developer window shows
+([its README](../ros/safety/aav_mux_state/README.md)). The developer window shows
 the same line in its status strip: **DRIVING: keyboard (90)**.
 
 | Run it | |
 |---|---|
 | `pixi run map --demo --debug-page` | pretend data, a 30 s loop: the navigator, a person on the keyboard, the sensors lock holding the navigator, the navigator again |
-| `pixi run sim map:=true`, then D | live, beside Ravensim |
+| `pixi run virtualcar map:=true`, then D | live, beside Ravensim |
 
 ### Run it
 
 ```bash
 pixi run map --demo                          # pretend data: no ROS, no car
 pixi run build && pixi run map             # the real node (ros2 launch aav_hud map.launch.py)
-pixi run sim world:=test_lot map:=true     # the simulator, our stack and the map window together
+pixi run virtualcar world:=test_lot map:=true     # the simulator, our stack and the map window together
 pixi run map fullscreen:=true monitor:=HDMI-1   # full screen on that monitor
 ```
 
@@ -540,7 +554,7 @@ Where each thing comes from:
 | Carleton's buildings: colour, storeys, windows | `tools/campus_buildings.yaml`, built in | |
 | Other buildings' heights | the street map's, else OpenStreetMap's storeys, else **two storeys** | |
 | Campus roads at their **real width**, and which are one way (arrows) | the lane map: `maps/campus/lanes.yaml`, `place.yaml` (`pixi run campus`; `campus_lanes` in `map.yaml`) | typical widths by kind of road |
-| Parking lots | `maps/carla/carleton.osm` (`pixi run get carla-osm`; `campus_osm`) | no lots |
+| Parking lots | `maps/osm/carleton.osm` (`pixi run get campus-osm`; `campus_osm`) | no lots |
 | Everything else: grass, water, trees, the city's roads | the street map below | |
 
 The colours are one block of plain data, `Illustrated::FRESH` in `hud_core::theme`: ground,
@@ -645,9 +659,9 @@ The signs of Carleton's campus map, drawn by our code where our own data puts th
 | Sign | Is | From |
 |---|---|---|
 | Red pin, ME | a campus building, by Carleton's code. Tap it: its full name, and GO | `tools/campus_buildings.yaml`, placed on the street map's own outline of that building |
-| Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/carla/carleton.osm` |
+| Green tag, P5 | a parking lot our map data names. Tap there to park in it | `maps/osm/carleton.osm` |
 | Grey arrow on the road | a one-way road, pointing the way it is driven (the road is white as the others: Ben, 10 Dec) | the lane map |
-| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/carla/carleton.osm` |
+| White raven | a field the Ravens play on: MNP Park, and the soccer pitch by the Ice House. Our own raven, not the university's logo | `maps/osm/carleton.osm` |
 
 - Far out the pins thin out: the biggest buildings keep theirs, no two signs touch, and
   below 0.4 pixels a metre they are gone. Street names keep clear of them.
@@ -671,17 +685,19 @@ Someone should look at both on the ground before the car drives there.
 ### The web page's MAP
 
 The Views tab's MAP window (`aav_web`, any laptop's browser) draws this same map (10 Dec,
-TODO 330). It only shows: no tap to go, no search.
+TODO 330), in Ben's Fresh look as the map window draws it (14 Dec, TODO 17). It only
+shows: no tap to go, no search.
 
-![The web page's MAP, 2.5D: a virtual car on Campus Avenue, its route in blue](img/web-map-campus.png)
+![The web page's MAP, 2.5D: the virtual car on Library Road, its route in blue with a navy edge](img/web-map-campus.png)
 
 | What | How |
 |---|---|
 | The shapes and colours | the car's own code (`map-core`, `hud-core`'s theme), as triangles in the browser |
-| 2D / 2.5D, north up / car up | the buttons, top left; `#map=2.5d`, `#map-up=car` |
-| A building in front of the car | see-through in a circle round it |
+| 2.5D / 2D, north up / car up | **2.5D** first, as the map window; the buttons, top left; `#map=2d`, `#map-up=car` |
+| A building in front of the car | stays solid; the red arrow is drawn over it, the route shows faintly through (no see-through circle since 14 Dec) |
+| The car | the red arrow with a thin dark edge: no halo, no light beam |
 | The other virtual cars | smaller arrows, each in its colour |
-| The route | blue with a **white** edge, as on the HUD's campus face (the map window's edge is navy) |
+| The route | the map window's: bold blue, a **navy** edge, white arrows evenly apart (`world_view::campus_map::route`, the same widths and spacing as `map-app`) |
 | Dark | only when asked: `#map-theme=campus_dark` in the address |
 | The street map | `aav_web --maps DIR` serves `DIR/streets/ottawa.pmtiles` in parts, read only: the browser asks for the few tiles in view |
 | No street map on that computer | the plain map (grey squares, blocks), and the status line says what to download |
@@ -1078,7 +1094,7 @@ until step 5 makes its name an alias.
 | the lidar's own cubes, kept and fading | not ported: the world view draws the car's cubes, never the raw cloud (Ben, 5 Nov) |
 | NDT's match as ellipses | not ported yet: its share on the map is a row |
 
-Every row of it: [the developer window's README](../ros/hud/aav_dev_window/README.md#the-world-view-the-debug-screens-pages).
+Every row of it: [the developer window's README](../ros/view/aav_dev_window/README.md#the-world-view-the-debug-screens-pages).
 
 ### What it shows
 
@@ -1093,7 +1109,7 @@ on the right two views from above. Key **L** swaps the right side for the sensor
 | Bottom: NDT's match | 24 m round the car: NDT's 1 m cells as **ellipses** (each column's points, 2 sigma); the latest scan's cubes over them, **green** on a cell, **red** off the map; the cars | the map; the lidar's cubes, through map -> odom |
 | Under it: the score | TRACKING / WAITING / LOST, score per point, ms per match; how many scan cubes landed on the map; overlap | `/localization/ndt/status`; the scan |
 | The costmap's cubes | the road's fit (**OK** green, **WARN** amber: taken as flat), how many cubes, ms per cloud; "off (voxels:=false)" when none came; STALE when quiet | `/perception/voxels/status`, `/perception/voxels/cubes` |
-| Localization health | **OK** green, or **WARN** amber and each check that isn't OK, wrapped; "not running (health:=false)"; STALE after 3 s (it comes once a second) | `/localization/health` (Betsi's `aav_localization_health_rs`) |
+| Localization health | **OK** green, or **WARN** amber and each check that isn't OK, wrapped; "not running (health:=false)"; STALE after 3 s (it comes once a second) | `/localization/health` (Betsi's `aav_localization_health`) |
 
 No map file: both boxes say where it looked and how to make one (`pixi run ndt-map
 drive`). No map -> odom yet: only the map-frame cars are drawn.
@@ -1232,7 +1248,7 @@ press --> panel-core (cap, hold-to-drive) --> /drivers/buttons/cmd_vel --> twist
 
 ```bash
 pixi run hw-panel --demo                 # a pretend car: no ROS, any laptop
-pixi run sim world:=test_lot           # the simulator (or: pixi run demo --debug) ...
+pixi run virtualcar world:=test_lot           # the simulator (or: pixi run demo --debug) ...
 pixi run hw-panel                      # ... and the panel beside it, localhost-only
 pixi run tools/ros.sh ros2 launch aav_hud hw_panel.launch.py stands:=true   # the car on stands, from a laptop on its network (pixi run hw-panel stays on this computer)
 ```
@@ -1415,7 +1431,7 @@ map --demo --hardware-page --hardware-tab ladder   # the same page in the map wi
 
 | Rule | |
 |---|---|
-| The same logic as the ladder window | `ladder-core` (`ros/hud/aav_dev_window/crates/ladder-core`) decides every button; `tools/ladder.py` stays the only writer and holds every rule |
+| The same logic as the ladder window | `ladder-core` (`ros/view/aav_dev_window/crates/ladder-core`) decides every button; `tools/ladder.py` stays the only writer and holds every rule |
 | No car test | ladder-core has no function that returns one; the car's side is words only |
 | Asked only when needed | the tool is asked (every 2 s) only while this page shows, or while its own run goes on |
 | No repository here | the page says so in words ("No tools/ladder.py here ..."); every other tab works |

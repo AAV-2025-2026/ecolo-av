@@ -5,7 +5,7 @@
 //! | Profile | What the sensors add |
 //! |---|---|
 //! | [`NoiseProfile::Plain`] (`sensor_noise:=plain`, the default; the stands model always) | today's white noise ([`crate::sim::SensorNoise`]), today's code path, today's streams bit-for-bit |
-//! | [`NoiseProfile::Measured`] (`sensor_noise:=measured`) | each component's model ([`imu::ImuModel`]; [`gps::GpsModel`] since step 2; the lidar and wheels in step 3), its rate, its own seed ([`crate::noise::component_seed`]) |
+//! | [`NoiseProfile::Measured`] (`sensor_noise:=measured`) | each component's model ([`imu::ImuModel`]; [`gps::GpsModel`] since step 2; the lidar's and radar's [`RayComponent`] and the wheels' [`wheels::WheelModel`] since step 3, RavenBody step 4), its rate, its own seed ([`crate::noise::component_seed`]) |
 //!
 //! Units: a model's numbers are densities (per √Hz), as a datasheet or an Allan deviation
 //! gives them; a reading's spread is `density / sqrt(dt)`. The GPS's are per fix (m), as
@@ -13,9 +13,13 @@
 
 pub mod gps;
 pub mod imu;
+pub mod wheels;
 
 use std::fmt;
 use std::str::FromStr;
+
+use crate::lidar::{Dropout, LidarSpec};
+use crate::math::Pose;
 
 /// `sensor_noise:=`: how the simulated sensors are noisy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -68,6 +72,35 @@ impl FromStr for NoiseProfile {
     }
 }
 
+/// A lidar's or the radar's component (RavenBody step 4): its range noise, its lost rays,
+/// its rate, its seed and where it really sits against its mount.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RayComponent {
+    /// m: the range's white noise, per ray.
+    pub range_white: f64,
+    /// Rays lost; `None`: every hit returns.
+    pub dropout: Option<Dropout>,
+    /// Hz.
+    pub rate: f64,
+    /// Its own noise stream's seed.
+    pub seed: u64,
+    /// Where it really sits against vehicle.yaml's mount, unknown to the stack.
+    pub mount_error: Pose,
+}
+
+impl RayComponent {
+    /// `spec` (the sensor's scan pattern) with this component's noise, dropout and rate.
+    #[must_use]
+    pub fn spec(&self, spec: LidarSpec) -> LidarSpec {
+        LidarSpec {
+            noise: self.range_white,
+            dropout: self.dropout,
+            rate: self.rate,
+            ..spec
+        }
+    }
+}
+
 /// The car's sensor components, used under [`NoiseProfile::Measured`] only.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Components {
@@ -75,6 +108,12 @@ pub struct Components {
     pub imu: imu::ImuComponent,
     /// The GPS (step 2). Its default is a perfect GPS: no noise, no rays.
     pub gps: gps::GpsComponent,
+    /// The roof lidar (RavenBody step 4); `None`: today's lidar, even under measured.
+    pub lidar: Option<RayComponent>,
+    /// The radar stand-in; `None`: today's.
+    pub radar: Option<RayComponent>,
+    /// The wheels' encoder; `None`: today's wheels (`wheel_noise`, `wheel_slip`).
+    pub wheels: Option<wheels::WheelsComponent>,
 }
 
 #[cfg(test)]

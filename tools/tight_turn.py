@@ -30,7 +30,7 @@ import sys
 from typing import Optional, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _package in (('ros', 'ego', 'aav_ego'), ('ros', 'bringup', 'aav_description')):
+for _package in (('ros', 'control', 'aav_ego'), ('ros', 'bringup', 'aav_description')):
     _path = os.path.join(ROOT, *_package)
     if _path not in sys.path:
         sys.path.append(_path)   # after any installed copy: the built one wins
@@ -64,7 +64,7 @@ def files_body(root: str = ROOT) -> dynamics.Body:
     from aav_description import vehicle
     cfg = vehicle.load(os.path.join(root, 'ros', 'bringup', 'aav_description', 'config',
                                     'vehicle.yaml'))
-    with open(os.path.join(root, 'ros', 'ego', 'aav_ego', 'config', 'ego.yaml')) as f:
+    with open(os.path.join(root, 'ros', 'control', 'aav_ego', 'config', 'ego.yaml')) as f:
         ego = yaml.safe_load(f)['ego']['ros__parameters']
     return body_from(vehicle.ego_params(cfg), ego)
 

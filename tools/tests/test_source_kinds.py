@@ -52,6 +52,6 @@ def test_the_exceptions_still_say_replay():
 
 
 def test_the_message_has_stands_four():
-    path = os.path.join(ROOT, 'ros/ecolo_msgs/aav_interfaces/msg/SensorSource.msg')
+    path = os.path.join(ROOT, 'ros/interfaces/aav_interfaces/msg/SensorSource.msg')
     with open(path, encoding='utf-8') as f:
         assert re.search(r'^uint8 STANDS=4\b', f.read(), re.M)

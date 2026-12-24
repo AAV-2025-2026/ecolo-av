@@ -9,3 +9,6 @@ publish.workspace = true
 [dependencies]
 # For RcInput only. Like this crate, it is no_std with no dependencies.
 spine-core = { path = "../spine-core" }
+
+[lints]
+workspace = true

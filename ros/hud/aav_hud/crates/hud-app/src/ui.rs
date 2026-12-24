@@ -11,7 +11,7 @@
 //! |   12 km/h      | (STOP SIGN banner)       |  sent / failed         |
 //! |                | (SIMULATED banner)       |                        |
 //! +----------------+--------------------------+------------------------+
-//! | (icon) GO      | TOPICS                   | AHEAD   MPPI           |
+//! | (icon) GO      | TOPICS                   | AHEAD   MPC            |
 //! | all REAL       |  /vehicle/status  SIM OK |   :  faint: the plan   |
 //! +----------------+  /sensors/gps/fix  STALE |   )  bold: the trace   |
 //! | STEERING  ---  |                          |  ===  stop bar         |
@@ -256,7 +256,7 @@ impl Ui {
     }
 
     /// The e-stop button's place in the window, in window pixels.
-    pub fn estop_button(&self, window_w: i32, window_h: i32) -> Rectangle {
+    pub fn estop_button(window_w: i32, window_h: i32) -> Rectangle {
         Scale::new(window_w, window_h).rect(area::ESTOP)
     }
 
@@ -1002,6 +1002,20 @@ fn camera(
         c.fitted(inner.0 + 8.0, top + 9.0, 22.0, inner.2 - 16.0, text, ink);
         top += 40.0;
     }
+    // No camera (its model, PyTorch or decoder missing): a red band, steady, so nobody
+    // thinks stop signs are seen. The car still drives: the camera is optional.
+    if let Some(why) = state.no_camera() {
+        c.bar((inner.0, top, inner.2, 40.0), c.t.stop_fill);
+        c.fitted(
+            inner.0 + 8.0,
+            top + 9.0,
+            22.0,
+            inner.2 - 16.0,
+            &why,
+            c.t.stop_ink,
+        );
+        top += 40.0;
+    }
     // The boot self-test: NOT READY and why (or SILENT) as a stop banner under the
     // watchdog's; READY as a small green tag in the corner. Never heard: nothing.
     match state.readiness(now) {
@@ -1211,7 +1225,7 @@ fn things_ahead(c: &mut Canvas, state: &HudState, now: Instant, view: &View) {
     let Some((things, car)) = state.things_now(now) else {
         return;
     };
-    for thing in things {
+    for thing in &things {
         let middle = thing.in_base(car);
         if !view.shows(middle) {
             continue;
@@ -1232,7 +1246,7 @@ fn things_ahead(c: &mut Canvas, state: &HudState, now: Instant, view: &View) {
             c.centred(x, (top - 20.0).max(view.rect.1), 16.0, &words, c.t.text);
         }
     }
-    let far = things::named_ahead(things, car, NAMED_RANGE);
+    let far = things::named_ahead(&things, car, NAMED_RANGE);
     let past: Vec<_> = far
         .iter()
         .filter(|(t, _)| !view.shows(t.in_base(car)))

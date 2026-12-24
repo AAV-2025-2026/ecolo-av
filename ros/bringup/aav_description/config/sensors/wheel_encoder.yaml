@@ -1,0 +1,17 @@
+# The wheels' encoders (the wheel sensors' Arduino, CAN 0x200, 0x201): a sensor model file.
+#
+# docs/designs/2026-12-06_physics-and-sensor-parts.md, section 6 (step 3); RavenBody step 4.
+# Read by aav_description car_file.py sensor_params() when a virtual car's wheels component
+# names `model: wheel_encoder` and the run says sensor_noise:=measured. The edges a turn
+# are vehicle.yaml's encoder_counts_per_rev (8 today, UNMEASURED), not here.
+#
+# EVERY NUMBER HERE IS A GUESS until the hardware lead's encoders and their node are known.
+
+kind: wheels
+source: GUESS
+
+window: 0.5                  # s the node counts edges for one speed. GUESS: with 8 spokes a
+                             # slow car reads in steps of 0.28 m/s
+speed_white: 0.0             # m/s on each speed read. GUESS: the counting is the noise
+slip: 0.0                    # a fraction always read too far. GUESS: none (a true radius)
+slip_per_accel: 0.01         # a fraction per m/s^2. GUESS: 2 % at the brake's 2 m/s^2

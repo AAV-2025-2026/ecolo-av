@@ -81,13 +81,13 @@ The RC's rules on a laptop, with nothing else running: the gamepad, `rc_pad`,
 `spine_sim car:=model rc:=true` (its speed: `ros2 topic echo /vehicle/bench/truth`).
 Arguments: `mode_start` (high). With no computer,
 give in normal mode leaves the car standing still; manual drives it from the sticks.
-In Ravensim: `pixi run sim spine:=true rc_pad:=true [rc_pad_mode:=low]`.
+In Ravensim: `pixi run virtualcar spine:=true rc_pad:=true [rc_pad_mode:=low]`.
 
 ### Node: `virtual_esp32` (28 Nov; node name `sim_esp32`)
 
 The virtual car's ESP32, running the Rust firmware's own logic (`crates/virtual-esp32`):
-a drop-in for `aav_sim_models`' `sim_esp32` (the 2025-26 C++ in Python), chosen by
-`sim.launch.py esp32_impl:=rust`. The same node name (`sim_esp32`), TCP port, output topic and `/ws` status lines,
+the only ESP32 stand-in since 17 Dec (`sim.launch.py esp32:=true`; the 2025-26 C++ in Python it replaced is at
+`save/sim-esp32-py-2026-12-17`). The same node name (`sim_esp32`), TCP port, output topic and `/ws` status lines,
 so `legacy_uart_bridge` and the Orin's page can't tell which runs; and its page gets
 the hardware panel's features: **Drive, Calibration, Graphs, Measure and Tests** (`bench-core`; the table: [virtual-esp32](./crates/virtual-esp32/README.md)). Design: `docs/designs/2026-11-27_web-screens.md`, step 4.
 
@@ -106,7 +106,10 @@ legacy_uart_bridge ─TCP 127.0.0.1:port─> virtual_esp32 (SpineBoard, 100 Hz) 
 | Serves | `http://127.0.0.1:status_port/` | HTTP, WebSocket | the board's page and `/status.json`, `/health`, `/config`, `/scan`, `/ws`; the bench: `/bench`, `/bench.json`, `/live.json`, `/trace.json`, the drive socket `/drive` (GO and the page's heartbeat, 29 Nov: closed or a second quiet, out of the test mode), and the writes (`POST /press?button=`, `/go`, `/go/stop`, `/alive`, `/cal?press=`, `/leave`, `/measure/reset`, `/measure/tape?m=`, `/test/start?name=`, `/test/heartbeat`, `/test/stop`) |
 
 Parameters: `port` (47000), `status_port` (8766; 0 off), `frame_version` (1; 2 for 2-4),
-`wheel_speed` (true), `uplink` (false), `wheels_topic`, `steering_topic`, `brake_topic`,
+`wheel_speed` (true), `uplink` (false), `steering_sign` (-1: the bridge's, from legacy.yaml:
+which way the frame's +1 turns Ravensim's wheels), `sim_max_speed` (0: the firmware's 1.0 m/s;
+above it, `sim.launch.py sim_speed:=`, so the overspeed rule trips 0.25 past ego's own top
+speed, not at 1.25 m/s, 18 Dec; at most 5), `wheels_topic`, `steering_topic`, `brake_topic`,
 `jacks_topic`.
 
 The writes and the drive socket work **only from this computer** (127.0.0.1 only; the `Host`, and any `Origin`,

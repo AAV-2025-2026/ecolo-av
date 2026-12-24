@@ -48,6 +48,10 @@ fn monitor_name(i: i32) -> String {
 /// The window first moves to that monitor while it's still a window (X11, macOS), so
 /// full screen fills the right one. Wayland can't move windows, and a window manager may
 /// not have moved it yet: then full screen is asked for on that monitor directly.
+///
+/// # Errors
+///
+/// An error when the monitor's number does not fit raylib's.
 pub fn place(rl: &mut RaylibHandle, monitor: Option<&Monitor>, fullscreen: bool) -> Result<()> {
     let target = match monitor {
         Some(m) => {

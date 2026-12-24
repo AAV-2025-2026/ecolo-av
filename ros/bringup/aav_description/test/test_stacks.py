@@ -11,35 +11,25 @@ FILE = os.path.join(HERE, '..', 'config', 'stacks.yaml')
 SIM_LAUNCH = os.path.join(HERE, '..', '..', 'aav_bringup', 'launch', 'sim.launch.py')
 LEAGUE = stacks.load(FILE)
 # Each switch's fallback in sim.launch.py (STACK_FALLBACK): the champions', Nav2's.
-DEFAULTS = {'controller': vehicle.DEFAULT_CONTROLLER, 'tracker': vehicle.DEFAULT_TRACKER,
+DEFAULTS = {'tracker': vehicle.DEFAULT_TRACKER,
             'planner': vehicle.DEFAULT_PLANNER, 'costmap': vehicle.DEFAULT_COSTMAP,
             'navigator': vehicle.DEFAULT_NAVIGATOR, 'smoother': vehicle.DEFAULT_SMOOTHER,
-            'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF, 'kiss_ekf': 'false',
-            'lattice_moves': vehicle.LATTICE_MOVES[0],
+            'behaviour': 'false', 'ndt_ekf': vehicle.DEFAULT_NDT_EKF,
             'planner_search': vehicle.PLANNER_SEARCHES[0],
-            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'mppi_lag_steer_gamma': '',
-            'mppi_lag_batch': '',
-            'mppi_lag_sampling': '', 'lane_pass_shape': '', 'ground': '',
-            'odom_lidar': '', 'things_tracker': '',
+            'plan_smoothing': 'nav2', 'map_correction': 'newest', 'lane_pass_shape': '',
             'lane_costs': 'false', 'lane_source': lane_map.DEFAULT_LANE_SOURCE,
             'lane_route': 'false', 'costmap_chunks': 'off',
             'kerbs': 'false', 'things': 'false', 'lane_pose': 'false',
             'lane_graph': lane_map.DEFAULT_LANE_GRAPH, 'local_chunks': 'false'}
 # What the launch passes when no switch is given: each declared empty, "the stack's choice".
 NOT_GIVEN = {name: stacks.CHOSEN for name in DEFAULTS}
-VALID = {'controller': vehicle.CONTROLLERS, 'tracker': vehicle.TRACKERS,
+VALID = {'tracker': vehicle.TRACKERS,
          'planner': vehicle.PLANNERS, 'costmap': vehicle.COSTMAPS,
          'navigator': vehicle.NAVIGATORS, 'smoother': vehicle.SMOOTHERS,
          'behaviour': ('true', 'false'), 'ndt_ekf': vehicle.NDT_EKF_CHOICES,
-         'kiss_ekf': ('true', 'false'), 'lattice_moves': vehicle.LATTICE_MOVES,
          'planner_search': vehicle.PLANNER_SEARCHES,
          'plan_smoothing': tuple(vehicle.PLAN_SMOOTHINGS), 'map_correction': ('newest', 'slow'),
-         'mppi_lag_steer_gamma': ('', '0.05'), 'mppi_lag_batch': ('', '1000'),
-         'mppi_lag_sampling': ('',) + vehicle.MPPI_LAG_SAMPLINGS,
          'lane_pass_shape': ('', 'cosine', 'jerk'),
-         'ground': ('',) + vehicle.GROUNDS,
-         'odom_lidar': ('', 'kiss_icp', 'kinematic_icp'),
-         'things_tracker': ('',) + vehicle.THINGS_TRACKERS,
          'lane_costs': ('true', 'false'), 'lane_source': lane_map.LANE_SOURCES,
          'lane_route': ('true', 'false'),
          'costmap_chunks': ('auto', 'off'), 'kerbs': ('true', 'false'),
@@ -82,7 +72,7 @@ def test_ours_is_the_default_stack():
     out = stacks.resolve(LEAGUE, stacks.DEFAULT, NOT_GIVEN, DEFAULTS)
     assert out == dict(DEFAULTS, **stacks.switches(LEAGUE, 'ours'))
     assert (out['costmap'], out['navigator'], out['planner'], out['tracker']) == (
-        'own', 'own', 'own', 'mppi_lag')
+        'own', 'own', 'own', 'mpc')
 
 
 def test_no_level_has_a_nav2_option_left():
@@ -92,17 +82,17 @@ def test_no_level_has_a_nav2_option_left():
             assert option.get('costmap', 'own') == 'own', name
             assert option.get('navigator', 'own') == 'own', name
             assert option.get('smoother', 'own') == 'own', name
-            assert option.get('tracker', 'mppi_lag') != 'none', name
-            assert option.get('planner', 'own') in ('own', 'diffusion'), name
+            assert option.get('tracker', 'mpc') != 'none', name
+            assert option.get('planner', 'own') == 'own', name
     best = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS)
     assert (best['costmap'], best['navigator'], best['planner'], best['tracker'],
-            best['smoother']) == ('own', 'own', 'own', 'mppi_lag', 'own')
+            best['smoother']) == ('own', 'own', 'own', 'mpc', 'own')
 
 
 def test_ours_sets_every_level_we_built():
     s = stacks.switches(LEAGUE, 'ours')
     assert (s['costmap'], s['navigator'], s['planner'], s['tracker']) == (
-        'own', 'own', 'own', 'mppi_lag')
+        'own', 'own', 'own', 'mpc')
     assert s['behaviour'] == 'true'
     # The things too: the behaviour planner's hold for anything moving needs them.
     assert s['things'] == 'true'
@@ -121,20 +111,20 @@ def test_ours_global_costmap_is_made_of_chunks():
     # the same times, half the node's memory; no costmap of ours then reads /map.
     assert stacks.choices(LEAGUE, 'ours')['costmap'] == 'ours_all_chunks'
     for stack in stacks.names(LEAGUE):
-        want = 'auto' if stack == 'ours' else 'off'
+        want = 'auto' if stack in ('ours', 'car') else 'off'
         assert stacks.switches(LEAGUE, stack).get('costmap_chunks', 'off') == want, stack
-        want = 'true' if stack == 'ours' else 'false'
+        want = 'true' if stack in ('ours', 'car') else 'false'
         assert stacks.switches(LEAGUE, stack).get('local_chunks', 'false') == want, stack
 
 
 def test_the_lane_centre_planner_is_ours_only():
     # TODO 148: path:=lane (lane_route) won on the scorecard (16 Nov): ours plans the lane's
-    # centre; the champion (the car's) and stock don't.
+    # centre, and the car with it since 13 Dec; the champion doesn't.
     assert LEAGUE['levels']['path']['options']['lane']['lane_route'] == 'true'
     assert LEAGUE['levels']['path']['options']['lane']['planner'] == 'own'
     assert stacks.choices(LEAGUE, 'ours')['path'] == 'lane'
     for stack in stacks.names(LEAGUE):
-        want = 'true' if stack == 'ours' else 'false'
+        want = 'true' if stack in ('ours', 'car') else 'false'
         assert stacks.switches(LEAGUE, stack).get('lane_route', 'false') == want, stack
 
 
@@ -145,18 +135,18 @@ def test_ours_reverses():
 
 
 def test_a_switch_set_by_hand_wins():
-    given = dict(NOT_GIVEN, tracker='mpc_lag_rs')
+    given = dict(NOT_GIVEN, tracker='mpc')
     out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS)
-    assert out['tracker'] == 'mpc_lag_rs'
+    assert out['tracker'] == 'mpc'
     assert out['costmap'] == 'own'
 
 
 def test_a_switch_set_by_hand_to_its_fallback_still_wins():
-    # tracker:=mppi_lag is the fallback's value: still told apart from "not given".
-    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mppi_lag'), DEFAULTS)
-    assert (out['tracker'], out['mppi_lag_steer_gamma']) == ('mppi_lag', '0.05')
-    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mpc_lag_rs'), DEFAULTS)
-    assert (out['costmap'], out['tracker']) == ('own', 'mpc_lag_rs')
+    # map_correction:=newest is the fallback's value: still told apart from "not given".
+    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, map_correction='newest'), DEFAULTS)
+    assert out['map_correction'] == 'newest'
+    out = stacks.resolve(LEAGUE, 'ours', dict(NOT_GIVEN, tracker='mpc'), DEFAULTS)
+    assert (out['costmap'], out['tracker']) == ('own', 'mpc')
 
 
 def test_no_stack_takes_each_switch_as_given_else_its_fallback():
@@ -181,27 +171,36 @@ def test_the_car_stack_keeps_to_the_car_planners():
     assert stacks.switches(LEAGUE, 'car')['planner'] in vehicle.CAR_PLANNERS
 
 
+def test_the_car_runs_ours_picks():
+    # Ben, 13 Dec: "Car = ours". stacks.yaml's car stack copies ours' (`<<: *ours`), so
+    # the real car and the virtual car can't drift apart again. A level the car should run
+    # differently is a person's call: write it under car, and change this test with it.
+    assert stacks.CAR == 'car'
+    assert stacks.choices(LEAGUE, stacks.CAR) == stacks.choices(LEAGUE, 'ours')
+    assert stacks.switches(LEAGUE, stacks.CAR) == stacks.switches(LEAGUE, 'ours')
+    # The car follows only one follower and one planner (car.launch.py refuses others).
+    s = stacks.switches(LEAGUE, stacks.CAR)
+    assert (s['tracker'], s['planner']) == (vehicle.DEFAULT_TRACKER, 'own')
+
+
 def test_describe_names_the_stack():
     assert stacks.describe(LEAGUE, 'ours').startswith('stack:=ours - pose ekf')
     assert 'no stack' in stacks.describe(LEAGUE, '')
 
 
 def test_a_level_switch_picks_its_option_over_the_stacks():
-    # path:=hybrid_rs: our planner's Hybrid-A*; ours' strong smoothing goes back to nav2.
-    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid_rs'})
+    # path:=hybrid: our planner's Hybrid-A*; ours' strong smoothing goes back to nav2.
+    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'path': 'hybrid'})
     assert (out['planner'], out['planner_search']) == ('own', 'hybrid')
     assert out['plan_smoothing'] == 'nav2'
-    assert out['tracker'] == 'mppi_lag'  # the other levels stay the stack's
-    out = stacks.resolve(LEAGUE, 'ours', NOT_GIVEN, DEFAULTS, {'steer': 'mppi_lag'})
-    assert (out['controller'], out['tracker']) == ('mppi', 'mppi_lag')
-    assert (out['map_correction'], out['mppi_lag_steer_gamma']) == ('newest', '')
+    assert out['tracker'] == 'mpc'  # the other levels stay the stack's
     out = stacks.resolve(LEAGUE, 'best', NOT_GIVEN, DEFAULTS, {'pose': 'ndt_ekf'})
-    assert (out['ndt_ekf'], out['kiss_ekf'], out['costmap']) == ('true', 'false', 'own')
+    assert (out['ndt_ekf'], out['costmap']) == ('true', 'own')
 
 
 def test_a_switch_by_hand_still_beats_a_level_switch():
     given = dict(NOT_GIVEN, planner_search='lattice')
-    out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS, {'path': 'hybrid_rs'})
+    out = stacks.resolve(LEAGUE, 'ours', given, DEFAULTS, {'path': 'hybrid'})
     assert (out['planner'], out['planner_search']) == ('own', 'lattice')
 
 
@@ -232,6 +231,6 @@ def test_every_level_switch_is_a_level_and_an_argument_of_sim_launch():
 
 
 def test_describe_says_what_was_picked_by_hand():
-    line = stacks.describe(LEAGUE, 'ours', {'path': 'hybrid_rs', 'steer': ''})
-    assert 'path hybrid_rs' in line and line.endswith('(by hand: path:=hybrid_rs)')
+    line = stacks.describe(LEAGUE, 'ours', {'path': 'hybrid', 'steer': ''})
+    assert 'path hybrid' in line and line.endswith('(by hand: path:=hybrid)')
     assert stacks.describe(LEAGUE, '', {'lanes': 'ramp'}).endswith('; lanes:=ramp')

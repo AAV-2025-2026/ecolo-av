@@ -112,7 +112,7 @@ impl CarModel for TwinCar {
     fn step(&mut self, command: &Command, dt: f64) -> CarState {
         let (speed, yaw_rate) = match *command {
             Command::Twist { speed, yaw_rate } => (speed, yaw_rate),
-            Command::Drive(_) => (0.0, 0.0),
+            Command::Drive(_) | Command::Fly(_) => (0.0, 0.0),
         };
         if speed.abs() > 1e-9 {
             self.steering = (self.wheelbase * yaw_rate / speed).atan();

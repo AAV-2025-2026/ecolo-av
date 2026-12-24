@@ -35,20 +35,42 @@ impl LaptopBoard {
     }
 
     /// The time now, and the speed the wheels turned at since the last call (m/s).
+    ///
+    /// A count is stamped with the millisecond its spoke passed, as the board's interrupt
+    /// stamps it, not with this tick's time. Stamped at the 10 ms tick, a 39 ms period
+    /// (3 m/s) read as 30 ms now and then: 3.9 m/s to the spine, past its overspeed trip
+    /// at 3.25, so it cut the throttle and braked about every 2 s (ladder rung 2, 22 Dec).
     pub fn measure(&mut self, now_ms: u32, speed: f32) {
         let dt_ms = self.last_ms.map_or(0, |t| now_ms.wrapping_sub(t).min(100));
         self.last_ms = Some(now_ms);
         self.now_ms = now_ms;
-        if speed.is_finite() && self.metres_per_count > 0.0 {
-            self.rolled_m += f64::from(speed) * f64::from(dt_ms) / 1000.0;
+        let rolled = speed.is_finite() && self.metres_per_count > 0.0;
+        let speed = f64::from(speed);
+        if rolled {
+            self.rolled_m += speed * f64::from(dt_ms) / 1000.0;
         }
         let count = (self.rolled_m / self.metres_per_count + 1e-9).floor();
         // Beyond i32 the count wraps, as a board's does.
         let count = (count as i64) as i32;
         if count != self.wheel.count {
+            // The latest spoke passed at its edge: going forward, the count's own start;
+            // backward, the next count's.
+            let edge = if count > self.wheel.count {
+                count
+            } else {
+                count + 1
+            };
+            let past_m = (self.rolled_m - f64::from(edge) * self.metres_per_count).abs();
+            let ago_ms = if rolled && speed.abs() > 1e-6 {
+                (past_m / speed.abs() * 1000.0)
+                    .round()
+                    .min(f64::from(dt_ms)) as u32
+            } else {
+                0
+            };
             self.wheel = WheelCount {
                 count,
-                at_ms: now_ms,
+                at_ms: now_ms.wrapping_sub(ago_ms),
             };
         }
     }

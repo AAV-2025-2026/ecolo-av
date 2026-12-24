@@ -20,9 +20,11 @@ in the lane map the world draws no tarmac for).
   gt_y      each line's y in base_link (m) at GT_X metres ahead: for the scores
 
 The paint comes from the same rules the worlds were made by: the road world's two white
-lines (road.lanes.yaml), and the campus's white edge lines EDGE_INSET in from the kerb and
-its yellow dashed centre (tools/campus_world.py). A pose is left out when a road crossing
-the car's way is in view (its paint would be in the picture, unlabelled).
+edge lines and its yellow centre line (road.lanes.yaml, two lanes since 20 Dec), and the
+campus's white edge lines EDGE_INSET in from the kerb and its yellow dashed centre
+(tools/campus_world.py). `--lanemap`: from the worlds' lane layers instead (`painted_layer`,
+through lanelet-map's lanemap-json; the lane layer plan). A pose is left out when a road
+crossing the car's way is in view (its paint would be in the picture, unlabelled).
 
 What it writes in --out (outside git, as models/ is):
 
@@ -48,7 +50,7 @@ import shutil
 import subprocess
 import sys
 import time
-from typing import List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 import yaml
@@ -58,6 +60,9 @@ VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yam
 CAMERAS = ROOT / 'ros' / 'sim' / 'aav_sim_cameras' / 'config' / 'cameras.yaml'
 ROAD_WORLD = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.sdf'
 ROAD_LANES = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.lanes.yaml'
+# The same road as a lane layer (the lane layer plan, step 6), and the campus's.
+ROAD_LANEMAP = ROOT / 'ros' / 'sim' / 'aav_sim_models' / 'worlds' / 'road.lanemap'
+CAMPUS_LANEMAP = 'chunks'
 CAMPUS = ROOT / 'maps' / 'campus'
 SIM_CAMERAS = ROOT / 'ros' / 'sim' / 'aav_sim_cameras' / 'target' / 'release' / 'sim_cameras'
 
@@ -193,6 +198,72 @@ def painted(lanes_yaml: Path, centre: bool) -> Tuple[List[dict], List[Paint]]:
         if centre:
             paint.append(Paint(densify(pts), YELLOW))
     return roads, paint
+
+
+def painted_layer(layer: dict) -> Tuple[List[dict], List[Paint]]:
+    """
+    Return a lane layer's lanes and their paint, from `lanemap-json`'s answer (a dict).
+
+    The paint by the worlds' rules: a kerb's white edge line EDGE_INSET inside it, toward
+    its lane; a two-way road's lane's left line yellow (the campus's centre), any other
+    painted line white; `none` (a junction's join) unpainted. Each line once: one
+    lying on another already painted (a two-way road's middle drawn once a way) is left
+    out. The lanes, as `painted`'s roads for `sample_poses`: each centre, its width with
+    EDGE_INSET each side.
+    """
+    lines = {line['id']: line for line in layer['lines']}
+    lanes = layer['lanes']
+    users: Dict[int, List[dict]] = {}
+    for lane in lanes:
+        for side in ('left', 'right'):
+            users.setdefault(lane[side], []).append(lane)
+    roads, paint, drawn = [], [], []
+    for lane in lanes:
+        widths = [w for w in lane['widths'] if w]
+        if len(lane['centre']) >= 2 and widths:
+            width = float(np.median([a + b for a, b in widths]))
+            roads.append({'name': lane.get('road') or f"lane {lane['id']}",
+                          'points': lane['centre'], 'width': width + 2.0 * EDGE_INSET,
+                          'edge_inset': EDGE_INSET})
+    for line_id, line in sorted(lines.items()):
+        if line['paint'] == 'none' or line_id not in users or len(line['points']) < 2:
+            continue
+        pts = [tuple(p) for p in line['points']]
+        if line['paint'] == 'kerb':
+            # Toward the lane: the side its centre's middle lies on.
+            centre = users[line_id][0]['centre']
+            mid = centre[len(centre) // 2]
+            left = offset_line(pts, EDGE_INSET)
+            right = offset_line(pts, -EDGE_INSET)
+            near = min((left, right), key=lambda c: min(math.dist(mid, q) for q in c))
+            points, colour = densify(near), WHITE
+        else:
+            # A two-way road's lane's left line is its centre line (lanemap-json's
+            # `two_way`: a lane the other way beyond it).
+            opposite = any(lane.get('two_way') and lane['left'] == line_id
+                           for lane in users[line_id])
+            points, colour = densify(pts), YELLOW if opposite else WHITE
+        if any(lies_on(points, other) for other in drawn):
+            continue
+        drawn.append(points)
+        paint.append(Paint(points, colour))
+    return roads, paint
+
+
+def lies_on(points: np.ndarray, other: np.ndarray, within: float = 0.2) -> bool:
+    """Return True if every point of a line is within `within` m of another line's points."""
+    if len(other) == 0 or (points.min(axis=0) < other.min(axis=0) - within).any() or \
+            (points.max(axis=0) > other.max(axis=0) + within).any():
+        return False
+    d = np.linalg.norm(points[:, None, :] - other[None, :, :], axis=2).min(axis=1)
+    return bool(d.max() <= within)
+
+
+def painted_lanemap(folder: Path) -> Tuple[List[dict], List[Paint]]:
+    """Return a tiles folder's lane layer's lanes and paint (lanemap-json, `painted_layer`)."""
+    from _source_tree import ROOT as _  # noqa: F401 - aav_description from the source tree
+    from aav_description.lane_map import read_lanemap
+    return painted_layer(read_lanemap(str(folder)))
 
 
 def to_base(points: np.ndarray, pose: Sequence[float]) -> np.ndarray:
@@ -423,6 +494,9 @@ def main(argv=None) -> int:
     p.add_argument('--seed', type=int, default=1)
     p.add_argument('--campus-dir', type=Path, default=CAMPUS,
                    help='the campus world (pixi run campus), from the main checkout in a worktree')
+    p.add_argument('--lanemap', action='store_true',
+                   help="the paint from the worlds' lane layers (lanemap-json: road.lanemap, "
+                        "the campus's chunks) instead of their lanes.yaml")
     p.add_argument('--sim-cameras', type=Path, default=SIM_CAMERAS,
                    help='the sim_cameras program (cargo build --release in aav_sim_cameras)')
     args = p.parse_args(argv)
@@ -432,10 +506,13 @@ def main(argv=None) -> int:
         return 2
     rng = random.Random(args.seed)
     cam = load_camera()
-    worlds = [('road', ROAD_WORLD, ROAD_LANES, False, args.road)]
+    # The road world's dashed centre line since 20 Dec (two lanes).
+    worlds = [('road', ROAD_WORLD, ROAD_LANEMAP if args.lanemap else ROAD_LANES, True,
+               args.road)]
     campus = args.campus_dir
     if (campus / 'lanes.yaml').exists():
-        worlds.append(('campus', campus / 'campus.sdf', campus / 'lanes.yaml', True, args.campus))
+        lanes = campus / CAMPUS_LANEMAP if args.lanemap else campus / 'lanes.yaml'
+        worlds.append(('campus', campus / 'campus.sdf', lanes, True, args.campus))
     else:
         print('no maps/campus (pixi run campus): the road world only', file=sys.stderr)
     out = args.out
@@ -446,7 +523,7 @@ def main(argv=None) -> int:
         if n <= 0:
             continue
         t0 = time.time()
-        roads, paint = painted(lanes, centre)
+        roads, paint = painted_lanemap(lanes) if args.lanemap else painted(lanes, centre)
         poses = sample_poses(roads, n, rng, paint)
         pictures = out / f'png-{name}'
         render(args.sim_cameras, world, poses, pictures, log)

@@ -87,7 +87,7 @@ impl Reporter {
         let mut missing = [""; 4];
         let mut missing_len = 0;
         for (slot, found) in seen.iter_mut().zip(devices.iter()) {
-            *slot = device_seen(found);
+            *slot = device_seen(*found);
             if !found.answered {
                 if let Some(m) = missing.get_mut(missing_len) {
                     *m = found.device.name();
@@ -125,7 +125,7 @@ impl Reporter {
             faults: state.faults,
         };
         if let Some(was) = self.watched.replace(now) {
-            for (what, from, to) in changes(&was, &now) {
+            for (what, from, to) in changes(was, now) {
                 let body = Body::Event(Event { what, from, to });
                 lines.push(self.line(s.now_ms, body));
             }
@@ -302,7 +302,7 @@ pub fn config(cal: &Calibration, config: &SpineConfig, frame_version: u8) -> Con
     }
 }
 
-fn device_seen(f: &Found) -> DeviceSeen<'static> {
+fn device_seen(f: Found) -> DeviceSeen<'static> {
     DeviceSeen {
         name: f.device.name(),
         address: f.address,
@@ -316,8 +316,8 @@ fn device_seen(f: &Found) -> DeviceSeen<'static> {
 }
 
 fn changes(
-    was: &Watched,
-    now: &Watched,
+    was: Watched,
+    now: Watched,
 ) -> impl Iterator<Item = (&'static str, Value<'static>, Value<'static>)> {
     [
         (was.mode != now.mode).then_some((

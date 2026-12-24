@@ -3,17 +3,20 @@
 <package format="3">
   <name>aav_run_info</name>
   <version>0.1.0</version>
-  <description>run_info: which algorithms this run uses (planner, path follower, obstacles, localizers), as the launch chose them, on /system/algorithms for the cockpit and other screens.</description>
+  <description>run_info in Rust (rclrs; the Python went on 15 Dec): which algorithms this run uses (planner, path follower, obstacles, localizers), as the launch chose them, on /system/algorithms for the cockpit and other screens. The words are the run-info-core crate, with no ROS.</description>
   <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
   <license>TODO</license>
 
-  <exec_depend>rclpy</exec_depend>
-  <exec_depend>diagnostic_msgs</exec_depend>
+  <buildtool_depend>ament_cmake</buildtool_depend>
 
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>python3-pytest</test_depend>
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>diagnostic_msgs</depend>
+
+  <test_depend>ament_cmake_test</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>

@@ -5,8 +5,9 @@ what counts as a lost link, and what each failure upstream does. Every line is c
 against the code; the proofs are in the last table.
 
 !!! warning "Which firmware this is about"
-    - **The car runs the 2025-26 C++ today** (`legacy.yaml`: `frame_version: 1`). It has
-      none of the timeouts below. What it does instead: [section 8](#8-the-2025-26-c-and-open-questions).
+    - **The Motor Pi sends version 2 by default** (`legacy.yaml`: `frame_version: 2`, since
+      12 Dec), for the Rust firmware. The 2025-26 C++ needs `frame_version: 1` set by hand,
+      and has none of the timeouts below. What it does instead: [section 8](#8-the-2025-26-c-and-open-questions).
     - Sections 2 to 7 are the **Rust firmware** (`firmware/spine/boards/esp32-umod`).
       [[untested]] on the car: **no record of a flash** (the board ran the C++ on 6 Nov). Proven in `cargo test` and in the
       emulator (QEMU) only.
@@ -39,10 +40,9 @@ against the code; the proofs are in the last table.
 | the serial frame (version 2) | values, the counter, `armed` and `estop` flags, a CRC | the bridge: it **copies** the counter, never makes one |
 | iBUS | the RC sticks and switches | the RC receiver |
 
-**Rust by default** (Ben, 17 Nov: "Rust tomorrow"): the output mux (`aav_io_mux_rs`),
-the bridge (`aav_legacy_rs`) and `rc_driver` (`aav_rc_rs`) run in Rust. The bridge and
-`rc_driver` fall back (`legacy_impl:=python`, `rc_impl:=python`); the Python muxes were
-removed on 22 Nov. The bridge packs its frames with the firmware's own
+**Rust by default** (Ben, 17 Nov: "Rust tomorrow"): the output mux (`aav_io_mux`),
+the bridge (`aav_legacy`) and `rc_driver` (`aav_rc`) run in Rust, with no Python
+fall-back: the muxes' went on 22 Nov, `rc_driver`'s on 15 Dec, the bridge's on 17 Dec. The bridge packs its frames with the firmware's own
 `legacy-link`, so the Pi and the ESP32 share one copy of the bytes.
 
 **The heartbeat is the output mux's counter.** Wherever the output mux runs (the Orin,
@@ -131,7 +131,7 @@ lost RC is a hard stop there as well: [the rules](firmware.md#the-rc-transmitter
 | Wrong version (13-byte frames into this build) | ignored | never drives | | `frame_version: 2` |
 | A value outside -1..1 | that frame | throttle 0, the rest kept | no | |
 | RC lost (silent 100 ms, or CH6 out of range), on RC via ROS or RC direct | 100 ms (QEMU: 117-119 ms) | brake full, fault 256 | yes | computer: stop, drive. RC direct: stick zero + gear on brake |
-| RC lost, switch on Computer | | **nothing** | | |
+| RC lost, switch on Computer | | **full brake, latched** (`rc_fitted: true`) | | |
 | Wheel speed lost (300 ms) | only once a frame has sent one | brake full, fault 64 | yes | |
 | Over 1.25 m/s (0.75 back) | at once | throttle 0, brake 0.5 until under 1.0 | no | by itself |
 | Still over the limit 2 s later | 2 s | brake full, fault 512 | yes | |
@@ -192,7 +192,7 @@ Works with **no Pi and no Orin**. The ESP32 reads the receiver itself.
 
 | Risk (Arsh, PR #23) | What the code does |
 |---|---|
-| The transmitter turned off while its switch is on Computer | nothing: a lost RC on Computer changes nothing. It **can't stop autonomy** |
+| The transmitter turned off while its switch is on Computer | full brake, latched, when `rc_fitted: true` (corrected 23 Dec: this page said nothing happens). Still never count on it: the Kar-Tech stop is the stop |
 | The Orin or Pi goes quiet during RC direct | RC keeps driving: its own input is fine. The computer latches and must re-arm later |
 | Once the wheel speed is sent: a 0.3 s network gap | a hard stop and latch, even in RC direct |
 
@@ -276,7 +276,7 @@ joystick is for stands only.
 | 1 | ✅ **Fixed 7 Nov:** RC direct drove again at once after an e-stop or a driver fault cleared, with the stick still pushed. Now any stop holds it (`rc_hold`) until the stick is at zero and the gear on brake. Test `rc_direct_waits_for_a_person_after_an_estop_or_a_driver_fault_clears` | Arsh to review | done |
 | 2 | ✅ **Fixed 7 Nov, by the same change:** the board starts with its e-stop input on, so after power-up or a reset RC direct waits for the stick at zero and the gear on brake | Arsh to review | done |
 | 3 | What does the receiver send when the transmitter is off (its failsafe, Q7)? If it keeps sending, the ESP32 never sees a lost RC | hardware lead | test bench check 11; set the failsafe to throttle zero and gear on brake |
-| 4 | The transmitter off on Computer can't stop the car | Ben | the Kar-Tech stop is the stop; never count on the transmitter |
+| 4 | The transmitter off on Computer brakes only if it sends its failsafe (not yet seen on the bench) | Ben | the Kar-Tech stop is the stop; never count on the transmitter |
 | 5 | No wheel speed to the ESP32, so no overspeed check | Arsh | the bridge can send version 4 frames since 1 Dec (the front wheels' speed, TODO 325); a rear-wheel speed is still TODO 49b; keep `max_speed:=0.3` until the Rust firmware runs version 4 on the car |
 | 6 | `IDLE_BRAKE`: 1.0 (held) or 0.0 (released) | Ben | keep 1.0 until the e-stop input is wired (Q6) |
 | 7 | What the Kar-Tech and the red button cut, and what the brake does with no power (S1, S2) | hardware lead | press each on stands, write it down |
@@ -287,9 +287,9 @@ joystick is for stands only.
 
 `spine.rs`, `fsm.rs`: `firmware/spine/crates/spine-core/src/`. `link.rs`, `health.rs`,
 `actuators.rs`, `spine_board.rs`, `calibration.rs`: `firmware/spine/crates/spine-board/src/`.
-`legacy_uart_bridge.py`, `legacy_protocol.py`: `ros/can_bridge/aav_legacy/aav_legacy/` (the Python
-fall-back). `relay.rs`: `ros/can_bridge/aav_legacy_rs/crates/legacy-bridge/src/`; `main.rs`:
-`ros/can_bridge/aav_legacy_rs/crates/legacy-node/src/` (the Rust bridge, the default). The
+`uart_relay.py`, `legacy_protocol.py`: `ros/spine/aav_legacy/aav_legacy/` (the Python
+yardstick; its node went on 17 Dec). `relay.rs`: `ros/spine/aav_legacy/crates/legacy-bridge/src/`; `main.rs`:
+`ros/spine/aav_legacy/crates/legacy-node/src/` (the Rust bridge, the only one). The
 two give the same frames, byte for byte: `legacy-bridge`'s `tests/vectors.rs`.
 
 | Statement | Code | Test |
@@ -316,19 +316,19 @@ two give the same frames, byte for byte: `legacy-bridge`'s `tests/vectors.rs`.
 | Driver fault stops; latches the computer | `spine.rs:532-535` | `driver_fault_stops_and_needs_rearm`; `driver_fault_stops_rc_too` |
 | Open questions 1 and 2, fixed: any stop holds RC direct | `spine.rs` (`rc_hold` set on an e-stop and a driver fault too) | `rc_direct_waits_for_a_person_after_an_estop_or_a_driver_fault_clears`; the board's `rc_drives_without_the_computer`; QEMU's `direct` |
 | The board's link verdict (OK, STALE, COUNTER FROZEN) | `health.rs:6-12` | `frames_with_a_frozen_counter_say_counter_frozen` |
-| The counter: +1 per command, only while OPEN | `ros/io_mux/aav_io_mux/aav_io_mux/output_mux.py:109-112` | `test_heartbeat.py`: `test_it_counts_each_command_and_wraps_in_a_byte`, `test_it_never_moves_by_itself` |
+| The counter: +1 per command, only while OPEN | `ros/safety/aav_io_mux/aav_io_mux/output_mux.py:109-112` | `test_heartbeat.py`: `test_it_counts_each_command_and_wraps_in_a_byte`, `test_it_never_moves_by_itself` |
 | The bridge leaves 5 stop frames as it ends | `main.rs` (`leave_braked`); `legacy_uart_bridge.py:350-358` | |
-| The joystick's SILENT 0.5 s, FROZEN 2 s | `ros/drivers/aav_teleop/config/joy_alive.yaml:10-15`, `ros/safety/aav_safety/aav_safety/joy_alive.py` | `test_joy_alive.py`: `test_frozen_values_while_driving_stop_after_frozen_after` |
-| The bridge copies, never makes, the counter | `relay.rs` (`heartbeat`, `frame`); `ros/can_bridge/aav_legacy/aav_legacy/uart_relay.py:93`, `:164-185` | `the_counter_is_relayed_never_made_up`; `test_the_counter_moves_only_when_the_orin_sends_one`; `test_when_ego_goes_quiet_it_sends_stops_with_the_last_counter` |
+| The joystick's SILENT 0.5 s, FROZEN 2 s | `ros/inputs/aav_teleop/config/joy_alive.yaml:10-15`, `ros/safety/aav_safety/aav_safety/joy_alive.py` | `test_joy_alive.py`: `test_frozen_values_while_driving_stop_after_frozen_after` |
+| The bridge copies, never makes, the counter | `relay.rs` (`heartbeat`, `frame`); `ros/spine/aav_legacy/aav_legacy/uart_relay.py:93`, `:164-185` | `the_counter_is_relayed_never_made_up`; `test_the_counter_moves_only_when_the_orin_sends_one`; `test_when_ego_goes_quiet_it_sends_stops_with_the_last_counter` |
 | The bridge reads only `/control/car/heartbeat` | `main.rs` (`control/car/heartbeat`); `legacy_uart_bridge.py:150` | `test_heartbeat_chain.py` (both bridges; the Rust one with the Rust muxes) |
-| The car refuses `screens:=` | `ros/io_mux/aav_io_mux/aav_io_mux/provenance.py:278-281` | `test_the_real_car_refuses_the_screens_rule` |
-| ego sends at 50 Hz and stops on 0.3 s of quiet | `ros/ego/aav_ego_rs/crates/ego-node/src/ego.rs` (`cmd_timeout`), `ego.yaml:19` | |
-| twist_mux: 0.5 s per slot, hw_panel at 45 | `ros/command_mux/aav_command_mux/config/twist_mux.yaml` | |
+| The car refuses `screens:=` | `ros/safety/aav_io_mux/aav_io_mux/provenance.py:278-281` | `test_the_real_car_refuses_the_screens_rule` |
+| ego sends at 50 Hz and stops on 0.3 s of quiet | `ros/control/aav_ego/crates/ego-node/src/ego.rs` (`cmd_timeout`), `ego.yaml:19` | |
+| twist_mux: 0.5 s per slot, hw_panel at 45 | `ros/safety/aav_command_mux/config/twist_mux.yaml` | |
 | hw_panel sends only while it draws | `ros/hud/aav_hud/crates/panel-app/src/ros.rs:1-13` | `sends_only_while_the_window_draws_and_the_estop_is_five_trues` |
 | hw_panel speed buttons off on the real car | `ros/hud/aav_hud/crates/panel-core/src/gate.rs:1-8` | `the_preflight_refuses_the_real_car_without_a_driven_wheel_speed` |
 | `motor_pi_alone`: mux, ego, joystick, bridge on the Pi | `ros/bringup/aav_bringup/config/machines/motor_pi_alone.yaml` | `test_every_machine_file_loads_and_starts` (launch only) |
 | `laptop.yaml`: joystick and detector only | `ros/bringup/aav_bringup/config/machines/laptop.yaml` | |
-| The car's file says version 1, uplink off | `ros/can_bridge/aav_legacy/config/legacy.yaml` | |
+| The car's file says version 1, uplink off | `ros/spine/aav_legacy/config/legacy.yaml` | |
 | C++: no timeout, holds the last values | `firmware/legacy/aav_umod_esp32/src/main.cpp:162-186`, `modules/ros2_handler/ros2_handler.cpp` | `tools/tests/test_legacy_cpp.py` (the frame only) |
 | C++: OTA update page | `firmware/legacy/aav_umod_esp32/src/main.cpp:64` | |
 | No e-stop input on the ESP32 yet | `boards/esp32-umod/src/main.rs:200-210` | |

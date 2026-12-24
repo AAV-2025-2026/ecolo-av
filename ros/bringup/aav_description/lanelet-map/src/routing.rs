@@ -88,9 +88,21 @@ fn scaled(along: f64, from_len: f64, to_len: f64) -> f64 {
     }
 }
 
+/// m over which a step where one lane runs on into the next is eased: a lane at a kerb
+/// has its centre half `EDGE_INSET` off its lines' middle, a join with no kerb none, so
+/// the centre steps 0.25 m there (19 Dec, the lane layer's gate 2).
+pub const RUN_ON_LENGTH: f64 = 8.0;
+/// m: a step between a lane and the next it runs on into larger than this is left alone.
+const RUN_ON_MOST: f64 = 0.5;
+
 /// Ease `line` (starting in the new lane, right after a change) in from `step` beside it:
 /// moved by all of `step` at its start, none [`LANE_CHANGE_LENGTH`] m on (a smoothstep).
 fn ease(line: &mut [Point], step: Point) {
+    ease_over(line, step, LANE_CHANGE_LENGTH);
+}
+
+/// [`ease`] over `length` m.
+fn ease_over(line: &mut [Point], step: Point, length: f64) {
     let mut s = 0.0;
     let mut before = line.first().copied();
     for p in line.iter_mut() {
@@ -98,10 +110,10 @@ fn ease(line: &mut [Point], step: Point) {
             s += b.distance(*p);
         }
         before = Some(*p);
-        if s >= LANE_CHANGE_LENGTH {
+        if s >= length {
             break;
         }
-        let w = s / LANE_CHANGE_LENGTH;
+        let w = s / length;
         let keep = 1.0 - w * w * (3.0 - 2.0 * w);
         p.x += keep * step.x;
         p.y += keep * step.y;
@@ -328,6 +340,8 @@ impl LaneletMap {
         let mut line: Vec<Point> = Vec::new();
         // Each change: where in the line the new lane starts, and the step across.
         let mut changes: Vec<(usize, Point)> = Vec::new();
+        // Each lane run on into whose centre starts beside the last one's end.
+        let mut run_ons: Vec<(usize, Point)> = Vec::new();
         for (k, (&id, &start)) in route.lanelets.iter().zip(&route.entries).enumerate() {
             let end = if k + 1 == n {
                 to.along
@@ -343,6 +357,12 @@ impl LaneletMap {
                 if let (Some(q), Some(p)) = (line.pop(), piece.first()) {
                     changes.push((line.len(), Point::new(q.x - p.x, q.y - p.y)));
                 }
+            } else if let (Some(&q), Some(&p)) = (line.last(), piece.first()) {
+                let gap = q.distance(p);
+                if gap > 1e-3 && gap <= RUN_ON_MOST {
+                    line.pop();
+                    run_ons.push((line.len(), Point::new(q.x - p.x, q.y - p.y)));
+                }
             }
             for p in piece {
                 if line.last().is_none_or(|q| q.distance(p) > 1e-3) {
@@ -352,6 +372,9 @@ impl LaneletMap {
         }
         for (from, step) in changes {
             ease(&mut line[from..], step);
+        }
+        for (from, step) in run_ons {
+            ease_over(&mut line[from..], step, RUN_ON_LENGTH);
         }
         line
     }

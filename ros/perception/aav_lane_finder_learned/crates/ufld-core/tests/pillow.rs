@@ -36,7 +36,7 @@ fn the_same_numbers_as_pillow() {
     for (w, h) in [(640, 360), (1280, 720)] {
         let data = picture(w, h);
         let p = Picture::packed(&data, w, h, Encoding::Rgb8).unwrap();
-        let x = input(&p, &meta).unwrap();
+        let x = input(&p, &meta);
         let level = |c: usize, px: usize, py: usize| {
             (x[c * plane + py * meta.input_w + px] * 255.0).round() as i64
         };

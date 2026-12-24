@@ -8,7 +8,7 @@ in its `PROVENANCE.md`.
 
 | Thing | Pattern | Examples |
 |---|---|---|
-| Our package | `aav_<what>` | `aav_ego`, `aav_spine`, `aav_teleop` |
+| Our package | `aav_<what>` | `aav_ego`, `aav_spine_py`, `aav_teleop` |
 | A device driver package | `aav_<kind>_<maker>`, so drivers of one kind sort together | `aav_imu_yahboom` |
 | Folder under `ros/` | the area of the picture | `sources/`, `localization/`, `drivers/`, `command_mux/`, `ego/`, `can_bridge/`, `sim/` |
 | Node and executable | what it is, in snake_case; both the same | `ego`, `spine_bridge`, `scripted_driver` |
@@ -21,6 +21,7 @@ in its `PROVENANCE.md`.
 | Message, action | a CamelCase noun | `VehicleStatus`, `ScriptedDrive` |
 | Rust crate | kebab-case | `spine-core` |
 | Docs page | short kebab-case | `how-it-fits.md` |
+| A Raven part's page | `arch-` and the part | `arch-perception.md`, `arch-virtual.md` |
 
 ## Renames
 
@@ -32,10 +33,10 @@ changes their launch files and executables.
 | `maincar` (the HUD's web server, Flask) | `aav_hud` | done, 10 October; archived 25 October (`archive/2026-27-flutter-hud/aav_hud`) |
 | `aav_hud_raylib` (the raylib HUD and map window) | `aav_hud` | done, 25 October, when the Flask one was archived |
 | `lane_geometry`, `object_detection`, `yolo_ros2` | `aav_lane_geometry`, `aav_object_detection`, `aav_yolo` | done, 10 October, when perception came in. `aav_object_detection` became `aav_radar_clusters` (Rust), 15 October |
-| `aav_yolo`, its node `yolo_detector` | `aav_detector`, `object_detector` | done, 24 October: it runs RF-DETR Nano by default, YOLO only with `detector:=yolo` |
+| `aav_yolo`, its node `yolo_detector` | `aav_detector_py`, `object_detector` | done, 24 October: it runs RF-DETR Nano by default, YOLO only with `detector:=yolo` |
 | `yahboom_imu_cpp` | `aav_imu_yahboom` | done, 11 October: Ben's Rust rewrite replaced it |
 | `aav_goto`, its node `goto_driver`, action `/goto` (`GoTo`), slot `goto` | `aav_drive_to_point`, `point_driver`, `/drive_to_point` (`DriveToPoint`), slot `point` (`/drivers/point/cmd_vel`) | done, 26 October: "goto" named a keyword, not the job. `measure atob` still reads bags with the old names |
-| `aav_mux` | `aav_command_mux` | done, 26 October: there are three muxes; this one is twist_mux's, in `ros/command_mux` |
+| `aav_mux` | `aav_command_mux` | done, 26 October: there are three muxes; this one is twist_mux's, in `ros/safety` |
 | `ti_ros2_driver` | `aav_radar_ti` | done, 26 October. The executables `pcl_pub` and `mock_radar_publisher` stay |
 | `battery_monitor` | `aav_battery_victron` | done, 26 October. The executable `battery_monitor` stays |
 
@@ -90,6 +91,13 @@ The `#[must_use]` and doc comment rows are kept by the compiler (TODO 176, 15 No
 clippy's `-D warnings` turns a miss into a failed `tools/test.sh`. Every library crate
 has it (the HUD's four logic crates, `sim-core`, `camera-core` and `bench-car` since
 15 Nov); the programs (boards, nodes, screens) don't.
+
+Six of clippy's pedantic lints are on in every Rust workspace (13 Dec,
+`docs/analysis-2026-12-13.md`): `cast_lossless`, `implicit_clone`, `manual_assert_eq`,
+`ref_option`, `trivially_copy_pass_by_ref` and `unused_self`. Each workspace's
+`Cargo.toml` lists them under `[workspace.lints.clippy]`, and each crate takes them with
+`[lints] workspace = true`; a new crate adds those two lines too. The rest of pedantic is
+taste and stays off.
 
 ### A launch override that silently loses
 

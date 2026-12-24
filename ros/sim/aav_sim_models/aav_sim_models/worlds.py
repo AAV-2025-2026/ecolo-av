@@ -40,18 +40,25 @@ CAMPUS_NDT_CHUNKS = os.path.join('maps', 'campus', 'chunks', 'ndt')
 CAMPUS_CHUNKS = os.path.join('maps', 'campus', 'chunks')
 # The campus's lane map: its painted roads (aav_description lane_map.py's format).
 CAMPUS_LANES = os.path.join('maps', 'campus', 'lanes.yaml')
+# The campus's lane layer (the lane layer plan): in the tiles every reader opens, since
+# step 9 (22 Dec; pixi run campus writes it there). chunks-1/ was step 2's copy (18 Dec),
+# kept apart until gate 2: an old download, no longer read.
+CAMPUS_LANEMAP = CAMPUS_CHUNKS
 # NDT's poor-fit floor on the campus. ndt.yaml's 2.3 is the test lot's: walls close by. Here
 # (5 Nov, 60 s drive at P11's road) fits scored 1.73-1.94 on the guess and 2.00-2.31 on a
 # recorded map, and stayed within 0.12 m of the truth. Whether a WRONG pose can score this
 # high isn't measured. Fed to the EKF here anyway since 3 Dec (ndt_ekf:=auto, the default
 # with a map; Ben, 3 Dec): on University Drive it steadied both followers
 # (docs/league-results-2026-12-03.md); its poor-fit floor guards the EKF meanwhile.
-CAMPUS_NDT_MIN_SCORE = 1.5
+# 1.3 since 14 Dec (Ravensim's default; docs/trials.md, the GPS drifts): at 1.5 NDT went
+# LOST near the roundabout while its fits were right to 2 cm, and ekf_global drifted with
+# the GPS; at 1.3 with the wide gate the EKF's mean error fell from 35 to 8 cm.
+CAMPUS_NDT_MIN_SCORE = 1.3
 # NDT's median score per point at which it wins a disagreement with the GPS there
 # (pose_source:=ndt, aav_pose_check's trust_score): NDT's own floor, as in the lot (where a
 # right NDT scored 2.0-4.0 and one 5 m off 0-2.0, 19 Nov). TODO 121: a WRONG pose's score
 # on the campus is still unmeasured.
-CAMPUS_POSE_TRUST = CAMPUS_NDT_MIN_SCORE
+CAMPUS_POSE_TRUST = 1.5   # unchanged by the lower floor (14 Dec)
 # The grass is a kerb up, 0.30 m (Ben, 5 Nov), right on the car's usual 0.3 m floor, so half of
 # every hit on it would count as an obstacle, or as a wall for NDT. NDT looks above it. The
 # screen's cubes look below it, so the kerb and the grass show as the lidar's rings.
@@ -135,6 +142,37 @@ def lane_map_file(share: str, world: str, given: str) -> str:
     if not os.path.isfile(path):
         hint = ' Make it with `pixi run campus`' if world == CAMPUS and given == 'world' else ''
         raise ValueError(f'lane_map:={given}: no lane map at {path}.{hint}')
+    return path
+
+
+def has_lane_map(share: str, world: str) -> bool:
+    """Return True if the world has a lane map of its own (lane_map_file's 'world')."""
+    try:
+        lane_map_file(share, world, 'world')
+    except ValueError:
+        return False
+    return True
+
+
+def lanemap_folder(share: str, world: str, given: str) -> str:
+    """
+    Return the tiles folder whose lane layer the lane parts read (sim.launch.py lanemap:=).
+
+    given: '' (none), 'world' (this world's own: worlds/<world>.lanemap, the road world's
+    in git, or the campus's maps/campus/chunks), or a folder's path. A folder with no
+    lane layer is refused later, by aav_description's lane_map.lanemap_folder.
+    """
+    if not given:
+        return ''
+    if given != 'world':
+        return os.path.abspath(given)
+    if world == CAMPUS:
+        path = os.path.abspath(CAMPUS_LANEMAP)
+    else:
+        path = os.path.join(share, 'worlds', f'{world}.lanemap')
+    if not os.path.isfile(os.path.join(path, 'chunks.yaml')):
+        hint = ' Make it with `pixi run campus`' if world == CAMPUS else ''
+        raise ValueError(f'lanemap:={given}: no lane layer at {path}.{hint}')
     return path
 
 
@@ -312,7 +350,8 @@ def sim_cameras_env(environ, system: str) -> dict:
 
 def sim_cameras_command(root: str, world: str, models, chase: bool = True,
                         relay: str = '', looks: str = 'auto', time_of_year: str = 'auto',
-                        sun: str = '') -> list:
+                        sun: str = '', extra=(), sprung: bool = False,
+                        only_chase: bool = False) -> list:
     """
     Return the command that runs Ravensim's cameras beside it.
 
@@ -321,18 +360,25 @@ def sim_cameras_command(root: str, world: str, models, chase: bool = True,
     the first time). chase=False leaves out the chase camera. relay: the front left
     picture's topic instead of its own (its camera_info stays), for sim_camera_relay's faults.
     looks: graphics:= (auto, simple or pretty); time_of_year: season:= (auto, christmas, none);
-    sun: sun_time:= (an Ottawa local time, or '' for the world's own sun).
+    sun: sun_time:= (an Ottawa local time, or '' for the world's own sun). extra: more
+    arguments (a car file's camera slot: --camera-rate, --camera-mount-error). sprung: draw
+    where /vehicle/sim/sprung puts the sprung body instead (body_springs:=true), so the
+    cameras pitch and roll with it. only_chase: the chase camera alone (cameras:=chase), the
+    picture to watch.
     """
     cmd = ['cargo', 'run', '--release', '-q', '--features', sim_cameras_features(os.environ),
            '--manifest-path', os.path.join(root, SIM_CAMERAS), '--',
-           '--ros', '--pose', 'truth', '--world', world, '--models', ':'.join(models)]
-    if not chase:
+           '--ros', '--pose', 'sprung' if sprung else 'truth',
+           '--world', world, '--models', ':'.join(models)]
+    if only_chase:
+        cmd += ['--cameras', 'chase']
+    elif not chase:
         cmd += ['--cameras', 'front_left,front_right,rear']
     if relay:
         cmd += ['--image-topic', 'front_left=' + relay]
     if sun_time(sun):
         cmd += ['--sun-time', sun_time(sun)]
-    return cmd + ['--season', season(time_of_year), '--graphics', graphics(looks)]
+    return cmd + list(extra) + ['--season', season(time_of_year), '--graphics', graphics(looks)]
 
 
 def has_sensors(path: str) -> bool:

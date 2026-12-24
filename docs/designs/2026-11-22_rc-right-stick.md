@@ -92,7 +92,7 @@ the ibus crate's own parser and `RcMap::TODAY`, as on the ESP32.
 | Command | What runs |
 |---|---|
 | `pixi run rc-pad` | the gamepad, `rc_pad`, `spine_sim`'s model car, rviz: nothing else, so it needs only `aav_spine_sim` built. The mode switch starts high (manual); `mode_start:=low` for normal |
-| `pixi run sim spine:=true rc_pad:=true [rc_pad_mode:=low]` | the same in Ravensim, with the whole stack: in normal, give hands the car to the computer |
+| `pixi run virtualcar spine:=true rc_pad:=true [rc_pad_mode:=low]` | the same in Ravensim, with the whole stack: in normal, give hands the car to the computer |
 
 | The gamepad | The FS-i6X |
 |---|---|

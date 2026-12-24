@@ -539,7 +539,7 @@ Each run on a shared machine uses its own `ROS_DOMAIN_ID`.
 
 ## Related
 
-[One car](2026-11-04_one-car.md), [the weak links](2026-11-04_weak-links.md) (4.4, 4.5),
-[the review](2026-11-05_egm-review.md), `docs/geofence.md`, `docs/perception.md` (stop signs),
+One car, the weak links (4.4, 4.5),
+the review, `docs/geofence.md`, `docs/perception.md` (stop signs),
 `docs/controllers.md`, `ros/drivers/aav_track/aav_track/speed.py`,
 `ros/drivers/aav_drive_to_point/aav_drive_to_point/approach.py`. TODO 102.

@@ -1,7 +1,7 @@
 //! virtual_esp32 (node name sim_esp32): the virtual car's ESP32, running the Rust firmware's own logic.
 //!
-//! A drop-in for sim_esp32 (aav_sim_models, the 2025-26 C++ in Python), chosen by
-//! sim.launch.py esp32_impl:=rust. The same TCP port for legacy_uart_bridge, the same
+//! The only ESP32 stand-in since 17 Dec (sim.launch.py esp32:=true; the 2025-26 C++ in
+//! Python it replaced: save/sim-esp32-py-2026-12-17). The same TCP port for legacy_uart_bridge, the same
 //! output topic, the same status lines on the same /ws: the bridge and the Orin's page
 //! (aav_web --esp32 ws://127.0.0.1:8766/ws) can't tell which runs. Its logic is the
 //! virtual-esp32 crate (no ROS): spine-board's SpineBoard, spine-core, legacy-link's
@@ -32,6 +32,10 @@
 //!               GET  /drive   the drive socket (a WebSocket): the page's GO and heartbeat,
 //!                    text "go", "up", "alive"; closed or a second quiet: the page is gone
 //!                    (out of the test mode, the asked speed forgotten)
+//!               GET  /direct  a direct socket (a WebSocket), the shared bench: any number of
+//!                    pages (the Orin's page too, from any port on this computer); text
+//!                    "hello <name>", "go", "up", "alive", "press <name>", "throttle",
+//!                    "stop"; the echoes and who is connected back as JSON lines
 //!               POST /press?button=, /go, /go/stop, /alive, /cal?press=, /leave,
 //!                    /measure/reset, /measure/tape?m=, /test/start?name=, /test/heartbeat,
 //!                    /test/stop
@@ -41,7 +45,11 @@
 //! Parameters  port (47000), status_port (8766), frame_version (1: today's 13-byte frames;
 //!             2: versions 2-4), wheel_speed (true: the spine counts the wheels; false: as
 //!             today's board, so the test mode's throttle is refused), uplink (false: as
-//!             legacy.yaml), wheels_topic, steering_topic, brake_topic, jacks_topic
+//!             legacy.yaml), steering_sign (-1: the bridge's, legacy.yaml; which way the
+//!             frame's +1 turns the simulated wheels), sim_max_speed (0: the firmware's
+//!             1.0 m/s; above it, sim.launch.py's sim_speed:=, the cap the overspeed rule
+//!             trips past; at most 5), wheels_topic, steering_topic, brake_topic,
+//!             jacks_topic
 
 use std::{
     io::{ErrorKind, Read, Write},
@@ -64,6 +72,7 @@ use virtual_esp32::bridge_line::BridgeLine;
 use virtual_esp32::page::{Latest, Page, Reply, Request};
 use virtual_esp32::ws::{pong_frame, read_frame, text_frame, Incoming, CLOSE_FRAME};
 use virtual_esp32::Beat;
+use virtual_esp32::PageId;
 use virtual_esp32::{FrameVersion, Measured, Settings, VirtualEsp32};
 
 /// The board's tick (ms).
@@ -86,6 +95,8 @@ struct Shared {
     now_ms: u32,
     uplink: Vec<u8>,
     streams: Vec<SyncSender<String>>,
+    /// The direct sockets: each gets the echoes and who is connected.
+    direct: Vec<SyncSender<String>>,
 }
 
 type State = Arc<Mutex<Shared>>;
@@ -115,6 +126,13 @@ fn main() -> Result<()> {
             .read_only()?
             .get())
     };
+    let number = |name: &str, default: f64| -> Result<f64> {
+        Ok(node
+            .declare_parameter(name)
+            .default(default)
+            .read_only()?
+            .get())
+    };
     let text = |name: &str, default: &str| -> Result<String> {
         let v: Arc<str> = node
             .declare_parameter(name)
@@ -131,9 +149,21 @@ fn main() -> Result<()> {
         2..=4 => FrameVersion::V2,
         v => bail!("frame_version:={v}: 1, or 2 (2, 3 and 4 alike)"),
     };
+    // sim.launch.py's sim_speed:= (ego's sim_max_speed): 0, the firmware's own cap.
+    let sim_max_speed = number("sim_max_speed", 0.0)?;
+    if !(0.0..=5.0).contains(&sim_max_speed) {
+        bail!("sim_max_speed:={sim_max_speed}: 0 (the firmware's cap) or up to 5 m/s");
+    }
     let settings = Settings {
         frame_version,
         wheel_speed: flag("wheel_speed", true)?,
+        // The bridge's (legacy.yaml): which way the frame's +1 turns the wheels.
+        steering_sign: if number("steering_sign", -1.0)? < 0.0 {
+            -1.0
+        } else {
+            1.0
+        },
+        sim_max_speed: (sim_max_speed > 0.0).then_some(sim_max_speed as f32),
     };
     let uplink = flag("uplink", false)?;
     let topics = [
@@ -157,6 +187,7 @@ fn main() -> Result<()> {
         now_ms: 0,
         uplink: Vec::new(),
         streams: Vec::new(),
+        direct: Vec::new(),
     }));
 
     let running = Arc::new(AtomicBool::new(true));
@@ -238,6 +269,14 @@ fn main() -> Result<()> {
                 }
                 s.streams.retain(|tx| {
                     out.lines.iter().all(|line| {
+                        !matches!(
+                            tx.try_send(line.clone()),
+                            Err(TrySendError::Disconnected(_))
+                        )
+                    })
+                });
+                s.direct.retain(|tx| {
+                    out.direct.iter().all(|line| {
                         !matches!(
                             tx.try_send(line.clone()),
                             Err(TrySendError::Disconnected(_))
@@ -437,6 +476,36 @@ fn answer(mut stream: TcpStream, state: &State, page: Page) -> std::io::Result<(
             let _ = stream.write_all(&CLOSE_FRAME);
             ended
         }
+        Reply::Direct(accept) => {
+            stream.write_all(
+                format!(
+                    "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\
+                     Connection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n"
+                )
+                .as_bytes(),
+            )?;
+            let opened = {
+                let mut s = lock(state);
+                let now_ms = s.now_ms;
+                let (tx, rx) = sync_channel(STREAM_QUEUE);
+                s.esp.open_page(now_ms).map(|id| {
+                    s.direct.push(tx);
+                    (id, rx)
+                })
+            };
+            let Some((id, rx)) = opened else {
+                // Every slot taken: say so, and close.
+                let _ = stream.write_all(&text_frame("{\"full\":true}"));
+                return stream.write_all(&CLOSE_FRAME);
+            };
+            let ended = direct_socket(&mut stream, state, id, &rx);
+            let mut s = lock(state);
+            let now_ms = s.now_ms;
+            s.esp.close_page(id, now_ms);
+            drop(s);
+            let _ = stream.write_all(&CLOSE_FRAME);
+            ended
+        }
         body => match body.http() {
             Some(bytes) => stream.write_all(&bytes),
             None => Ok(()),
@@ -476,6 +545,53 @@ fn drive_socket(stream: &mut TcpStream, state: &State) -> std::io::Result<()> {
                         let now_ms = s.now_ms;
                         s.esp.beat(beat, now_ms);
                     }
+                }
+                Incoming::Ping(data) => stream.write_all(&pong_frame(&data))?,
+                Incoming::Close => return Ok(()),
+                Incoming::Other => {}
+            }
+        }
+    }
+}
+
+/// A direct socket (bench-core's shared bench): the page's text messages in, on the
+/// board's clock; the echoes and who is connected out. Ends when it closes or breaks, or
+/// when the bench closed the page for a second's silence.
+fn direct_socket(
+    stream: &mut TcpStream,
+    state: &State,
+    id: PageId,
+    rx: &Receiver<String>,
+) -> std::io::Result<()> {
+    stream.set_read_timeout(Some(Duration::from_millis(20)))?;
+    let mut buf: Vec<u8> = Vec::with_capacity(256);
+    let mut chunk = [0u8; 256];
+    loop {
+        while let Ok(line) = rx.try_recv() {
+            stream.write_all(&text_frame(&line))?;
+        }
+        if !lock(state).esp.shared().is_open(id) {
+            return Ok(());
+        }
+        let n = match stream.read(&mut chunk) {
+            Ok(0) => return Ok(()),
+            Ok(n) => n,
+            Err(e) if matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut) => continue,
+            Err(e) => return Err(e),
+        };
+        buf.extend_from_slice(&chunk[..n]);
+        loop {
+            let (frame, used) = match read_frame(&buf) {
+                Ok(Some(f)) => f,
+                Ok(None) => break,
+                Err(_) => return Ok(()),
+            };
+            buf.drain(..used);
+            match frame {
+                Incoming::Text(text) => {
+                    let mut s = lock(state);
+                    let now_ms = s.now_ms;
+                    s.esp.page_text(id, &text, now_ms);
                 }
                 Incoming::Ping(data) => stream.write_all(&pong_frame(&data))?,
                 Incoming::Close => return Ok(()),

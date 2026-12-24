@@ -20,6 +20,10 @@
   <depend>rosgraph_msgs</depend>
   <depend>simulation_interfaces</depend>
   <depend>visualization_msgs</depend>
+  <!-- A robot's own TF (publish_tf). -->
+  <depend>tf2_msgs</depend>
+  <!-- Contact, on /vehicle/sim/contacts. -->
+  <depend>aav_interfaces</depend>
   <!-- aav_sim_models's worlds and models come in as paths (its ravensim.launch.py passes them),
        so there's no dependency loop: aav_sim_models exec_depends on this package. -->
 

@@ -220,7 +220,7 @@ map, keep the ones that explain what the lidar sees, and let them gather on the 
 |---|---|
 | finds the car from far off, even when lost ("kidnapped"); needs only a 2D map; holds several guesses at once | wide open spaces give it little to match; tuning matters a lot: default settings lost the car (21 m worst); less exact than NDT |
 
-**In our car:** `aav_amcl_rs` (our Rust port of Nav2's `nav2_amcl`), **challenger**
+**In our car:** `aav_amcl` (our Rust port of Nav2's `nav2_amcl`), **challenger**
 (`amcl:=true`): NDT's restart when it is lost. Tuned: 0.05-0.09 m a leg in Ravensim.
 Numbers: [survey](stack-survey.md#3-localization-where-am-i).
 
@@ -264,7 +264,7 @@ settings to tune.
 | What | lidar odometry: "how far did I move?" | KISS-ICP + loop closure + a pose graph |
 | Map needed? | no | makes one |
 | Drift | slow (0.04 m per 100 m on Gazebo's lot) | pulled out by loop closures |
-| Ours | `kiss_ekf`, **challenger** | `map-drive`, **in use** offline |
+| Ours | removed 13 Dec (no gain in the EKF) | `map-drive`, **in use** offline |
 
 From: I. Vizzo et al., RA-L 2023; T. Guadagnino et al., IROS 2025 (both PRBonn, MIT).
 
@@ -350,7 +350,7 @@ matched by overlap (A. Bewley et al., ICIP 2016).
 |---|---|
 | speeds and ids: "that person is walking left"; simple and cheap | two people crossing can swap ids; one motion model for everything |
 
-**In our car:** the things tracker (`aav_things_rs`), **default**, after AB3DMOT
+**In our car:** the things tracker (`aav_things`), **default**, after AB3DMOT
 (X. Weng et al., IROS 2020).
 
 ### 4.4 Lane finding
@@ -364,7 +364,7 @@ line up the picture in sliding windows, and fit a curve to each.
 |---|---|
 | no training; fast | worn paint, snow, shadows, glare |
 
-**In our car:** `aav_lane_finder_rs`, **default**. The lane pose uses it to cut the
+**In our car:** `aav_lane_finder`, **default**. The lane pose uses it to cut the
 sideways error.
 
 ### 4.5 Camera-lidar fusion
@@ -407,7 +407,7 @@ drives ([Maps from drives](maps-from-drives.md)).
 right edge, the pieces it leads to, and its rules (one way, a stop line).
 
 Good at: planning by lanes, like a driver. Bad at: someone must draw it.
-**In our car:** our own Rust reader (`lanelet-map`); `path:=lane_lanelet2`, **challenger**.
+**In our car:** our own Rust reader (`lanelet-map`), for the map tiles' lanes; routing on it (`lane_graph:=lanelet2`) lost to our lane map and left the league on 13 Dec.
 From: F. Poggenhans et al., ITSC 2018.
 
 ### 5.4 Costmaps: layers and inflation
@@ -528,7 +528,7 @@ straight to it (below); if it's free, done.
 |---|---|
 | smooth paths in open space, parking lots; reversing | slower than a grid; knows no lanes: on roads it took the wrong side (74 % over the centre line) |
 
-**In our car:** `path:=hybrid_rs` (ported from Nav2's Smac Hybrid), **challenger**.
+**In our car:** `path:=hybrid` (ported from Nav2's Smac Hybrid), **challenger**.
 From: D. Dolgov, S. Thrun, M. Montemerlo, J. Diebel, IJRR 2010.
 
 #### State lattices
@@ -546,7 +546,7 @@ joins them round the costmap's obstacles, and a smoother rounds off the joins.
 |---|---|
 | fast (3-5 ms a plan in ours); every path drivable, reversing too | only as good as its list of moves; knows no lanes on its own |
 
-**In our car:** `aav_planner`, `path:=lattice_rs`, **car champion**; the default joins
+**In our car:** `aav_planner`, `path:=lattice`, **car champion**; the default joins
 it to the lane's centre. Our moves: [Controllers](controllers.md).
 From: M. Pivtoraiko, R. Knepper, A. Kelly, J. Field Robotics 2009.
 
@@ -651,7 +651,7 @@ horizon**).
 |---|---|
 | closest to the path; knows the limits and the lag; plans ahead for bends | needs a good model; a QP every tick |
 
-**In our car:** **the one MPC**, `mpc_lag_rs` (3 Dec), **challenger**: it plans the steering
+**In our car:** **the one MPC**, `mpc` (3 Dec), **challenger**: it plans the steering
 and the speed through the car's lags, smooths its line, keeps off things by barriers, and
 reverses. It follows closer than MPPI, but swayed more ([The league](league.md)).
 
@@ -675,9 +675,9 @@ and send the **weighted average** of the good ones.
 |---|---|
 | avoids obstacles and reverses, with no special case; any cost, any model, no derivatives | heavy: thousands of futures each tick; many settings; random, so a little noisy |
 
-**In our car:** `aav_mppi_lag` (ported from Nav2, with our lag model): **default**. Every leg of every tour in the league; it predicts
+**In our car:** `aav_mppi` (ported from Nav2, with our lag model): **default**. Every leg of every tour in the league; it predicts
 the car 70 times better with the lag. Numbers:
-[survey](stack-survey.md#5-planning-which-way-and-how-fast), [MPPI with lag](mppi-lag.md).
+[survey](stack-survey.md#5-planning-which-way-and-how-fast), [MPPI with lag](mppi.md).
 From: G. Williams, A. Aldrich, E. Theodorou, J. Guidance, Control, and Dynamics 2017.
 
 #### The diffusion planner (learned)
@@ -694,8 +694,9 @@ tighter than full lock...); the cheapest that passes is used, else the lattice's
 |---|---|
 | quick tours (171-175 s against 180-185 s, 8 Nov); learns what is hard to write as rules | copies its teachers: at best it equals them; needs a GPU on the car |
 
-**In our car:** `planner:=diffusion`, **challenger**, a **path** planner, not a rival to
-MPPI ([what we decided](history/decisions-2026-11-19.md#mppi-and-diffusion-are-not-rivals)).
+**In our car:** tried as a **path** planner from 2 Nov, not a rival to MPPI
+([what we decided](history/decisions-2026-11-19.md#mppi-and-diffusion-are-not-rivals)). It
+never beat the lattice and was **removed on 13 Dec** (tag `save/diffusion-2026-12-13`).
 
 #### Which follower, at a glance
 
@@ -738,13 +739,13 @@ one to the next.
 **How it works:** write down the states (DRIVE, APPROACH, STOPPED, WAIT, GO), what the car
 does in each (its speed cap), and the events that leave each one ("stop sign ahead":
 APPROACH). Each tick, take the first event that is true. Every path through the machine is
-on paper. Ours: [7.10](#710-our-behaviour-planner-aav_behaviour_rs).
+on paper. Ours: [7.10](#710-our-behaviour-planner-aav_behaviour).
 
 | Good at | Bad at |
 |---|---|
 | simple; every state and arrow can be tested and shown on a screen | grows messy with many rules: every new rule touches many states |
 
-**In our car:** the behaviour planner (`aav_behaviour_rs`) and the navigator
+**In our car:** the behaviour planner (`aav_behaviour`) and the navigator
 (`aav_navigator`: plan, follow, replan, recover), both **default**. The DARPA Urban
 Challenge cars (2007) drove on state machines too.
 
@@ -873,9 +874,9 @@ mistakes it never saw), or try in a simulator and learn from a **reward**
 
 Good at: rules that are hard to write down (a polite merge). Bad at: hard to explain; needs
 much data; rewards are easy to get wrong. **In our car:** **studied only**. Our learned part
-is a **path** planner (diffusion, 6.3), behind a guard; behaviour stays rules we can read.
+is the detector; behaviour stays rules we can read.
 
-### 7.10 Our behaviour planner (`aav_behaviour_rs`)
+### 7.10 Our behaviour planner (`aav_behaviour`)
 
 **The idea:** six states and one stopping law: know **why** the car should slow, and put a
 **speed cap** and a **stop** in the road ahead. It **can't stop the car** itself: a lock,
@@ -914,9 +915,9 @@ thing is the **path planner's** to go round; behaviour only waits for what **mov
 | one law for every planned stop; the reason is on screen; the locks still make every final stop | holds for anyone walking within 10 m; no traffic lights, crosswalks or right of way yet; not yet on the car |
 
 **In our car:** **default** in `stack:=ours`; the car champion: off. Every state, stop and
-setting: [its README](../ros/drivers/aav_behaviour_rs/README.md),
+setting: [its README](../ros/plan/aav_behaviour/README.md),
 [How the car stops](stopping.md#2-the-behaviour-planner); numbers:
-[survey](stack-survey.md#the-behaviour-planner-and-the-stopping-law-aav_behaviour_rs).
+[survey](stack-survey.md#the-behaviour-planner-and-the-stopping-law-aav_behaviour).
 
 ### Behaviour, at a glance
 
@@ -956,7 +957,7 @@ likewise. Then:
 
 v = speed, δ = steering angle, L = wheelbase (1.56 m, `vehicle.yaml`). Good at: right at
 our low speeds. Bad at: no tyre slip (fine below a few m/s). **In our car:** ego
-(`aav_ego_rs`), **in use**, and inside MPPI, MPC and Ravensim.
+(`aav_ego`), **in use**, and inside MPPI, MPC and Ravensim.
 
 ### 8.3 Transfer functions: dead time plus a lag
 
@@ -997,11 +998,11 @@ aboard our 181 kg car brakes at 55 % of its empty strength; in the simulator thi
 speed loop, the dead times and lags (8.3), the steering motor and the bicycle model (8.2).
 A pose every 0.1 s for 2 s. The general name: a **predicted trajectory** (a rollout).
 
-![The trajectory line in the developer window: the bold line is the look-ahead](img/dev-window-squiggly.png)
+![The trajectory line in the developer window: the bold line is the look-ahead](img/dev-window-trajectory-line.png)
 
 Good at: shows the lag before it matters; shorter when braking, longer when speeding up,
 like a Tesla's trajectory line. Bad at: only as right as the car model's guesses. **In our
-car:** ego's look-ahead, `/ego/trace` (`aav_ego_rs`, **default**), drawn by the HUD and the
+car:** ego's look-ahead, `/ego/trace` (`aav_ego`, **default**), drawn by the HUD and the
 developer window ([the trajectory line](hud.md#the-trajectory-line-ahead)).
 
 ## 9. Safety: the locks under everything
@@ -1014,7 +1015,7 @@ developer window ([the trajectory line](hud.md#the-trajectory-line-ahead)).
 | **E-stop** | a person, a button or a program stops everything, at once | the joystick deadman, `/safety/estop`, the hardware stop |
 | **Geofence** | a fence on the map: stop before the stopping path reaches it | `geofence`: stops every program, never a person |
 | **Stop zone** | anything in the box just ahead: stop | `aav_stop_zone` (from Nav2's collision monitor) |
-| **Simplex fallback** | a clever controller runs, but a simple, proven one takes over if it misbehaves | the diffusion planner's guard falls back to the lattice; the locks override every driver |
+| **Simplex fallback** | a clever controller runs, but a simple, proven one takes over if it misbehaves | the locks override every driver |
 
 All **in use**; never swapped (`CLAUDE.md`). Layer by layer: [The safety case](safety-case.md),
 [survey](stack-survey.md#7-safety-the-locks-that-are-never-swapped).
@@ -1039,7 +1040,7 @@ streets).
 | Safety rules | written down, never swapped | learned |
 
 Ben, 4 Nov: "we can't use end to end like tesla because we are a school project". We use
-learning in parts, behind a guard (the detector, the diffusion planner).
+learning in parts, behind a guard (the detector).
 More: [survey](stack-survey.md#two-schools).
 
 ## Where to go next

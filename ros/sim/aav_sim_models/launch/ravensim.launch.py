@@ -6,12 +6,13 @@ Ravensim as the car: the world, the car, its sensors, the adapter and the camera
       [radar:=true] [cameras:=true] [chase_camera:=true] [camera_lockstep:=auto]
       [graphics:=auto] [season:=auto] [sun_time:=] [gps_part:=real] [imu_part:=sim]
       [keeper_slots:=] [gps_announce_delay:=0.0] [sensor_noise:=plain] [car_file:=]
+      [wheels_part:=sim]
       [imu_model.<key>:=] [gps_model.<key>:=]
       [actuator_model:=true] [actuators:=] [payload:=0] [adaptive_brake:=false]
       [faults:=false] [spine:=false] [arm:=true] [rc_pad:=false] [rc_pad_mode:=high]
-      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=cpp|rust] [esp32_status_port:=8766]
+      [esp32:=false] [esp32_loop:=pi] [esp32_impl:=rust] [esp32_status_port:=8766]
       [bridge:=rust|python]
-      [legacy_impl:=rust|python]
+      [legacy_impl:=rust]
 
 Ravensim is our own simulator (aav_simulator, Rust; docs/own-simulator.md). It reads the
 world file (worlds/*.sdf, model:// from models/), moves the car, casts the lidar's and
@@ -54,27 +55,30 @@ rc_pad_mode:= is where its mode switch starts: high (manual, RC direct) or low (
 right stick up hands the car to the computer, which the 12 s arm_when_open has armed).
 
 esp32:=true puts today's car in the loop instead: the car's own legacy_uart_bridge takes
-ego's commands, and sim_esp32 stands in for the 2025-26 C++ ESP32 firmware (its
-throttle ramp, its brake, no command timeout), over a local TCP socket in place of the
-serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi (feed-forward plus PI on
-the wheel speed, the default here) or open (the 2025-26 mapping):
+ego's commands, and sim_esp32 stands in for the ESP32: aav_spine_sim's virtual_esp32,
+the Rust firmware's own logic (the spine's 100 ms watchdog, LIMP), over a local TCP socket
+in place of the serial wire. esp32_loop:= is the bridge's speed_loop.mode: pi
+(feed-forward plus PI on the wheel speed, the default here) or open (the 2025-26 mapping):
 
   /control/sim/actuator_cmd ──> legacy_uart_bridge ──TCP──> sim_esp32 (the firmware)
   sim_esp32 ──> /vehicle/sim/esp32_outputs ──> sim_adapter (the actuator model)
   sim_adapter ──> /vehicle/odom (the wheel speed, as the car's wheel sensors) ──> the bridge
 
-esp32_impl:= picks the stand-in, both the node sim_esp32 on the same port, topic and page:
-cpp (the default: aav_sim_models' sim_esp32, the 2025-26 C++ in Python) or rust
-(aav_spine_sim's virtual_esp32: the Rust firmware's own logic, whose page at
-http://127.0.0.1:8766/bench has Controls, Measure and Tests; web screens step 4).
+esp32_sim_speed:= (sim.launch.py's sim_speed:=, which ego drives up to) moves the
+firmware's 1.0 m/s cap, the one its overspeed rule trips 0.25 past, to that speed: with
+the firmware's own cap, a course at 1.5 m/s braked at 1.25 again and again (18 Dec).
+
+Its page at http://127.0.0.1:8766/bench has Controls, Measure and Tests (web screens
+step 4). esp32_impl:= takes only rust (17 Dec: the 2025-26 C++ in Python went, kept at
+save/sim-esp32-py-2026-12-17); it stays as the hook for another stand-in.
 
 In the sim the bridge's no-timeout lock is lifted (allow_programs_without_timeout), so
 programs drive as on a supervised stand: there is no car to run away.
 
 Still one backend: spine_bridge alone reads ego's commands (/control/sim/actuator_cmd,
-from the output mux); bridge:= picks its language, rust (aav_spine_bridge, the default)
-or python (aav_spine). arm:=true (the default) arms the spine 12 s after start-up, as
-the bench does, once the output mux says OPEN (aav_spine_bridge's arm_when_open:
+from the output mux); bridge:= picks its language, rust (aav_spine, the default)
+or python (aav_spine_py). arm:=true (the default) arms the spine 12 s after start-up, as
+the bench does, once the output mux says OPEN (aav_spine's arm_when_open:
 spine_bridge refuses while the safety gate is shut); /spine/arm arms it again after a stop. The
 hardware e-stop and driver faults are the bench's: /vehicle/bench/hw_estop and
 /vehicle/bench/driver_faults.
@@ -88,6 +92,14 @@ the car, for the developer window's scene (pixi run ravensim), and its JPEG:
 
 lidar:=false drops the roof lidar; radar:=false leaves out /sensors/radar/points.
 
+body_springs:=true puts the body on springs (vehicle.yaml's body_springs:, every number
+GUESS): braking dips the nose, a turn leans the body out, a kerb lifts it, and the lidar's
+and IMU's mast swings on it. body_springs:=<a vehicle file> rides that file's springs
+instead, while every driver still reads vehicle.yaml (RUN ALL's hidden car). The lidar,
+radar, IMU and GPS ride the sprung body; the cameras draw from /vehicle/sim/sprung. The
+truth stays base_link on the ground. Off by default: a flat body, today's streams exactly
+(docs/vehicle-model.md, "The body on springs").
+
 sensor_noise:=plain (the default) is today's sensor noise, exactly. sensor_noise:=measured
 gives each sensor its car file's component (physics and sensor parts, step 1;
 docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
@@ -96,7 +108,7 @@ docs/designs/2026-12-06_physics-and-sensor-parts.md): today the IMU's model
 config/cars/virtual.yaml).
 imu_model.<key>:=<number> (gyro_white, accel_bias_walk...) typed by hand wins over the
 car file and the model file (aav_description car_file.py sensor_params). Since step 2 the
-GPS's too (config/sensors/gps_ublox.yaml, GUESS until an RTK drive): a slow drift, and
+GPS's too (config/sensors/zed_f9r.yaml, GUESS until an RTK drive): a slow drift, and
 near the world's buildings jumps and no fix, with a covariance that grows with them;
 gps_model.<key>:=<number> (white, drift_sigma, multipath_rate...) typed by hand wins.
 
@@ -130,7 +142,7 @@ import platform
 
 from aav_description import car_file, cars, vehicle
 from aav_sim_models import faults, worlds
-from aav_spine import bridges
+from aav_spine_py import bridges
 from launch import LaunchDescription
 from launch.actions import (DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription,
                             OpaqueFunction, SetLaunchConfiguration, TimerAction)
@@ -139,9 +151,10 @@ from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 import yaml
 
-# esp32_impl:= with esp32:=true: the 2025-26 C++ in Python (the default until the Rust one
-# matches it on pixi run check virtual and the ladder's rung 1), or the Rust firmware.
-ESP32_IMPLS = ('cpp', 'rust')
+# esp32_impl:= with esp32:=true: the Rust firmware (aav_spine_sim's virtual_esp32), the only
+# stand-in since 17 Dec (Ben: "Rust ESP32 default"; the C++ in Python at
+# save/sim-esp32-py-2026-12-17).
+ESP32_IMPLS = ('rust',)
 
 
 def flag(context, name):
@@ -150,7 +163,7 @@ def flag(context, name):
 
 def spine_in_the_loop(context, v, sim_time):
     """spine_bridge and spine_sim: the car's CAN path, and the spine's own logic."""
-    spine_share = FindPackageShare('aav_spine').perform(context)
+    spine_share = FindPackageShare('aav_spine_py').perform(context)
     actions = [
         Node(package=bridges.package(LaunchConfiguration('bridge').perform(context)),
              executable=bridges.EXECUTABLE, name='spine_bridge', namespace='/',
@@ -193,7 +206,7 @@ def spine_in_the_loop(context, v, sim_time):
 
 
 def esp32_in_the_loop(context, car, sim_time):
-    """legacy_uart_bridge and sim_esp32: today's UART path, and the C++ firmware's logic."""
+    """legacy_uart_bridge and sim_esp32: today's UART path, and the Rust firmware's logic."""
     legacy_share = FindPackageShare('aav_legacy').perform(context)
     config = os.path.join(legacy_share, 'config', 'legacy.yaml')
     with open(config) as f:
@@ -206,26 +219,27 @@ def esp32_in_the_loop(context, car, sim_time):
     # The speed loop's car model (speed_loop.mode: pi): vehicle.yaml's actuators:, and the
     # free wheels' on stands (speed_loop.stands_gain = mass / free_wheel_mass).
     model = vehicle.speed_loop_model(car)
-    impl = LaunchConfiguration('esp32_impl').perform(context)
     # Its page and /ws: 8766, as the board's stand-in always was; another for a second run
     # on one computer.
     status_port = int(LaunchConfiguration('esp32_status_port').perform(context))
-    if impl == 'rust':
-        # The Rust firmware's logic (aav_spine_sim): the same node name, port, topic and
-        # page. The frames the bridge sends (1 here, below), and Ravensim's measurements.
-        # One dict (a Rust node's launch values in one source: docs/languages.md).
-        esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
-                     parameters=[{'port': port, 'status_port': status_port,
-                                  'frame_version': 1, **sim_time}])
-    else:
-        esp32 = Node(package='aav_sim_models', executable='sim_esp32', name='sim_esp32',
-                     parameters=[{'port': port, 'status_port': status_port}, steering,
-                                 sim_time])
+    # The Rust firmware's logic (aav_spine_sim), as node sim_esp32. The frames the bridge
+    # sends (1 here, below), and Ravensim's measurements. One dict (a Rust node's launch
+    # values in one source: docs/languages.md). The bridge's steering_sign, so the car
+    # turns the way the bridge means (TODO 10a: without it every course went in loops).
+    esp32 = Node(package='aav_spine_sim', executable='virtual_esp32', name='sim_esp32',
+                 parameters=[{'port': port, 'status_port': status_port,
+                              'frame_version': 1,
+                              'steering_sign': steering['steering_sign'],
+                              # ego's top speed here (sim_speed:=): the firmware's cap
+                              # follows it, or its overspeed rule brakes the car at 1.25.
+                              'sim_max_speed': float(LaunchConfiguration(
+                                  'esp32_sim_speed').perform(context) or 0.0),
+                              **sim_time}])
     return [
         esp32,
         # One dict, legacy.yaml's values first: a parameter file's node-specific values
         # would beat any dict given beside it (launch_ros sends dicts as /**).
-        # legacy_impl:= picks its language: rust (aav_legacy_rs, the default) or python.
+        # legacy_impl:= picks its language: rust (aav_legacy, the default) or python.
         Node(package=vehicle.LEGACY_IMPLS[vehicle.check_legacy_impl(
                  LaunchConfiguration('legacy_impl').perform(context))],
              executable='legacy_uart_bridge', name='legacy_uart_bridge',
@@ -257,12 +271,24 @@ def model_paths(share):
         p for p in os.environ.get('GZ_SIM_RESOURCE_PATH', '').split(os.pathsep) if p]
 
 
-def cameras_process(share, world, chase, relay, looks, time_of_year, sun):
-    """Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is."""
+def cameras_process(share, world, chase, relay, looks, time_of_year, sun, slot=(),
+                    sprung=False, only_chase=False):
+    """
+    Ravensim's cameras (aav_sim_cameras): the world file, drawn where the car is.
+
+    only_chase: the chase camera alone (cameras:=chase).
+
+    slot: the car file's camera slot's arguments (car_file.camera_args; measured only).
+    sprung: drawn from the sprung body (body_springs:=true), not base_link.
+    """
     cmd = worlds.sim_cameras_command(worlds.repo_root(__file__), world, model_paths(share),
                                      chase=chase,
                                      relay=faults.CAMERA_RELAYED if relay else '',
-                                     looks=looks, time_of_year=time_of_year, sun=sun)
+                                     looks=looks, time_of_year=time_of_year, sun=sun,
+                                     # The car file's slot names the car's cameras: none
+                                     # here with the chase camera alone.
+                                     extra=() if only_chase else slot, sprung=sprung,
+                                     only_chase=only_chase)
     env = worlds.sim_cameras_env(os.environ, platform.system())
     return ExecuteProcess(cmd=cmd, name='sim_cameras', output='screen',
                           additional_env=env or None)
@@ -279,6 +305,23 @@ STANDS_BODY = [('vehicle/sim/truth', 'vehicle/sim/body/truth'),
 def simulator_gps(gps_part):
     """Return simulator's GPS switch for gps_part:= ({} for real and off: today's)."""
     return {'gps_noise': False} if gps_part == 'world' else {}
+
+
+def body_springs(context, stands=False):
+    """
+    Return simulator's body_springs: the vehicle file whose body_springs: it rides, or ''.
+
+    true: vehicle.yaml's. A path to a file: that file's, a car with other springs than the
+    one every driver reads (RUN ALL's hidden car, tools/run_all.py). false: none.
+    """
+    value = LaunchConfiguration('body_springs').perform(context).strip()
+    if stands or value.lower() in ('', 'false'):
+        return ''
+    if value.lower() == 'true':
+        return vehicle.config_path()
+    if not os.path.isfile(value):
+        raise RuntimeError(f'body_springs:={value}: true, false or a vehicle file')
+    return value
 
 
 def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay=False,
@@ -319,9 +362,18 @@ def simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_rel
                              # The car on stands (TODO 272): from the start, or by
                              # /vehicle/sim/set_jacks while it runs.
                              'on_stands': flag(context, 'on_stands') or stands,
+                             # The body on springs: vehicle.yaml's body_springs: (off by
+                             # default: a flat body, today's streams exactly).
+                             'body_springs': body_springs(context, stands),
                              'speed_wheels': LaunchConfiguration('speed_wheels').perform(
                                  context),
                              'wheelbase': float(v['wheelbase']), 'track': float(v['track']),
+                             # The outline it collides with: vehicle.yaml's body, not the
+                             # node's 2.0 x 1.0 m with a 0.20 m overhang (audit 23 Dec:
+                             # reversing, the real bumper is 0.20 m further back).
+                             'body_length': float(v['body']['length']),
+                             'body_width': float(v['body']['width']),
+                             'rear_overhang': float(v['body']['rear_overhang']),
                              'wheel_radius': float(v['wheel_diameter']) / 2.0,
                              'max_steering': float(v['max_steering_angle']),
                              'imu_xyz': mount('imu_link', 'xyz'),
@@ -352,7 +404,9 @@ def launch_setup(context):
     sensors = worlds.has_sensors(world)
     # Cameras where the world renders sensors (aav_sim_cameras, Bevy). cameras:=false:
     # none at all, so a computer with no GPU runs Ravensim (M2).
-    cameras = sensors and flag(context, 'cameras')
+    # cameras:=chase: the chase camera alone (the car's own cameras off).
+    chase_only = LaunchConfiguration('cameras').perform(context).lower() == 'chase'
+    cameras = sensors and (flag(context, 'cameras') or chase_only)
     lockstep = cameras and worlds.camera_lockstep(
         LaunchConfiguration('camera_lockstep').perform(context), os.environ)
     looks = worlds.graphics(LaunchConfiguration('graphics').perform(context))
@@ -360,9 +414,9 @@ def launch_setup(context):
     sun = worlds.sun_time(LaunchConfiguration('sun_time').perform(context))
     # The lidar only where the world renders it: elsewhere it would publish nothing.
     lidar = sensors and flag(context, 'lidar')
-    chase = cameras and flag(context, 'chase_camera')
+    chase = cameras and (chase_only or flag(context, 'chase_camera'))
     radar = sensors and flag(context, 'radar')
-    relay = cameras and flag(context, 'faults')
+    relay = cameras and not chase_only and flag(context, 'faults')
     lidar_relay = lidar and flag(context, 'faults')
     spine = flag(context, 'spine')
     esp32 = flag(context, 'esp32')
@@ -378,8 +432,8 @@ def launch_setup(context):
     if LaunchConfiguration('esp32_loop').perform(context) not in ('pi', 'open'):
         raise ValueError('esp32_loop: pi or open')
     if LaunchConfiguration('esp32_impl').perform(context) not in ESP32_IMPLS:
-        raise ValueError('esp32_impl: cpp (the 2025-26 C++, in Python) or rust (the Rust '
-                         'firmware)')
+        raise ValueError('esp32_impl: rust (the Rust firmware; the 2025-26 C++ in Python '
+                         'went on 17 Dec)')
     stands = flag(context, 'stands_twin')
     if stands and (spine or esp32 or flag(context, 'faults')):
         raise ValueError('stands_twin:=true: the actuator model plays the car on its stands '
@@ -387,7 +441,7 @@ def launch_setup(context):
     car = vehicle.load()
     v = car['vehicle']
     sim_time = {'use_sim_time': True}
-    noise, imu_model = sensor_components(context)
+    noise, imu_model, camera_slot = sensor_components(context)
     actions = [
         simulator_node(context, share, world, car, lidar, radar, lockstep, lidar_relay,
                        stands, noise),
@@ -396,7 +450,10 @@ def launch_setup(context):
                          'description.launch.py'),
             launch_arguments={'use_sim_time': 'true',
                               'joint_state_publisher': 'false'}.items()),
-        Node(package='aav_sim_models', executable='sim_adapter', name='sim_adapter',
+        # Rust (aav_sim_nodes, 17 Dec). namespace='/': rclrs takes the second parameter
+        # dict only for a node with a namespace (tools/tests/test_rust_launch_params.py).
+        Node(package='aav_sim_nodes', executable='sim_adapter', name='sim_adapter',
+             namespace='/',
              parameters=[{'wheelbase': float(v['wheelbase']), 'rendered': sensors,
                           'cameras': cameras,
                           'radar': radar, 'lidar': lidar,
@@ -427,13 +484,13 @@ def launch_setup(context):
             gps_part(context, share),
         ]
     if radar:
-        actions.append(Node(package='aav_sim_models', executable='sim_radar',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_radar',
                             name='sim_radar', parameters=[sim_time]))
     if relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_camera_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_camera_relay',
                             name='sim_camera_relay', parameters=[sim_time]))
     if lidar_relay:
-        actions.append(Node(package='aav_sim_models', executable='sim_lidar_relay',
+        actions.append(Node(package='aav_sim_nodes', executable='sim_lidar_relay',
                             name='sim_lidar_relay', parameters=[sim_time]))
     if spine:
         actions += spine_in_the_loop(context, v, sim_time)
@@ -443,7 +500,9 @@ def launch_setup(context):
         # The pictures straight onto the camera topics (the radar's rays are the
         # simulator's own).
         actions.append(cameras_process(share, world, chase, relay, looks, time_of_year,
-                                       sun))
+                                       sun, camera_slot,
+                                       sprung=bool(body_springs(context, stands)),
+                                       only_chase=chase_only))
     if chase:
         # The cameras publish the chase picture: only its JPEG for the developer window here.
         actions += chase_jpeg(sim_time)
@@ -452,22 +511,29 @@ def launch_setup(context):
 
 def sensor_components(context):
     """
-    Return simulator's sensor parameters and sim_imu's model arguments (step 1).
+    Return simulator's sensor parameters, sim_imu's model arguments (step 1) and sim_cameras'.
 
-    sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}), and no car file read: today's.
+    sensor_noise:=plain: ({'sensor_noise': 'plain'}, {}, []), and no car file read: today's.
     measured: from car_file:= (empty: the default virtual car's) and imu_model.<key>:=,
-    gps_model.<key>:= typed by hand (car_file.sensor_params, imu_relay_params).
+    gps_model.<key>:= typed by hand (car_file.sensor_params, imu_relay_params, camera_args).
     """
     profile = car_file.check_profile(LaunchConfiguration('sensor_noise').perform(context))
     if profile == 'plain':
-        return car_file.sensor_params({}, profile), {}
+        return car_file.sensor_params({}, profile), {}, []
     path = LaunchConfiguration('car_file').perform(context).strip()
     the_car = car_file.load(path or car_file.default_path(cars.VIRTUAL))
     typed = car_file.typed_imu_model(context.launch_configurations)
     typed_gps = car_file.typed_gps_model(context.launch_configurations)
-    sensors = car_file.sensor_params(the_car, profile, typed, typed_gps)
+    # RavenBody step 4: the lidar's, radar's and wheels' components too; the wheels' count
+    # is vehicle.yaml's. wheels_part:=ideal (typed, or the car file's): perfect wheels.
+    counts = int(vehicle.load()['vehicle']['encoder_counts_per_rev'])
+    sensors = car_file.sensor_params(the_car, profile, typed, typed_gps, counts)
+    if LaunchConfiguration('wheels_part').perform(context).strip() == car_file.WHEELS_IDEAL:
+        sensors = {k: v for k, v in sensors.items() if not k.startswith('wheels_')}
     print(f'[ravensim.launch.py] sensor_noise:=measured: {sensors}', flush=True)
-    return sensors, car_file.imu_relay_params(the_car, profile, typed)
+    # RavenBody step 9: the cameras' rates and mount errors, for sim_cameras.
+    slot = car_file.camera_args(the_car)
+    return sensors, car_file.imu_relay_params(the_car, profile, typed), slot
 
 
 def imu_part(context, share, model):
@@ -538,11 +604,16 @@ def generate_launch_description():
                                           "world's origin"),
         DeclareLaunchArgument('start_yaw', default_value='0.0',
                               description='rad: start the car turned this far left of east'),
+        DeclareLaunchArgument('wheels_part', default_value='sim',
+                              description='the wheels (RavenBody step 4): sim (under '
+                                          "sensor_noise:=measured the car file's encoder "
+                                          'and slip) or ideal (perfect wheels)'),
         DeclareLaunchArgument('lidar', default_value='true',
                               description='a simulated 16-beam roof lidar, on '
                                           '/sensors/lidar/points (world:=road)'),
         DeclareLaunchArgument('cameras', default_value='true',
-                              description='false: no cameras (no picture, no chase camera), '
+                              description='false: no cameras (no picture, no chase camera); '
+                              'chase: the chase camera alone; '
                               'so Ravensim runs without a GPU; the lidar and radar stay'),
         DeclareLaunchArgument('camera_lockstep', default_value='auto',
                               description='hold the clock at each picture until it is out: '
@@ -621,23 +692,27 @@ def generate_launch_description():
                                           'of the actuator model'),
         DeclareLaunchArgument('esp32', default_value='false',
                               description="today's car in the loop: legacy_uart_bridge and "
-                                          'sim_esp32, the C++ firmware standing in'),
-        DeclareLaunchArgument('esp32_impl', default_value='cpp',
-                              description='with esp32:=true: which ESP32 stands in: cpp '
-                                          "(sim_esp32, the 2025-26 C++ firmware's logic in "
-                                          "Python) or rust (virtual_esp32, the Rust firmware's "
-                                          'own, with the bench on its page)'),
+                                          'sim_esp32, the Rust firmware standing in'),
+        DeclareLaunchArgument('esp32_impl', default_value='rust',
+                              description='with esp32:=true: which ESP32 stands in: rust '
+                                          "only (virtual_esp32, the Rust firmware's own, with "
+                                          'the bench on its page)'),
         DeclareLaunchArgument('esp32_status_port', default_value='8766',
                               description="with esp32:=true: the ESP32 stand-in's page and "
                                           '/ws on 127.0.0.1 (0: off); another for a second '
                                           'run on this computer'),
+        DeclareLaunchArgument('esp32_sim_speed', default_value='',
+                              description="with esp32:=true: the simulator's top speed "
+                                          "(m/s, sim.launch.py's sim_speed:=); the "
+                                          "firmware's cap follows it. Empty: its own, "
+                                          '1.0 m/s'),
         DeclareLaunchArgument('esp32_loop', default_value='pi',
                               description="with esp32:=true: the bridge's speed_loop.mode, "
                                           'pi or open'),
         DeclareLaunchArgument('arm_when_open_impl',
                               default_value=vehicle.DEFAULT_ARM_WHEN_OPEN_IMPL,
                               description='rust: arm_when_open, which arms the spine '
-                                          "(aav_spine_bridge's; the Python removed 22 Nov)"),
+                                          "(aav_spine's; the Python removed 22 Nov)"),
         DeclareLaunchArgument('arm', default_value='true',
                               description='with spine:=true: arm the spine after 12 s'),
         DeclareLaunchArgument('rc_pad', default_value='false',
@@ -648,10 +723,10 @@ def generate_launch_description():
                                           'high (manual) or low (normal)'),
         DeclareLaunchArgument('legacy_impl', default_value=vehicle.DEFAULT_LEGACY_IMPL,
                               description='with esp32:=true: legacy_uart_bridge in rust '
-                                          '(aav_legacy_rs) or python (aav_legacy)'),
+                                          '(aav_legacy, the only one)'),
         DeclareLaunchArgument('bridge', default_value=bridges.DEFAULT,
                               description='with spine:=true: spine_bridge in rust '
-                                          '(aav_spine_bridge) or python (aav_spine)'),
+                                          '(aav_spine) or python (aav_spine_py)'),
         DeclareLaunchArgument('noise_seed', default_value='1',
                               description='the sensors noise seed; the same '
                                           'seed, the same streams'),
@@ -661,6 +736,12 @@ def generate_launch_description():
         DeclareLaunchArgument('wheel_slip', default_value='0',
                               description='the wheels read this fraction more '
                                           'than the ground moved (0.02: 2 % too far; 0: off)'),
+        DeclareLaunchArgument('body_springs', default_value='false',
+                              description='true: the body on springs (vehicle.yaml '
+                                          'body_springs:): braking, speeding up and turning '
+                                          'pitch and roll the lidar, radar, IMU, GPS and '
+                                          'cameras; a vehicle file: its springs instead '
+                                          '(a hidden car); false: a flat body, as before'),
         DeclareLaunchArgument('clock_hz', default_value='1000',
                               description='/clock a second (1000). '
                                           'Every node on sim time wakes for each one: 250 '

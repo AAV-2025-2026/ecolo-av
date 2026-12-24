@@ -1,7 +1,12 @@
 # What we built: the AAV software, 0.4-rc1
 
 The software for Carleton's autonomous car (AAV), built by the 2026-27 capstone team,
-as it stands on 17 Nov 2026. It takes about 10 minutes to read.
+as it stood on 17 Nov 2026. It takes about 10 minutes to read.
+
+!!! note "A snapshot of 17 Nov"
+    The stack has moved on since: the one MPC is the default follower (13 Dec), the real
+    car runs the same stack as the virtual car, and the parts have names. Today's stack,
+    part by part: [How it fits](how-it-fits.md#the-parts-by-name) and [Status](status.md).
 
 !!! warning "Almost all of it has run only in our simulator"
     Every number on this page comes from **Ravensim** (our simulator), bench mode, QEMU
@@ -34,19 +39,19 @@ campus end to end, and beat Nav2 (the standard ROS navigation stack) on the same
                         SENSORS  lidar · radar · cameras · IMU · GPS · wheels
                            │          (on the car, or Ravensim in their place)
                            ▼
-  LOCALIZATION   two EKFs + GPS ── lane pose ── NDT on map chunks ── (KISS-ICP trial)
+  LOCALIZATION   two EKFs + GPS ── lane pose ── NDT on map chunks
                            │
   PERCEPTION     lidar cubes · kerb step finder · RF-DETR camera detector
                  lane finder · radar clusters · the things tracker
                            │
   MAPS           three levels on 64 m chunks (RavenTiles)
-                 route: Lanelet2 / street graph ─ path: ~100 m ahead ─ close up: costmap
+                 route: lanes.yaml / street graph ─ path: ~100 m ahead ─ close up: costmap
                            │
   BEHAVIOUR      drive · approach · wait · go: stop signs, anything moving, parked things
                            │
   PLANNING       the lane's centre (path:=lane) · lattice / Hybrid-A* in Rust
                            │
-  CONTROL        MPPI that knows the lag ──► twist_mux ──► ego (+ the pedal, speed loops)
+  CONTROL        the one MPC ──► twist_mux ──► ego (+ the pedal, speed loops)
                            │
   SAFETY LOCKS   e-stop · stop zone · watchdog · geofence · stop hold  (never swapped)
                            │
@@ -119,12 +124,12 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
-| Lidar as cubes (voxels) | ✅ `aav_voxels_rs` (the Python twin kept) | Rust | built | 25 % → 6 % of a core |
+| Lidar as cubes (voxels) | ✅ `aav_voxels` (the Python twin kept) | Rust | built | 25 % → 6 % of a core |
 | Kerbs | ✅ the **step finder** with a 10 s memory | Rust | sim | 0.3 m kerb seen 8.4 m out; 0.15 m kerb from 4.7 m |
 | Objects in the cameras | ✅ RF-DETR Nano; YOLO as an option; Core ML on a Mac | Python (ONNX) | sim | saw a stop sign from 20 m (YOLO11n: 10 m) |
 | Lane lines | ✅ the lane finder | Python | sim | lane keeping on a 171 m campus road, mean error 4 cm |
 | Radar | ✅ radar clusters | Rust | sim | ported from the 2025-26 team's C++ |
-| Things that move | ✅ **the things tracker** (`aav_things_rs`), cubes on the map's walls dropped | Rust | sim | 9.9 things to 1.7; every walker found within 0.2 s |
+| Things that move | ✅ **the things tracker** (`aav_things`), cubes on the map's walls dropped | Rust | sim | 9.9 things to 1.7; every walker found within 0.2 s |
 
 ### Maps: three levels on fixed chunks
 
@@ -133,7 +138,7 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | The map in 64 m squares, loading only those near the car and along the route | ✅ **RavenTiles** (`map-chunks`), each chunk on its own core | Rust | sim | costmap 474 → 145 MB, 12 → 4 % CPU; planner 403 → 65 MB |
 | Zoomed out: which roads | ✅ the street graph; ⚔️ **Lanelet2 in Rust** (our own reader and router) | Rust | sim | the campus: 998 lanes, 98 stop lines; routes in under 1 ms |
 | Middle: the path about 100 m ahead | ✅ the planner on the chunks, far goals in steps | Rust | sim | 20 of 20 legs, the same as the whole map |
-| Close up: what is in the way | ✅ our costmap (`ours_chunks`) | Rust | sim | the same drive as the whole map, a third of the memory |
+| Close up: what is in the way | ✅ our costmap (`ours_all_chunks`) | Rust | sim | the same drive as the whole map, a third of the memory |
 | Carleton itself | ✅ the campus from OpenStreetMap (`pixi run campus`) | Python | sim | no Google data |
 
 ### Behaviour: the rules of the road
@@ -154,14 +159,13 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | Follow the right lane's centre on mapped road | ✅ **`path:=lane`** | Rust | sim | **0 %** over the centre line; others 45-74 % |
 | Plan on open ground (the lot) | ✅ the lattice (Nav2's idea, our code); ⚔️ Hybrid-A* | Rust | sim | Hybrid-A* sways least, but in the wrong lane |
 | Fewer changes of gear | ✅ a price on each cusp (`cusp_penalty`) | Rust | sim | three-point turn, 6.5 m street: 9 → **4** changes of direction |
-| A model draws the path | ⚔️ the diffusion planner (ONNX) | Python | sim | a trial for the lot, not the road |
 
 ### Control: steering and pedals
 
 | What it does | Algorithms we built | Language | Status | Key number |
 |---|---|---|---|---|
-| Follow the path, knowing the actuators lag | ✅ **`mppi_lag_calm`** (MPPI with the car's lag) | Rust | sim | the calmest that reverses; a tick 3.4-5.3 ms |
-| The same, as an optimiser | ⚔️ lag-aware MPC (`mpc_lag_rs`) | Rust | sim | 2-7 times closer to the path, a tick 0.7-0.9 ms; reverses since 20 Nov (lot tour 4/4, 7.8 m backwards); sways |
+| Follow the path, knowing the actuators lag | ✅ **`mpc`**, the one MPC (MPPI with the car's lag until 15 Dec: `save/mppi-2026-12-15`) | Rust | sim | reverses; half MPPI's CPU |
+| The same, as an optimiser | ⚔️ lag-aware MPC (`mpc`) | Rust | sim | 2-7 times closer to the path, a tick 0.7-0.9 ms; reverses since 20 Nov (lot tour 4/4, 7.8 m backwards); sways |
 | Turn a wish into what the car can do | ✅ **ego**: Ackermann, jerk limit, body model, lag lead, the 2 s trace (Python twin kept) | Rust | sim | 2.4 % of a core against 17 % |
 | The pedal and the speed loop | ✅ `default` loop; ⚔️ `smooth`, `firm`, `lqi` | Rust (`spine-core`) | sim | `default` overshoots its command by 14 %; `firm` doesn't, but sways more |
 
@@ -181,8 +185,8 @@ A frozen screen stops the car: each screen sends a heartbeat, STALE within 1 s
 | What it does | What we built | Language | Status | Key number |
 |---|---|---|---|---|
 | The spine: modes, arming, watchdog, speed loop, CAN | ✅ `spine-core` (state machine, self-test and stop rules: Arsh) | Rust (`no_std`, Embassy) | sim | 143 tests |
-| Today's control board, no new hardware | ✅ the ESP32 spine, every C++ behaviour matched, updates over WiFi | Rust | built | tested in QEMU |
-| What drives the car today | the 2025-26 team's ESP32 firmware | C++ | **car** | stays until the Rust one replaces it |
+| Today's control board, no new hardware | ✅ the ESP32 spine, every C++ behaviour matched, updates over WiFi | Rust | **car** (since 28 Nov) | tested in QEMU |
+| What drove the car until 28 Nov | the 2025-26 team's ESP32 firmware | C++ | kept to compare | the Rust one replaced it (#52) |
 | Spine, wheel encoder and status display boards | ✅ Pico 2 programs | Rust | built | a 100 ms hardware watchdog |
 | The CAN contract | ✅ `aav.dbc`, shared test vectors for Python and Rust | - | sim | wheel speeds on 0x200, 0x201 |
 

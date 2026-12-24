@@ -1,0 +1,10 @@
+[package]
+name = "lidar-group-core"
+description = "The lidar group's wiring, with no ROS: which nodes run, who reads the cloud, the newest-only hand-over"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

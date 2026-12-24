@@ -147,14 +147,14 @@ impl Plant {
 
         // The bicycle model about the rear axle: the same model ego uses.
         p.yaw_rate = v * p.steering.tan() / c.wheelbase;
-        let (v, dt64) = (v as f64, dt as f64);
+        let (v, dt64) = (f64::from(v), f64::from(dt));
         p.x += v * p.yaw.cos() * dt64;
         p.y += v * p.yaw.sin() * dt64;
-        p.yaw = wrap(p.yaw + p.yaw_rate as f64 * dt64);
-        self.ticks += v.abs() * dt64 * c.ticks_per_metre as f64;
+        p.yaw = wrap(p.yaw + f64::from(p.yaw_rate) * dt64);
+        self.ticks += v.abs() * dt64 * f64::from(c.ticks_per_metre);
         let front = self.front_wheel_speeds();
         for (rolled, speed) in self.front_rolled.iter_mut().zip(front) {
-            *rolled += speed.abs() as f64 * dt64;
+            *rolled += f64::from(speed.abs()) * dt64;
         }
     }
 }
@@ -275,7 +275,7 @@ mod tests {
         p.cfg = c;
         run(&mut p, outputs(0.0, 0.0, false, 0.0), 1.0);
         assert!(
-            (p.wheel_ticks() as i32 - 200).abs() <= 1,
+            (i32::from(p.wheel_ticks()) - 200).abs() <= 1,
             "2 m at 100 counts per metre"
         );
         p.ticks = 65_535.5;

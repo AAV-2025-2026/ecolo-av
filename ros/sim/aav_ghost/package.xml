@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>aav_ghost</name>
+  <version>0.1.0</version>
+  <description>Ghost obstacles: a pretend person or post in navigation's view (its own costmap layer and stop zone source, so it only ever adds), to test stopping on the real car with nothing real to hit. ghost_obstacle in Rust (rclrs) publishes /safety/ghost/scan and /safety/ghost/marker; the ghost command (pixi run ghost) places it through set_parameters_atomically. The maths and the command's words are the ghost-core crate, with no ROS. The Python twin went on 22 Dec 2026 (tag save/ghost-obstacle-py-2026-12-22).</description>
+  <maintainer email="aav-team@todo.invalid">AAV 2026-27 team</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- rclrs links rcl; ros-env compiles the Rust message code these packages ship. -->
+  <depend>rcl</depend>
+  <depend>builtin_interfaces</depend>
+  <depend>std_msgs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>visualization_msgs</depend>
+  <depend>tf2_msgs</depend>
+  <!-- the ghost command: set_parameters_atomically. -->
+  <depend>rcl_interfaces</depend>
+  <!-- vehicle.yaml: the front bumper's distance. -->
+  <exec_depend>aav_description</exec_depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>ament_cmake_test</test_depend>
+  <test_depend>launch_testing</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

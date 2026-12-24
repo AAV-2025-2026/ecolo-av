@@ -27,24 +27,25 @@ ecolo-av/
   pixi.toml           the environment, and the one-word tasks (pixi run <task>)
   pixi.lock           the exact version of every package: committed, so every laptop matches
   ros/                ROS 2 packages, one folder per area (colcon builds these)
-    bringup/            aav_bringup (the profiles: turtle, sim, bench, car, carla, replay)
+    sensors/            drivers that turn devices into standard messages: IMU, GPS, lidar, cameras, radar
+    perception/         the detector (RF-DETR, YOLO), radar clustering, lanes, the lidar, voxels, things
+    pose/               the two EKFs and navsat_transform, the GPS heading, NDT, AMCL, the lane pose
+    plan/               navigation (ours, in Rust): navigator, planner, costmap, behaviour; street routes
+    control/            the path follower (the MPC), the smoother, and ego: one command into
+                        speed and steering
+    safety/             twist_mux and its locks, the sensor and output muxes, the watchdogs,
+                        the safety filter, the stop zone
+    spine/              the real car: the spine bridge (CAN) and today's ESP32 link
+    inputs/             people and scripts: teleop, RC, actuator tests, scripted, drive to point,
+                        plain English
+    sim/                whatever plays the car instead: Ravensim, turtlesim,
+                        bench mode, the stands model; ghost obstacles
+    hud/                the in-car screens: the raylib HUD, the map window, the web page
+    view/               screens from outside, for laptops (Bevy): the developer window,
+                        the world sim, the views in a browser
+    bringup/            aav_bringup (the profiles: turtle, sim, bench, car, replay)
                         and aav_description (the URDF and vehicle.yaml, the car's measurements)
-    ecolo_msgs/         aav_interfaces: our own messages and actions
-    sources/            drivers that turn devices into standard messages: IMU, GPS, lidar, cameras, radar
-    localization/       the two EKFs and navsat_transform, the GPS heading, NDT and KISS-ICP
-    perception/         the detector (RF-DETR, YOLO), radar clustering, lanes, the lidar, voxels
-    drivers/            everything that proposes a command: teleop, RC, actuator tests, scripted,
-                        drive to point, plain English, navigation (ours, in Rust: costmap,
-                        planner, navigator, smoother, MPPI with lag), street routes, trials
-    command_mux/        twist_mux: picks one command
-    io_mux/             the sensor mux and the output mux: real or simulated, never mixed
-    ego/                the virtual car: one command into speed and steering
-    can_bridge/         the real car: the spine bridge (CAN) and today's ESP32 link
-    sim/                whatever plays the car instead: Ravensim, turtlesim, CARLA,
-                        bench mode
-    safety/             the sensor watchdog and the ghost obstacles
-    hud/                the in-car screens: the raylib HUD and the map window; the developer
-                        window (Bevy, for laptops)
+    interfaces/         aav_interfaces: our own messages and actions
   firmware/           microcontroller code (colcon ignores it)
     can/                aav.dbc, the CAN contract, and its test vectors
     spine/              Rust: spine-core (the spine's logic), aav-inputs, the device drivers,
@@ -99,7 +100,6 @@ because `pixi.lock` pins them all.
 | `routes` | Valhalla, no ROS | the street router: `pixi run -e routes router` ([Routes](routes.md)) |
 | `gst` | GStreamer, no ROS | the camera stream's fast decoder ([camera pipeline](camera-pipeline.md)) |
 | `calib` | ROS's camera_calibration | `pixi run calibrate-camera` ([camera calibration](camera-calibration.md)) |
-| `kiss`, `learn` | the KISS-ICP and diffusion-planner trials' own packages, no ROS | see `pixi.toml` |
 
 !!! note "Macs only: GNU coreutils"
   On a Mac, macOS's System Integrity Protection deletes `DYLD_LIBRARY_PATH` whenever
@@ -118,6 +118,7 @@ Every one, with what it does: README's [Every command](../README.md#every-comman
 |---|---|---|
 | `test.sh` | the tests that don't need ROS: Python logic, Rust spine, the Topics page | inside `pixi run test` |
 | `lint.sh` | `ament_flake8` and `ament_pep257` on our Python | `pixi run lint` |
+| `rust_lint.sh` | Clippy on every Rust program, the ROS nodes, the windows and the map editor too | `pixi run rust-lint`: by hand, before a pull request that changes Rust |
 | `ros.sh` | runs a command with the workspace sourced | used by most tasks |
 | `keyboard.sh` | teleop_twist_keyboard into `/drivers/keyboard/cmd_vel` | `pixi run keyboard` |
 | `check_graph.py` | compares a running system with `docs/interfaces.yaml` | `pixi run check <profile>` |
@@ -136,7 +137,6 @@ Every one, with what it does: README's [Every command](../README.md#every-comman
 | `legacy_firmware.sh` | builds today's ESP32 firmware with PlatformIO | `pixi run -e firmware legacy-esp32` |
 | `tests/` | the tools' own tests: the MCP server's parts and its smoke test, the UF2 converter | inside `pixi run test` |
 | `get_models.sh` | downloads the stock RF-DETR Nano and YOLO models, checksums pinned | `pixi run get models` |
-| `build_engine.py` | builds the Orin's TensorRT model, RF-DETR Nano by default, on the Orin itself (JetPack's Python) | `python3 tools/build_engine.py` on the Orin |
 | `export_model.py` | exports a detector model to Core ML or ONNX (RF-DETR through rfdetr, YOLO through Ultralytics) | `pixi run -e ml python3 tools/export_model.py --format coreml` |
 | `get_places.sh` | downloads the place database into `maps/places/`, for the map window's search, checksum pinned | `pixi run get places` |
 | `get_street_map.sh` | cuts Ottawa out of Protomaps' world street map, checksums pinned | `pixi run get street-map` |
@@ -152,9 +152,8 @@ changes.
 | Profile | Start it with | The car is | Runs |
 |---|---|---|---|
 | `turtle` | `pixi run turtle` | the turtlesim turtle | mux, ego, scripted driver, the car's model, `ekf_local` |
-| `sim` | `pixi run sim` | Ravensim, our own simulator (with no GPU: `tools/software_gl.sh` in front, the cameras in lockstep) | the whole stack: both EKFs, `navsat_transform`, our navigation |
+| `sim` | `pixi run virtualcar` | Ravensim, our own simulator (with no GPU: `tools/software_gl.sh` in front, the cameras in lockstep) | the whole stack: both EKFs, `navsat_transform`, our navigation |
 | `car` | `pixi run car <machine>` | the real car | the parts its machine file switches on |
-| `carla` | `pixi run carla-car host:=<the CARLA computer>` | a CARLA car (untested against a server) | the same as `sim` ([CARLA](carla.md)) |
 | `replay` | `ros2 launch aav_bringup replay.launch.py`, with a bag playing | a recorded drive | localization (and navigation) on real sensor data |
 | `bench` | `pixi run bench` | a model car, driven by the spine's own firmware logic | the car's whole graph: the spine bridge, both EKFs with GPS, navigation, and pretend sensors |
 
@@ -221,7 +220,7 @@ package. `tools/test.sh` on its own still runs them all.
 | What | How |
 |---|---|
 | No cross-talk | `tools/pytest_plugins/aav_ros_domain.py` gives each pytest run a ROS domain no other process here holds (ROS's `domain_coordinator`, 1 to 100) and sets `ROS_DOMAIN_ID`; a test that picks its own domain takes `AAV_TEST_DOMAIN` first (`tools/tests/test_test_domains.py` checks) |
-| Run alone, after the rest | `aav_mppi_lag` (its closed-loop runs use 4 threads each: beside other packages they passed its 600 s limit); the tests marked `timing`, which run or time a tracker on the wall clock (`aav_track`'s planning-time checks, and its node driving a pretend car) |
+| Run alone, after the rest | the tests marked `timing` (`aav_mppi`, which ran alone too, went on 15 Dec), which run or time a tracker on the wall clock (`aav_track`'s planning-time checks, and its node driving a pretend car) |
 | One at a time again | `AAV_COLCON_TEST_WORKERS=1 pixi run test` |
 
 **In your fork too.** Turn Actions on once in your fork (its Actions tab, then "I
@@ -231,7 +230,7 @@ request. The nightly `mac` and `sim` runs stay in the team's repo.
 
 | Job | Computer | When | What |
 |---|---|---|---|
-| `linux` | Ubuntu 24.04, x86_64 | every push to `main`, every pull request, the merge queue, a push to a fork's branch | `pixi run test`, the MCP server |
+| `linux` | Ubuntu 24.04, x86_64 | every push to `main`, every pull request, the merge queue, a push to a fork's branch | the contract on a live graph (`sim-check --no-cameras --contract-only`, below), `pixi run test`, the MCP server |
 | `arm` | Ubuntu 24.04, **64-bit ARM**, like the Orin and the Pis | the same | 12 min: `pixi run test`; the HUD and the map window built as ARM programs, and each drawn once on a virtual screen (picture: the artifact `arm-screens`) |
 | `mac` | macOS 15, Apple Silicon | every night (team's repo) | `pixi run test`, the MCP server; the packages' Python tests twice, from their source folders too (`AAV_PYTEST_LOOP=1`), as `tools/test.sh` runs them on a laptop |
 | `car-kit` | Ubuntu 24.04, 64-bit ARM | the same as `linux` | `pixi run car-kit`, then `car_install.sh --all` with **no network** (its own network namespace), as on the car ([car install](car-install.md)): 6 min |
@@ -239,6 +238,17 @@ request. The nightly `mac` and `sim` runs stay in the team's repo.
 | `sim` | Ubuntu 24.04, x86_64 | every night (team's repo) | `sim-check --obstacle` on Ravensim, its cameras in software and in lockstep, and with no cameras, below |
 
 Every job also runs from the Actions tab (Run workflow).
+
+**The contract on every pull request** (TODO 19, 14 Dec). Before its tests, the `linux`
+job starts Ravensim's road world headless, with no cameras, and checks the live graph
+against `docs/interfaces.yaml` (`pixi run sim-check --no-cameras --contract-only`).
+
+| A pull request that... | Fails with |
+|---|---|
+| renames a topic, in the code or in the contract | `no publisher (must be live in road)` |
+| changes a topic's type | `type ..., contract says ...` |
+
+It takes 16 s on a Mac; no drive, no sensor checks. Its logs: `sim-logs/` on the runner.
 
 Every night the job `sim` runs `sim-check --obstacle` (headless) on Linux, on Ravensim.
 GitHub's computers have no GPU, so the pictures are drawn in software, through

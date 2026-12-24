@@ -28,8 +28,9 @@ through the Python helper `aav_description.vehicle`.
 | Section | Holds |
 |---|---|
 | `vehicle` | wheelbase, track, wheel size (m), `max_steering_angle` (rad), `max_reverse_speed` (m/s), body outline, mass (kg), centre of mass, tyre grip, encoder counts, `speed_wheels` (which wheels `/vehicle/odom` measures: front today, TODO 49b) |
-| `actuators` | the actuator model for Ravensim's `sim_adapter`: accel, brake, lags, steering rate. Also read by ego (`max_accel`, `max_brake`, via `ego_params`), `aav_drive_to_point`'s launch (`max_brake`) and `carla_adapter` (`max_accel`). **Every value is a guess** |
+| `actuators` | the actuator model for Ravensim's `sim_adapter`: accel, brake, lags, steering rate. Also read by ego (`max_accel`, `max_brake`, via `ego_params`), and `aav_drive_to_point`'s launch (`max_brake`). **Every value is a guess** |
 | `brake` | the brake actuator's travel and limits, like the steering's ends: `released`, `touch`, `full`, `safe_max` (targets) and `max_hold_time` (s). **Placeholders** until car day A7 rows 6-8; `released` and `full` match the firmware's `calibration.rs` (`test_vehicle.py` checks). Read by the adaptive brake |
+| `body_springs` | the body on springs: pitch, roll and heave (`frequency` Hz, `damping`, `gyration` m) and each mast (`mounts:`, by link: `frequency`, `damping`, `length`); read by `car-model`'s `springs.rs`, used by Ravensim only with `body_springs:=true`. **Every value is a guess**: `car-fit` fits them from a drive (`check --what pitch`, `roll`) |
 | `sensors` | each sensor's mount (`xyz` m, `rpy` rad) from `base_link`: IMU, GPS, radar, three cameras, lidar |
 
 Many values are still `TODO measure` (docs/car_measurements.md).
@@ -51,32 +52,28 @@ Many values are still `TODO measure` (docs/car_measurements.md).
 | `plan_turning_radius(v)`, `s_bend_length(radius, offset)`, `final_approach(v)` | the planner's radius; the room ahead an S-bend needs; how near the goal the navigator keeps its path (TODO 17) |
 | `navigator_params(v, reversing, waypoints, replan_hz, replan_from, lidar_xyz, stops_short)`, `check_replan_from(name)`, `backup_distance(v, lidar_xyz, stops_short)`, `follower_stops_short(nav2)` | the navigator's settings; its back up far enough for the lidar to see what held the car (TODO 319: 4.94 m on today's car); `replan_from:=` checked (`REPLAN_FROM`: `car`, the default, or `path`: keep the line, `REJOIN_AHEAD` 2 m, `REJOIN_MAX_GAP` 1.5 m, `REJOIN_MAX_DETOUR` 2 m) |
 | `ego_params(cfg)`, `spine_params(v)` | ego's and `spine_bridge`'s parameters |
-| `check_planner(name, real, trial)`, `lattice_problems(meta, v, resolution)` | a planner's name, checked (only `CAR_PLANNERS` with `real`; with `trial`, car.launch.py's `diffusion_trial:=true`, `TRIAL_CAR_PLANNERS` only); what's wrong with a lattice primitives file for this car and map |
-| `diffusion_trial_speed(max_speed)` | the diffusion car trial's top speed: empty gives `DIFFUSION_TRIAL_SPEED` (0.5 m/s); above it is refused |
-| `lattice_file_name(headings, moves)`, `check_lattice_moves(moves)`, `smooth_moves(moves)` | the primitives file for 16 headings (the default) or 32 (`LATTICE_HEADINGS`, `lattice_headings:=`), and for Nav2's moves or the smooth ones (`LATTICE_MOVES`, `lattice_moves:=`; 16 headings only) |
-| `costmap_chunks_block(folder, ahead, margin)` | our global costmap's `chunks` block (`costmap_chunks:=`, TODO 175): the folder (checked for `chunks.yaml`), `CHUNKS_AHEAD` (100 m of route) and `CHUNKS_MARGIN` (1 chunk more round them) |
-| `check_plan_smoothing(s)`, `with_plan_smoothing(cfg, s)`, `check_steer_gamma(g)` | `plan_smoothing:=` (`PLAN_SMOOTHINGS`: `nav2`, or `strong`'s smoother weights into GridBased's `smoother`); `mppi_lag_steer_gamma:=` as a number (TODO 168); `check_mppi_batch(b)`: `mppi_lag_batch:=` as a whole number (TODO 152) |
+| `check_planner(name, real)`, `lattice_problems(meta, v, resolution)` | a planner's name, checked (only `CAR_PLANNERS` with `real`); what's wrong with a lattice primitives file for this car and map |
+| `lattice_file_name(headings)` | the primitives file for 16 headings (the default) or 32 (`LATTICE_HEADINGS`, `lattice_headings:=`) |
+| `costmap_chunks_block(folder, ahead, margin)` | our global costmap's `chunks` block (`costmap_chunks:=`, TODO 175): the folder (checked for `chunks.yaml`; the link resolved, an unapproved folder refused: `tiles_link`), `CHUNKS_AHEAD` (100 m of route) and `CHUNKS_MARGIN` (1 chunk more round them) |
+| `check_plan_smoothing(s)`, `with_plan_smoothing(cfg, s)` | `plan_smoothing:=` (`PLAN_SMOOTHINGS`: `nav2`, or `strong`'s smoother weights into GridBased's `smoother`) |
 | `check_planner_search(search, planner)`, `planner_params(tuned, v, costmap, search, nav2, goal_snap)`, `check_goal_snap(name)` | our planner's search (`PLANNER_SEARCHES`, `planner_search:=`: `lattice` or `hybrid`, with `planner:=own` only); its settings: the tuned Lattice block, or with `hybrid` nav2.yaml's own Hybrid-A* block, the planning radius, the motion model and the global costmap's cells; `goal_snap:=` (`GOAL_SNAPS`: `off`, the default, or `line`: a goal less than one cell beside the car's line planned to the line) |
 | `check_ndt_ekf(value, ndt_map, present, where, blocked)` | `ndt_ekf:=` (`NDT_EKF_CHOICES`: `auto`, the default `DEFAULT_NDT_EKF` since 3 Dec, `true`, `false`): whether `ekf_global` takes NDT's pose, and the launch's one log line (`NDT on: <map>` / `NDT off: no NDT map for <world>`); `auto` is on only with the map there and nothing blocking NDT (no lidar) |
-| `check_lanes_from(name, lane_graph)` | `lanes_from:=` (`LANES_FROM`: `osm`, the default `DEFAULT_LANES_FROM`, or `tiles`: the planner's Lanelet2 lanes from the map tiles, a challenger, 2 Dec; `lane_graph:=lanelet2` only) |
-| `check_tracker(name, reversing)`, `track_params(nav2, cfg, ego, max_speed, reversing=)` | a trial tracker's name, checked (`FORWARD_ONLY_TRACKERS`, refused with `reversing`: empty since 20 Nov, when `mpc_lag_rs` learnt to reverse, TODO 213); `max_reverse_speed` with `reversing` (TODO 174); `aav_track`'s parameters from nav2.yaml, vehicle.yaml and ego.yaml |
-| `mpc_lag_rs_params(nav2, cfg, ego, max_speed, reversing=)` | `aav_mpc_lag`'s (`tracker:=mpc_lag_rs`): `track_params` (`max_reverse_speed` with `reversing`, TODO 213), and vehicle.yaml's actuators as `actuators.<key>` (`MPPI_LAG_ACTUATORS`) |
-| `mppi_lag_params(nav2, cfg, ego, max_speed, reversing, lane)` | `aav_mppi_lag`'s: nav2.yaml's MPPI block and checks, the costmap's outline, vehicle.yaml's actuators (`MPPI_LAG_ACTUATORS`), ego's ramps; with `reversing`, set up to reverse as `nav2_tuned` sets Nav2's MPPI; with `lane` (a lane map), `/world/road_ahead` (`ROAD_AHEAD_TOPIC`) and our `LaneCritic` (`LANE_CRITIC`) |
-| `check_speed_loop(name, tracker)`, `DEFAULT_SPEED_LOOP` | `speed_loop:=`, checked against `car_model.SPEED_LOOP_PROFILES` (spine-core's names); `PI_ONLY_TRACKERS` (`mpc_lag`, `mpc_lag_rs`) refuse `lqi`. `track_params`, `mpc_lag_rs_params`, `mppi_lag_params` and `behaviour_params` take `speed_loop=` (default `default`), so every model of the car assumes the loop the sim runs (TODO 163) |
+| `CAR_LANE_MAP`, `car_lane_map(given)`, `car_lane_parts(picks, lane_map, why)`, `car_costmap_chunks(given, map_yaml)` | the car's lane map (`car.launch.py lane_map:=`, 13 Dec; empty: `~/aav/maps/campus/lanes.yaml`, from `pixi run campus --to-orin`; `none`: none), found as NDT's map is; the lane parts' files with it, each one's fall-back without it, and the launch's one log line; `costmap_chunks:=auto` on the car: the chunks beside `map:=`, else the whole map |
+| `LANE_POSE_IMPLS`, `DEFAULT_LANE_POSE_IMPL`, `check_lane_pose_impl(name)` | `lane_pose_impl:=`: `rust` (`aav_lane_pose`, the default since 13 Dec) or `python` (`aav_lane_pose_py`) |
+| `check_tracker(name, reversing)`, `track_params(nav2, cfg, ego, max_speed, reversing=)` | a trial tracker's name, checked (`FORWARD_ONLY_TRACKERS`, refused with `reversing`: empty since 20 Nov, when `mpc` learnt to reverse, TODO 213); `max_reverse_speed` with `reversing` (TODO 174); `aav_track`'s parameters from nav2.yaml, vehicle.yaml and ego.yaml |
+| `mpc_params(nav2, cfg, ego, max_speed, reversing=)` | `aav_mpc`'s (`tracker:=mpc`): `track_params` (`max_reverse_speed` with `reversing`, TODO 213), and vehicle.yaml's actuators as `actuators.<key>` (`ACTUATOR_KEYS`) |
+| `check_speed_loop(name, tracker)`, `DEFAULT_SPEED_LOOP` | `speed_loop:=`, checked against `car_model.SPEED_LOOP_PROFILES` (spine-core's names); `PI_ONLY_TRACKERS` (`mpc`) refuse `lqi`. `track_params`, `mpc_params` and `behaviour_params` take `speed_loop=` (default `default`), so every model of the car assumes the loop the sim runs (TODO 163) |
 | `check_speed_loop_model(name, car_loop, tracker)` | `speed_loop_model:=` (sim, bench): the loop the models assume when it is not the car's; empty gives `car_loop` (TODO 163) |
 | `obstacle_heights(v)`, `centre_of_mass(...)` | the lidar's height band; centre of mass from the scales |
 
 Constants: `SELF_MARGIN`, `SENSOR_HALF_SIZE` (m), `STOP_ZONE_AHEAD`, `STOP_ZONE_BEHIND`, `STOP_ZONE_MARGIN` (m),
 `SEES_BEHIND`, `PLAN_TURN_MARGIN`, `GROUND_CLEARANCE`, `OVERHEAD_MARGIN` (m), and
-`VOXELS_IMPLS` (`python`: `aav_voxels`, `rust`: `aav_voxels_rs`) with `DEFAULT_VOXELS_IMPL = 'python'` and `check_voxels_impl(name)` (`voxels_impl:=`); the same for `EGO_IMPLS`, `BEHAVIOUR_IMPLS`, `WATCHDOG_IMPLS` and `LOCALIZATION_HEALTH_IMPLS` (`ego_impl:=`, `behaviour_impl:=`, `watchdog_impl:=`, `localization_health_impl:=`; their `DEFAULT_*_IMPL` is `rust`, on the car and in the simulator, since Ben, 16 Nov, and `rust` is the only value since the Python nodes went on 20 and 22 Nov, as for `LIDAR_IMPLS`, `THINGS_IMPLS`, `IO_MUX_IMPLS`, `STOP_SIGN_IMPLS`, `DRIVE_TO_POINT_IMPLS`, `ARM_WHEN_OPEN_IMPLS`; `LANE_FINDER_IMPLS` is `rust` or `learned`; `SIM_DEFAULT_EGO_IMPL`, `SIM_DEFAULT_BEHAVIOUR_IMPL`, `SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL` equal them); `LIDAR_IMPLS` and `THINGS_IMPLS` (`lidar_impl:=`, `things_impl:=`; `rust`: `aav_lidar_rs`, `aav_things_rs`, the default on the car and in the simulator since 17 Nov); `IO_MUX_IMPLS` (`io_mux_impl:=`, both muxes together; `rust`: `aav_io_mux_rs`, the default on the car and in the simulator since Ben, 17 Nov) with `check_io_mux_impl(name)`; `CAMERA_STREAM_IMPLS` (`camera_stream_impl:=`; `rust`: `aav_camera_stream_rs`, the default since 18 Nov) with `check_camera_stream_impl(name)` and `camera_stream_runs(impl, detector, decoder)` (the Python one with a detector or `decoder:=opencv`);
-`CONTROLLERS = ('rpp', 'mppi')` with `DEFAULT_CONTROLLER = 'mppi'` (the car's, and the fallback of
-`sim.launch.py`'s `controller`); `TRACKERS = ('mppi_lag', 'mpc_lag_rs', 'mpc_data')` with
-`DEFAULT_TRACKER = 'mppi_lag'` (pure pursuit, Stanley and LQR went on 26 Nov; the Python MPCs on 3 Dec) (`tracker:=`, `docs/trials.md`), kept apart from
-`CONTROLLERS`; `PLANNERS = ('hybrid', 'lattice', 'smac2d', 'navfn', 'theta_star', 'diffusion', 'own')` with
-`DEFAULT_PLANNER = 'lattice'` and `FORWARD_ONLY_PLANNER = 'hybrid'` (`default_planner(reversing)` picks), `CAR_PLANNERS = ('hybrid', 'lattice')` (the ones that keep to
-the turning radius), `TRIAL_CAR_PLANNERS = ('diffusion',)` with `DIFFUSION_TRIAL_SPEED = 0.5`
-(m/s: the car trial's cap, behind `diffusion_trial:=true`) and `PLANNER_BLOCKS` (each
-one's block in `nav2.yaml`).
+`VOXELS_IMPLS` (`python`: `aav_voxels_py`, `rust`: `aav_voxels`) with `DEFAULT_VOXELS_IMPL = 'python'` and `check_voxels_impl(name)` (`voxels_impl:=`); the same for `EGO_IMPLS`, `BEHAVIOUR_IMPLS`, `WATCHDOG_IMPLS` and `LOCALIZATION_HEALTH_IMPLS` (`ego_impl:=`, `behaviour_impl:=`, `watchdog_impl:=`, `localization_health_impl:=`; their `DEFAULT_*_IMPL` is `rust`, on the car and in the simulator, since Ben, 16 Nov, and `rust` is the only value since the Python nodes went on 20 and 22 Nov, as for `LIDAR_IMPLS`, `THINGS_IMPLS`, `IO_MUX_IMPLS`, `STOP_SIGN_IMPLS`, `DRIVE_TO_POINT_IMPLS`, `ARM_WHEN_OPEN_IMPLS`; `LANE_FINDER_IMPLS` is `rust` or `learned`; `SIM_DEFAULT_EGO_IMPL`, `SIM_DEFAULT_BEHAVIOUR_IMPL`, `SIM_DEFAULT_LOCALIZATION_HEALTH_IMPL` equal them); `LIDAR_IMPLS` and `THINGS_IMPLS` (`lidar_impl:=`, `things_impl:=`; `rust`: `aav_lidar`, `aav_things`, the default on the car and in the simulator since 17 Nov); `LIDAR_GROUP` (`lidar_group:=true`, the default since 13 Dec: the nodes `aav_lidar_group` runs in one program, each with the package whose node it is); `IO_MUX_IMPLS` (`io_mux_impl:=`, both muxes together; `rust`: `aav_io_mux`, the default on the car and in the simulator since Ben, 17 Nov) with `check_io_mux_impl(name)`; `CAMERA_STREAM_IMPLS` (`camera_stream_impl:=`; `rust`: `aav_camera_stream`, the only one since 17 Dec) with `check_camera_stream_impl(name)`, and `decoder_program(decoder, transport, program)` (what each decoder runs, for car.launch.py's check); `DETECTOR_IMPLS` (`detector_impl:=`; `rust`: `aav_detector`, the only one since 17 Dec; `auto` means it) with `check_detector_impl(name)`, `detector_models(model, platform)` (the `.mlpackage` then the `.onnx` on a Mac, the `.onnx` elsewhere), `onnxruntime_library(environ, home, root)` (the `libonnxruntime.so` the detector opens on Linux: `ORT_DYLIB_PATH`, else the car kit's `~/aav-jazzy/onnxruntime`) and `detector_problem(...)` (why it can't run here);
+`TRACKERS = ('mpc',)` with `DEFAULT_TRACKER = 'mpc'` (`tracker:=`, the one follower: pure
+pursuit, Stanley and LQR went on 26 Nov; the Python MPCs on 3 Dec; MPPI and `CONTROLLERS` on
+15 Dec, git tag `save/mppi-2026-12-15`); `PLANNERS = ('own',)` with `DEFAULT_PLANNER = 'own'` and
+`FORWARD_ONLY_PLANNER = 'own'` (`default_planner(reversing)` picks), `CAR_PLANNERS = ('own',)`
+(ours keeps to the turning radius) and `PLANNER_BLOCKS` (each search's block in `nav2.yaml`).
 
 ### `aav_description.car_model` (no ROS): one car model
 
@@ -112,7 +109,7 @@ The strip every level shares (`/world/road_ahead`; [the whole car](../../../docs
 
 | Item | What |
 |---|---|
-| `build(plan, car, stops, curve, base)` | the writer's (`aav_behaviour_rs`): the plan's next 40 m from the car, a point every 0.5 m; its stops; its end (the nearest stop); the speed limit by the stopping law, 0 at the end |
+| `build(plan, car, stops, curve, base)` | the writer's (`aav_behaviour`): the plan's next 40 m from the car, a point every 0.5 m; its stops; its end (the nearest stop); the speed limit by the stopping law, 0 at the end |
 | `limit_at(strip, x, y, curve, base)`, `room_at`, `along_of` | the readers' (ego): the speed allowed here, the metres left to the end; no strip allows 0 |
 | `capped(strip, cap)` | the writer's: no limit above the behaviour planner's cap (TODO 233); 0.0 is no cap |
 | `Strip`, `StopOnLine`, `resample`; `WAIT`, `FINAL` | the strip; a stop on it; the plan cut into points |
@@ -136,10 +133,13 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 | `LaneMap.lane_at(x, y, heading)` | the car's lane there: the rightmost for the way it drives, its centre and edges; None off every road |
 | `LaneMap.roads_at(x, y)` | every road whose tarmac holds the point, either way: two or more is a junction (the lane pose trial's gate) |
 | `lane_line(lanes, route, car)` | the route ahead moved onto its lane's centre; off every road it stays; eased over 3 m where roads change |
-| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanes_yaml` (the default) or `lanelet2` (TODO 175) |
-| `tiles_beside(osm)`, `with_tiles(block)` | the map tiles beside a Lanelet2 map (`chunks/`, with a `chunks.yaml`); our planner's lanes block with `tiles` added (`lanes_from:=tiles`), or as it was, with a warning, if there are none |
-| `lanelet2_beside(lanes_yaml)`, `planner_block(lanes_yaml, graph)` | the Lanelet2 map in the same folder (`<folder>.osm`, else its only `.osm`); our planner's `lanes` block: the roads, or `{"lanelet2": path}` (the roads, with a warning, if there is no map) |
+| `LANE_GRAPHS`, `DEFAULT_LANE_GRAPH`, `check_lane_graph(name)` | the route level's map for `lane_graph:=`: `lanemap` (the lane layer, the default since 22 Dec) or `lanes_yaml` (the default before; `lanelet2`, Lanelet2's `.osm`, went on 18 Dec) |
+| `lanemap_files(folder)`, `lanemap_folder(given, lanes_yaml)` | a tiles folder's lane layer: how many files `chunks.yaml` lists; the folder `lanemap:=` names (empty: `<the lane map's folder>/chunks`), refused without a lane layer |
+| `planner_block(lanes_yaml, graph, lanemap)` | our planner's `lanes` block: the roads, or `{"lanemap": folder}` |
 | `with_edges(strip, lanes)` | a `Strip` with its four edges from the map (NaN off every road) |
+| `lane_layer(given, graph, lanes_yaml)` | (the map, the tiles folder every lane part reads, why none): `lanemap:=` (refused without a lane layer), or with `lane_graph:=lanemap` the tiles beside the lane map; none there: `lanes.yaml` and the reason, never refused |
+| `lanemap_for(given, graph, lanes_yaml)` | `lane_layer`'s folder, or '' for `lanes.yaml` |
+| `LaneLayerLanes(folder)`, `read_lanemap(folder)`, `lanemap_json_command(folder, ...)` | the lane layer for Python, through lanelet-map's `lanemap-json` (cargo): `lane_at(x, y, heading)` as a `LaneMap`'s, each `Lane` with `two_way`; the whole layer as JSON |
 
 | Lane map | Where | Covers |
 |---|---|---|
@@ -149,11 +149,28 @@ Which lane the car drives in, so the road ahead's line is the lane's centre (W3,
 Lanelet2 was tried first (14 Nov): its Python modules don't import on a Mac, so this format
 for now (`docs/decisions.md`).
 
+### `aav_description.tiles_link` (no ROS): the campus tiles' link
+
+`maps/campus/chunks` is a link to the approved `chunks-<n>/` (the map joiner, §6; Rust's
+twin: `map-tiles` `link.rs`). `tools/map_current.py` and the launch files use it.
+
+| Item | What |
+|---|---|
+| `adopt(parent)` | the first move: a real `chunks/` to `chunks-0/` (approved: it was in use), the link made |
+| `point(parent, name)` | the link at an approved `chunks-<n>`, swapped in one step |
+| `linked(parent)`, `is_link`, `folders`, `listing` | what the link names; the numbered folders and what each holds |
+| `approval(folder)`, `write_approval`, `is_approved`, `made_from(folder)` | `approval.yaml`; what a folder was made from (`edits.yaml`, else its newest `joined:`) |
+| `prune(parent, keep)`, `remove(parent, name)` | never the linked folder |
+| `resolve_for_readers(path)`, `resolve_tiles_path(path, strict)` | the link resolved once for a launch (a tiles folder or a layer in it: `.../chunks/ndt`); an unapproved `chunks-<n>` refused (`LinkError`; not `strict`: only the link) |
+| `next_folder(parent)`, `write_made_from(folder, source, what)` | a writer's new `chunks-<n+1>` and its `edits.yaml` (`pixi run campus` once the link is there) |
+| `vehicle.car_ndt_chunks(given, ndt_map)`, `CAR_TILES` | the car's `ndt_chunks:=`: empty and no `ndt_map:=`, the campus tiles' `ndt/` (`~/aav/maps/campus/chunks`), resolved; `off`: none |
+
 ### `aav_description.stacks` (no ROS): the league
 
-`config/stacks.yaml`: each level's champion and challengers, and the stacks `best`, `car`,
-`stock`, `ours` (`docs/league.md`). `sim.launch.py stack:=` reads it; `DEFAULT = 'ours'` is
-the simulator's stack since 14 Nov.
+`config/stacks.yaml`: each level's champion and challengers, and the stacks `best`, `ours`
+and `car` (`docs/league.md`). `sim.launch.py stack:=` reads it; `DEFAULT = 'ours'` is
+the simulator's stack since 14 Nov. `car.launch.py stack:=` reads it too: `CAR = 'car'`,
+which copies ours' picks (`<<: *ours`; Ben, 13 Dec: "Car = ours").
 
 | Item | What |
 |---|---|
@@ -161,7 +178,7 @@ the simulator's stack since 14 Nov.
 | `choices(league, stack)`, `switches(league, stack)` | each level's option; the launch switches they set |
 | `resolve(league, stack, given, fallback, levels, car)` | the switches to use: each one given by hand, else the car file's (`car=`; a level typed by hand counts as typed), else the stack's, else its fallback. A switch not given is `CHOSEN` (empty): `sim.launch.py` declares them so |
 | `describe(league, stack, levels)` | one line for the log (and the levels picked by hand) |
-| `LEVEL_SWITCHES`, `picked(league, stack, levels)` | `pose`, `path`, `steer`, `lanes`: a level's own switch (`path:=hybrid_rs`), over the stack's pick; `resolve` and `switches` take the same `levels` |
+| `LEVEL_SWITCHES`, `picked(league, stack, levels)` | `pose`, `path`, `steer`, `lanes`: a level's own switch (`path:=hybrid`), over the stack's pick; `resolve` and `switches` take the same `levels` |
 
 ### `aav_description.car_file` (no ROS): the car file
 
@@ -176,6 +193,7 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 | `resolve(typed, car, fallback)`, `layered(name, *layers)` | which wins, highest first: typed > car file > `setup:=` > `stack:=` (`stacks.resolve(car=)`, `setups.resolve(car=)` take the car file's layer) |
 | `check_switches(args, settable, launch_file)` | a car file sets only a switch the launch declares empty |
 | `stands_topics(car)` | the `stands: true` slots' topics (for the output mux, step 6) |
+| `check_body(spec, physics)`, `check_physics(name)`, `body_path(car, car_path)`, `PHYSICS` | a virtual vehicle's `body:` and `physics:` (RavenBody step 5): ours `{vehicle: vehicle.yaml}` with `car_model` (the defaults); a robot `{urdf: <file>}` (from the car file's folder) with `diff_drive` or `drone`; refused on a real car |
 | `check_component(slot, spec)`, `component_summary(component)` | a virtual sensor slot's `component:` (physics and sensor parts, step 1): `model` (`config/sensors/<model>.yaml`), `mount` (vehicle.yaml's link, always), `mount_error` (`xyz`, `rpy`, at most 0.5 m or rad each), `rate` (1-1000 Hz), `seed`, `noise` (the model's keys); refused on a real car |
 | `sensor_params(car, profile, typed, typed_gps)`, `imu_relay_params(...)`, `check_profile(name)`, `typed_imu_model(configurations)`, `typed_gps_model(configurations)`, `gps_component(car)`, `gps_numbers(car, typed)` | `sensor_noise:=plain` (today's: `{'sensor_noise': 'plain'}` alone) or `measured`: `simulator`'s `imu_model.*`, `imu_rate`, `imu_seed`, `imu_mount_error_*`, and `sim_imu`'s `model_file`; the GPS's `gps_model.*`, `gps_rate`, `gps_seed`, `gps_mount_error_xyz` (step 2; none for `gps_part` world or off); which wins, highest first: `imu_model.<key>:=` / `gps_model.<key>:=` typed, the component's `noise:`, the model file |
 
@@ -185,12 +203,18 @@ slots. `car.launch.py car_file:=` and `sim.launch.py car_file:=` read it.
 | gps (virtual) | `gps_part` (real, world, off) | `aav_sim_models` `part_gps.launch.py` |
 | localization | `ndt_ekf` (auto, gps_ekf = false) | `aav_localization` `part_localization.launch.py` |
 | imu (virtual) | `imu_part` (sim, off), with a `component:` | `aav_sim_models` `part_imu.launch.py` |
+| lidar, radar (virtual) | `lidar`, `radar` (sim = true, off = false), with a `component:` | none: inside Ravensim (`INSIDE_RAVENSIM`) |
+| wheels (virtual) | `wheels_part` (sim, ideal), with a `component:` | none: inside Ravensim |
+| cameras (virtual) | `cameras` (sim = true, off = false), with a `component:` of `rate` (Hz, every camera) and `mount_error` by camera (RavenBody step 9; `check_camera_component`, `camera_args`: `sim_cameras`' `--camera-rate`, `--camera-mount-error`, under `sensor_noise:=measured`) | none: inside Ravensim |
 | imu, gps, lidar (real) | `imu`, `gps`, `lidar` (real = true), `stands: true` | the car's drivers |
 
 ### `aav_description.sensor_models` (no ROS): sensor model files
 
 `config/sensors/<name>.yaml`: one sensor type's noise, as densities (physics and sensor
-parts, step 1). `imu_yahboom.yaml` (densities: **measured** on the parked car, T6.5, 17 Dec, its `measured:` block every axis's Allan numbers; its start biases still GUESSES; [IMU noise](../../../docs/imu-noise.md)) and `gps_ublox.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout; **every number a GUESS** until an RTK drive), tagged so in the files.
+parts, step 1). Since 17 Dec (RavenBody step 4) also `vlp16.yaml` (the lidar: range noise and
+lost rays), `ti_iwr6843.yaml` (the radar: today's noise) and `wheel_encoder.yaml` (the counting
+window and slip; the count is `vehicle.yaml`'s): `ray_numbers`, `wheels_numbers`, every number GUESS. `imu_yahboom.yaml` (densities: **measured** on the parked car, T6.5, 17 Dec, its `measured:` block every axis's Allan numbers; its start biases still GUESSES; [IMU noise](../../../docs/imu-noise.md)), `zed_f9r.yaml` (step 2: per fix, m; drift, sky rays, multipath, dropout) and `neo_m9n.yaml` (the car's receiver since 3 Dec; the virtual car's, at 10 Hz: its white noise and drift from the 4 Dec drive, its dropout off); **every other number in them is a GUESS**
+until the stand recording (step 0) and an RTK drive, tagged so in the files.
 
 | Item | What |
 |---|---|
@@ -202,12 +226,12 @@ parts, step 1). `imu_yahboom.yaml` (densities: **measured** on the parked car, T
 ### `aav_description.setups` (no ROS): the simulator's named set-ups
 
 A few of `sim.launch.py`'s switches under one name (wrap-up step 5), as `stacks` names
-the algorithms. `pixi run sim` passes `setup:=car`.
+the algorithms. `pixi run virtualcar` passes `setup:=car`.
 
 | Item | What |
 |---|---|
-| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=auto`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
-| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=auto`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
+| `SETUPS`, `names()`, `switches(setup)` | `car`: `world:=campus esp32:=true perception:=true detector_impl:=rust`, the virtual car (`world:=road` until 26 Nov); an unknown name is a ValueError |
+| `resolve(setup, given)` | each switch given by hand, else the set-up's, else `FALLBACK` (`world:=empty esp32:=false perception:=false detector_impl:=rust`, the launch file's old defaults). Not given is `CHOSEN` (empty): `sim.launch.py` declares `world` and `esp32` so |
 | `describe(setup, values)` | one line for the launch's log |
 
 ### `aav_description.adaptive_brake` (no ROS): a heavier car
@@ -233,6 +257,7 @@ and one link per sensor in `vehicle.yaml`. Gazebo's `aav.gazebo.xacro` and
 | Crate | What |
 |---|---|
 | [`car-model/`](./car-model/README.md) | the car model's Rust twin |
+| [`car-fit/`](./car-fit/README.md) | fit the car from its data: Betsi's Allan maths and report (`car-fit allan`, `pixi run allan`; her Python until 19 Dec) and the springs, ported to Rust and matched to the Python's answers |
 | [`map-chunks/`](./map-chunks/README.md) | the map in fixed 64 m chunks |
 | [`lanelet-map/`](./lanelet-map/README.md) | Lanelet2 maps in Rust |
 | [`map-tiles/`](./map-tiles/README.md) | RavenTiles with every layer: costmap, NDT, lanes, stop lines, objects per chunk; one reader (`docs/map-tiles.md`) |

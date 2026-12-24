@@ -200,14 +200,14 @@ impl<C: Car> Bench<C> {
         let start_us = self.now_us().wrapping_sub(dt_ms * 1000);
         let rolled_after = self.plant.front_rolled();
         for (i, node) in self.wheels.iter_mut().enumerate() {
-            let per_hole = node.config().metres_per_pulse() as f64;
+            let per_hole = f64::from(node.config().metres_per_pulse());
             let (d0, d1) = (rolled_before[i], rolled_after[i]);
             let holes = (d1 / per_hole) as u64;
             while self.holes_passed[i] < holes {
                 self.holes_passed[i] += 1;
                 let at = self.holes_passed[i] as f64 * per_hole;
                 let fraction = ((at - d0) / (d1 - d0)).clamp(0.0, 1.0);
-                node.on_pulse(start_us.wrapping_add((fraction * dt_ms as f64 * 1000.0) as u32));
+                node.on_pulse(start_us.wrapping_add((fraction * f64::from(dt_ms) * 1000.0) as u32));
             }
         }
     }

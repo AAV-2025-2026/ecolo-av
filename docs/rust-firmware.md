@@ -94,7 +94,7 @@ open loop.
 
 | Part | How |
 |---|---|
-| The brain | `spine-core`'s `Spine::step`, every 10 ms, on Embassy (`esp-rtos` 0.4, `esp-hal` 1.2) |
+| The brain | `spine-core`'s `Spine::step`, every 10 ms, on Embassy (`esp-rtos` 0.5, `esp-hal` 1.3 since 20 Dec: QEMU only so far, bench-test it before the car) |
 | The devices | `spine-board`: the same two Jrk G2s, the DAC and the PCA9555, on the same I2C bus at 100 kHz |
 | The Motor-Pi's frames | `legacy-link` (new crate): the frame, the C++'s resync, the C++'s Jrk and DAC targets |
 | The RC receiver | `ibus`, on UART2, read from its 128-byte FIFO each tick |
@@ -134,13 +134,21 @@ installs Espressif's, for one user, with no admin rights. It needs `rustup`.
 | What | Version | Where | Size |
 |---|---|---|---|
 | `espup`, the installer | 0.19.0 | `vendor/cargo-tools/bin` (git ignores it) | 10 MB |
-| `espflash`, the flasher | 4.3.0 (4.4+ need rustc 1.95) | `vendor/cargo-tools/bin` | 10 MB |
-| Xtensa Rust, toolchain `esp` | 1.97.0.0 | `~/.rustup/toolchains/esp` | 1.4 GB, with the next two |
-| Xtensa GCC (the linker) | 16.2.0_20260914 | `~/.rustup/toolchains/esp/xtensa-esp-elf` | |
-| Espressif's LLVM libraries | esp-21.1.3_20260408 | `~/.rustup/toolchains/esp/xtensa-esp32-elf-clang` | |
+| `espflash`, the flasher | 4.7.0 (4.4+ need rustc 1.95) | `vendor/cargo-tools/bin` | 10 MB |
+| Xtensa Rust, toolchain `esp-1.100.0.0` | 1.100.0.0 (20 Dec; 1.97.0.0, toolchain `esp`, before) | `~/.rustup/toolchains/esp-1.100.0.0` | 1.4 GB, with the next two |
+| Xtensa GCC (the linker) | 16.2.0_20261109 | `~/.rustup/toolchains/esp-1.100.0.0/xtensa-esp-elf` | |
+| Espressif's LLVM libraries | esp-22.1.4_20260825 | `~/.rustup/toolchains/esp-1.100.0.0/xtensa-esp32-elf-clang` | |
 | The two environment variables | — | `vendor/esp/export-esp.sh` (`LIBCLANG_PATH`, `PATH`) | |
 
-The board's `rust-toolchain.toml` picks `esp`; `tools/esp32.sh` reads the export file.
+The board's `rust-toolchain.toml` picks `esp-1.100.0.0`; `tools/esp32.sh` reads the export file.
+The toolchain is named by its version, so a checkout still on the old `esp` (1.97) builds
+with its own. After pulling the 20 Dec change, run `pixi run esp tools` once more.
+
+!!! warning "esp-hal 1.3 is not on the hardware yet (20 Dec)"
+    esp-hal 1.3.0 needs Xtensa Rust 1.100. It builds, and passes `pixi run esp qemu-check`
+    and `first-check --qemu`. The update over WiFi now writes through esp-hal's own flash
+    driver (`esp-storage` went). Bench-test it on the board ([the bench](esp32-bench.md))
+    before it goes on the car.
 
 | Command | Does |
 |---|---|
@@ -227,7 +235,7 @@ can't re-arm it.
 |---|---|---|
 | Rust firmware | version 2 (and 3 and 4); `--no-default-features --features legacy-uart,link-v1` for version 1 | both our ends speak it |
 | `legacy_uart_bridge` | `frame_version: 2` in the code | the same |
-| the car's `legacy.yaml` | **`frame_version: 1`** | the car's ESP32 still runs the C++, which reads only version 1, and its resync could misread a version 2 stream. Set 2 the day the Rust is flashed ([the bench](esp32-bench.md)) |
+| the car's `legacy.yaml` | **`frame_version: 2`** (since 12 Dec) | the Rust has been on the car's ESP32 since 28 Nov (Ben, 12 Dec: "We should go to version 2 of the frame"). Software only, no new wire; the hardware lead confirms it on [the bench](esp32-bench.md). Back to 1 only with the C++ (a roll-back): it reads only version 1 |
 
 Tests: `cargo test -p legacy-link -p spine-board`; aav_legacy's `test_uart_relay.py`,
 `test_legacy_protocol.py` (the shared vectors: 14 version 2 cases and a noisy stream, in
@@ -531,7 +539,7 @@ Everything is in Pixi; nothing to install by hand.
 |---|---|
 | The spokes | `wheel-encoder`'s `SpokeSensors`, the spine's own rule: a count on A's rising edge, backwards if B rose in the last 20 ms; read every 1 ms by a task that interrupts the rest |
 | The packet | every 100 ms: the spokes since the last one, a big-endian int32, byte for byte the 2025-26 one |
-| Proof of the format | `firmware/udp/wheel_encoder_vectors.txt`: the Rust crate and `aav_legacy`'s `encoder_counts()` both check the same 13 examples |
+| Proof of the format | `firmware/udp/wheel_encoder_vectors.txt`: the Pico 2's Rust crate and `aav_legacy`'s `encoder_counts()` (legacy-bridge) both check the same 13 examples |
 | Ethernet | the W5500 through `embassy-net-wiznet` 0.3 and `embassy-net` 0.9 (Embassy's IP stack); an address from DHCP |
 | The chip's watchdog | 1 s, fed after each packet |
 
@@ -692,7 +700,7 @@ they already build and test with stock Rust.
 ## The CAN bridge on the Orin, in Rust (23 Oct)
 
 `spine_bridge`, the ROS node between ego and the CAN bus, has a Rust twin:
-`ros/can_bridge/aav_spine_bridge` (plan.md T1.8). It packs and unpacks the frames with the
+`ros/spine/aav_spine` (plan.md T1.8). It packs and unpacks the frames with the
 firmware's own `spine-core` code, so both ends of the bus share one implementation of
 `aav.dbc`.
 
@@ -709,7 +717,7 @@ firmware's own `spine-core` code, so both ends of the bus share one implementati
 | The bus | the same `/can/tx` and `/can/rx` topics as the Python node: `ros2_socketcan` on the Orin (Linux); `spine_sim` on the bench and in the simulator, so Macs work too |
 | Tests | the Python node's test cases, and the shared vectors (`firmware/can/test_vectors.json`) through the whole bridge: `cargo test -p spine-bridge` |
 | Checked, 23 Oct | `bench-check`: [[works]] with both bridges, the same results. `sim-check --spine` (Gazebo, the spine in the loop): [[works]] with the Rust one, every check (Nav2 goal, commands lost, both e-stops, not armed). `test_real_backend_guard.py` (`aav_io_mux`): neither bridge hears `/ego/actuator_cmd`, and a SIM source stops every DRIVE_CMD |
-| Default | Rust since 23 Oct, in `spine.launch.py`, the bench and the simulator's spine profile. `bridge:=python` runs aav_spine's node, kept until the Rust one has run on the car |
+| Default | Rust since 23 Oct, in `spine.launch.py`, the bench and the simulator's spine profile. `bridge:=python` runs aav_spine_py's node, kept until the Rust one has run on the car |
 
 The wheel sensors are read by an Arduino (the hardware lead's board, Ben, 23 Oct), which
 sends WHEEL_SPEED_L and WHEEL_SPEED_R as `aav.dbc` says; both bridges decode them the same way.

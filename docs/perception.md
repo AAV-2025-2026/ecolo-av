@@ -26,11 +26,11 @@ a person can still look at it in the developer window.
 
 | Sensor | Node | Topic | Read by |
 |---|---|---|---|
-| Roof lidar | `lidar_scan` (`aav_lidar_rs`, Rust; the Python removed 22 Nov) | `/sensors/lidar/scan` | the local costmap's `lidar_layer`; the stop zone; AMCL (`amcl:=true`); `behaviour` (`behaviour:=true`) |
+| Roof lidar | `lidar_scan` (`aav_lidar`, Rust; the Python removed 22 Nov) | `/sensors/lidar/scan` | the local costmap's `lidar_layer`; the stop zone; AMCL (`amcl:=true`); `behaviour` (`behaviour:=true`) |
 | Roof lidar | `voxels` (`aav_voxels`), only with `voxels:=true` | `/perception/voxels/cubes`, `/ground` | then the `lidar_layer` and `collision_monitor`, instead of the scan; the debug HUD and the developer window draw them |
 | Radar | the driver, or a stand-in | `/sensors/radar/points` | the local costmap's `obstacle_layer`; `collision_monitor`; the sensor watchdog (all with `radar:=true`: the bench and the simulators. Off on the car: no radar part yet) |
 | Radar | `radar_clusters` | `/perception/radar/clusters`, `/cluster_boxes` | `things` (`things:=true`, a trial: each cluster's speed); else **nobody**: for the screens only |
-| Roof lidar | `things` (`aav_things_rs`), only with `things:=true` | `/world/things`, `/markers` | **nobody** yet: for the screens; the behaviour planner and the screens will |
+| Roof lidar | `things` (`aav_things`), only with `things:=true` | `/world/things`, `/markers` | **nobody** yet: for the screens; the behaviour planner and the screens will |
 | Front cameras | `object_detector`, or `camera_stream_<camera>` on the car | `/perception/detections` | `stop_sign_watcher`; `camera_obstacles` (off by default); the sensor watchdog (streamed cameras) |
 | | `object_detector` | `/perception/detections/image` | **nobody**: for a screen |
 | | `stop_sign_watcher` | `/perception/stop_sign` | twist_mux's lock (priority 30); the HUD; `behaviour` |
@@ -44,7 +44,7 @@ a person can still look at it in the developer window.
 - **Labels:** only "stop sign" does anything by default. People, cars and the rest reach
   navigation only through `camera_obstacles`, which is off everywhere until the cameras are
   calibrated (Q22).
-- **Objects with an ID and a speed:** a first form, 14 Nov (TODO 156, `aav_things_rs`,
+- **Objects with an ID and a speed:** a first form, 14 Nov (TODO 156, `aav_things`,
   `things:=true`): the cubes grouped, one Kalman filter each, the radar's speed, a memory
   for the blind zone. No names until Q22. `aav_track` is something else: trial path followers.
 - **Lanes as costs for the planner** are a proposal only
@@ -62,14 +62,13 @@ a person can still look at it in the developer window.
 
 | Package | From | Does | State |
 |---|---|---|---|
-| `aav_detector` | 2024-25 `camera_ros2_ws` (`yolo_ros2`) | the detector (RF-DETR or YOLO): camera images in, `vision_msgs` detections out; and the stop-sign watcher | [[works]] on the bench, with either stock model |
+| `aav_detector` | ours (Rust); the Python before it from the 2024-25 `camera_ros2_ws` (`yolo_ros2`), removed 17 Dec | the detector (RF-DETR Nano): camera images in, `vision_msgs` detections out | [[works]] on a Mac and in the sim; [[untested]] on the Orin |
 | `aav_radar_clusters` | ours (Rust): a rewrite of the 2025-26 `Nav_Radar` C++ node | DBSCAN groups the radar's points into objects, with a box round each | [[works]] on the bench and in Gazebo |
-| `aav_camera_stream` | ours | the front cameras: MediaMTX's H.264 stream from the camera Pi in, RF-DETR inside each stream ([camera pipeline](camera-pipeline.md)) | [[works]] on a Mac; [[untested]] on the Orin |
+| `aav_camera_stream` | ours (Rust; the Python one removed 17 Dec) | the front cameras: MediaMTX's H.264 stream from the camera Pi in, undistorted pictures out for the detector ([camera pipeline](camera-pipeline.md)) | [[works]] on a Mac; [[untested]] on the Orin |
 | `aav_lane_finder` | ours | lane keeping's seeing half: finds the lane lines (below) | [[works]] on the bench |
 | `aav_lane_geometry` | 2025-26 `Lane_Detection_ROS2` | lane keeping's steering half, as a driver on `/drivers/ai/cmd_vel` | [[works]] on the bench |
-| `aav_lidar_rs` (maths also in Python: `aav_lidar`) | ours | the roof lidar's points into a scan for the costmap and the stop zone ([below](#the-roof-lidar)) | [[works]] against a fake lidar |
-| `aav_voxels` | ours | a trial (`voxels:=true`): the lidar's cloud as 0.25 m cubes over the fitted road, for the costmap instead of the scan ([design](designs/2026-10-30_voxels.md)) | a trial, off by default |
-| `aav_voxels_rs` | ours (Rust): a port of `aav_voxels`' Python node | the lidar as 0.25 m cubes over the fitted road, the same as the Python's, 8 times faster (`voxels_impl:=rust`) | [[works]] against the Python's recorded clouds |
+| `aav_lidar` (maths also in Python: `aav_lidar`) | ours | the roof lidar's points into a scan for the costmap and the stop zone ([below](#the-roof-lidar)) | [[works]] against a fake lidar |
+| `aav_voxels` | ours (Rust): a port of `aav_voxels_py`' Python node (which went on 15 Dec) | the lidar as 0.25 m cubes over the fitted road, the same as the Python's, 8 times faster (`voxels_impl:=rust`) | [[works]] against the Python's recorded clouds |
 | `aav_sensors` `cameras.launch.py` | 2024-25 `cameras` (the calibrations) | `usb_cam` with `left.ini` and `right.ini`: for a USB camera only, not the front ribbon cameras | [[untested]] Linux only |
 
 ## Stop signs
@@ -125,40 +124,37 @@ detector's default since 20 Oct. YOLO stays one argument away. Both publish the 
 stop-sign watcher and the rest can't tell which ran.
 
 ```bash
-pixi run detect                        # RF-DETR Nano (the default)
-pixi run detect detector:=yolo         # YOLO11 nano
+pixi run detect                        # RF-DETR Nano
+pixi run detect picture:=ros/perception/aav_detector/test/stop_sign.jpg
 ```
 
 | `detector:=` | Model (empty `model:=`) | Licence | Why |
 |---|---|---|---|
-| `rfdetr` (default) | `models/rf-detr-nano.pth` | Apache-2.0 (Roboflow) | saw Gazebo's stop sign from 20 m, YOLO from 10 m; more people found ([Model comparison](model-comparison.md)) |
-| `yolo` | `models/yolo11n.pt` | AGPL-3.0 (Ultralytics) | smaller (6 MB) |
+| `rfdetr` (the only one) | `models/rf-detr-nano.mlpackage` on a Mac, else `models/rf-detr-nano.onnx` | Apache-2.0 (Roboflow) | saw Gazebo's stop sign from 20 m, YOLO from 10 m; more people found ([Model comparison](model-comparison.md)) |
 
-In a machine file: `detector: {detector: yolo}` under its `detector:` settings.
+YOLO went with the Python detector (17 Dec); its scores stay in
+[Model comparison](model-comparison.md).
+
 
 | Checked with RF-DETR Nano, on Ben's Mac | Result |
 |---|---|
 | `pixi run -e ml sim-check --perception`, Gazebo, 24 Oct | [[works]] first seen at x = 5.9 m, the sign at 25 m; the lock at 17.9 m (score 0.77, 68 px tall); stopped with the bumper 4.4 m before the sign; goal reached |
 | `pixi run -e ml bench-check --perception`, 20 Oct | [[works]] the lock at 20.7 m; stood still; goal reached |
 
-### One model, three formats
+### One model, two formats
 
-Each computer with a GPU runs its own (Ben, 10 Oct). The detector loads any of them; the
-machine file names the one to use.
+Each computer runs its own (Ben, 10 Oct). The detector (Rust) reads either; the machine
+file names the one to use.
 
 | Format | Runs on | Make it with | Machine file |
 |---|---|---|---|
-| `rf-detr-nano.pth` | anything, with PyTorch: CUDA, Metal or the CPU | `pixi run get models` | `laptop.yaml`, `all.yaml` |
-| `rf-detr-nano.mlpackage` | Macs, with Core ML | `pixi run -e ml python3 tools/export_model.py --format coreml`, on a Mac | `laptop.yaml` (one line to uncomment) |
-| `rf-detr-nano.engine` | the Orin, with TensorRT | `python3 tools/build_engine.py`, on the Orin itself | `orin.yaml` |
+| `rf-detr-nano.onnx` | anything: ONNX Runtime (TensorRT or CUDA on the Orin, the CPU anywhere) | `pixi run -e ml python3 tools/export_model.py --format onnx`, on a laptop | `orin.yaml`, `all.yaml` |
+| `rf-detr-nano.mlpackage` | Macs, with Core ML | `pixi run -e ml python3 tools/export_model.py --format coreml`, on a Mac | a Mac's own default |
 
-- YOLO has the same three: `yolo11n.pt`, and `python3 tools/export_model.py --format coreml models/yolo11n.pt` or
-  `build_engine.py models/yolo11n.pt` for the other two.
-- An exported RF-DETR keeps `rf-detr` in its name. That's how the detector tells it from
-  a YOLO export.
-- `pixi run get models` downloads both `.pth` and `.pt` (RF-DETR's is 366 MB: a training
-  checkpoint), each checked against its pinned checksum: a model file is a Python pickle,
-  so a wrong one could run code.
+- Both come from `rf-detr-nano.pth` (`pixi run get models`), on a laptop: the `.pth` is
+  only the export's input now. It is a Python pickle (366 MB, a training checkpoint),
+  checked against its pinned checksum, as a wrong one could run code.
+- The car kit carries `models/` ([car install](car-install.md)).
 
 ### How fast, on Ben's Mac
 
@@ -179,32 +175,21 @@ callback: the picture in, boxes drawn, both messages out, at 10 frames a second.
 
 ### TensorRT, on the Orin
 
-An engine runs only on the GPU and the TensorRT version that built it. So it's built
-on the Orin, once it's on JetPack 7.2 (Q24):
+The Rust detector reads the `.onnx` through ONNX Runtime. On the Orin,
+`device:=auto` tries TensorRT's provider first, then CUDA's, then the CPU
+([aav_detector](../ros/perception/aav_detector/README.md)):
 
-1. Install NVIDIA's PyTorch and torchvision for Jetson (not PyPI's), then
-   `pip install rfdetr onnx`. Not `rfdetr[tensorrt]`: that brings PyPI's TensorRT, not
-   JetPack's. In a venv, make it with `--system-site-packages`, so it sees JetPack's
-   TensorRT.
-2. Run `python3 tools/build_engine.py` in the repo, with JetPack's `python3`, not
-   Pixi's. It checks first, and says what's missing.
-3. It does three steps:
+1. The car kit carries a Jetson ONNX Runtime built with TensorRT and CUDA (for JetPack
+   7.2: [ONNX](onnx.md#onnx-runtime-on-the-orin)); `car_install.sh` puts it in
+   `~/aav-jazzy/onnxruntime/lib/`.
+2. The first start, TensorRT builds its FP16 engine from the `.onnx` (minutes) and keeps
+   it in `models/rf-detr-nano.cache/`; the next starts read it.
+3. The log says once which provider it got, and why the others didn't.
 
-   | Step | What | With |
-   |---|---|---|
-   | 1 | `rf-detr-nano.pth` → `rf-detr-nano.onnx` | rfdetr's own export |
-   | 2 | `.onnx` → `rf-detr-nano.engine`, half precision (FP16) | TensorRT's own builder |
-   | 3 | the engine on the test stop sign: its score and ms a picture | our detector |
-
-4. `car.launch.py machine:=orin` loads `models/rf-detr-nano.engine`. Until it's built,
-   the detector part is skipped, and says how to make it.
-
-- By hand, step 2 is `trtexec --onnx=models/rf-detr-nano.onnx --fp16
-  --saveEngine=models/rf-detr-nano.engine`.
-- Step 1 runs on any computer with `pip install onnx` (ONNX files are portable): then
-  `python3 tools/build_engine.py models/rf-detr-nano.onnx` on the Orin.
-- [[untested]] It needs the Orin: on a Mac it only checks, and stops. Step 1 and the
-  ONNX file's answers were checked on Ben's Mac.
+- No library, or no model: the detector part is skipped with a warning; the car starts.
+- `build_engine.py` (PyTorch and TensorRT's Python on the Orin) went on 17 Dec,
+  with the Python detector: no Python runs the model on the car.
+- [[untested]] It needs the Orin. The Rust compiles for it (aarch64 Linux).
 
 ### Core ML, on a Mac
 
@@ -213,12 +198,13 @@ on the Orin, once it's on JetPack 7.2 (Q24):
 - YOLO's: `pixi run -e ml python3 tools/export_model.py --format coreml models/yolo11n.pt` (2 s).
 - Then `pixi run detect model:=models/rf-detr-nano.mlpackage`. [[works]] stop sign, 0.96.
 
-### In another program
+### In another program, on a laptop
 
-The models don't need ROS. Any Python program can load one, as the detector node does:
+The models' Python, for export and checks on a laptop (never the car), is in
+`tools/detection/` (`pixi run -e ml`):
 
 ```python
-from aav_detector.detectors import load_detector
+from detection.detectors import load_detector   # run from tools/
 
 model = load_detector()          # RF-DETR Nano: once, it takes a few seconds
 boxes = model.detect(bgr)        # an OpenCV picture: H x W x 3, BGR
@@ -226,13 +212,9 @@ for box in boxes:                # in that picture's pixels
     print(box.label, box.score, box.cx, box.cy, box.width, box.height)
 ```
 
-| Call | Takes |
-|---|---|
-| `load_detector(detector='rfdetr', model='', device='auto')` | the node's own parameters; `model` picks the format (`.pth`, `.mlpackage`, `.engine`) |
-| `model.detect(bgr, confidence=0.5, labels=None)` | `labels`: only these, such as `'stop sign'` or `['stop sign', 'person']` |
-
-The code: `aav_detector/detectors.py` (the models), `aav_detector/detr.py` (RF-DETR's maths for
-an exported model, NumPy only), with their tests.
+`tools/detection/detectors.py` (the models), `detr.py` (RF-DETR's maths for an exported
+model, NumPy only; `aav_detector`'s Rust is checked against it), `boxes.py`; their tests in
+`tools/tests/test_detection_*.py`.
 
 ### The 2024-25 team's model
 
@@ -263,44 +245,25 @@ far more pictures may do better:
 
 | Machine | How | Speed (RF-DETR Nano, a picture) |
 |---|---|---|
-| A Mac with Apple silicon | `pixi run -e ml`: PyTorch on the GPU through Metal | 16 ms; 41 ms in the node, with the picture drawn and sent |
-| The same Mac, Core ML | a `.mlpackage`: Apple's version of TensorRT | 10 ms; 33 ms in the node |
-| A Linux PC | `pixi run -e ml`: PyTorch on the CPU (CUDA builds later) | not measured (the CPU of a Mac: 74 ms) |
-| The Orin, on JetPack 7.2 | JetPack's CUDA 13.2.1 and TensorRT 10.16.2, not Pixi's: the `.engine` | not yet: `build_engine.py` prints it |
+| A Mac with Apple silicon | the Rust detector on Core ML itself (a `.mlpackage`) | 7 ms, half a core ([numbers](detector-test.md#the-rust-detector-on-core-ml-itself-17-dec)) |
+| A Linux PC | ONNX Runtime's CPU provider (or CUDA, with a CUDA build of ONNX Runtime) | not measured |
+| The Orin, on JetPack 7.2 | ONNX Runtime with TensorRT (the car kit's Jetson build) | not yet: [[untested]] |
 
-The detector runs as `python3 -m aav_detector.detector`, so it uses the `python3` of the
-environment that starts it: the `ml` environment's PyTorch on a laptop, JetPack's on the
-Orin.
+### One device setting for every computer
 
-### One GPU setting for every computer
-
-`auto`, the default, picks the GPU the computer has. The other values are PyTorch's own
-names, passed on as they are.
-
-| `device:=` | On the Orin, or an NVIDIA card | On a Mac |
+| `device:=` | On the Orin (ONNX Runtime) | On a Mac |
 |---|---|---|
-| `auto` (the default) | CUDA | Metal |
-| `cuda`, `cuda:N` | CUDA: the first card, or card N | an error: use `auto` or `mps` |
-| `mps` | an error: use `auto` or `cuda` | Metal |
+| `auto` (the default) | TensorRT, then CUDA, then the CPU: the first that opens | Core ML (all compute units) |
+| `tensorrt`, `cuda` | that one only; the node stops if it can't open | `backend:=ort` only: an error |
+| `coreml` (or `mps`) | an error | Core ML |
 | `cpu` | the CPU | the CPU |
 
-- A name PyTorch doesn't know, such as `gpu` or `metal`, is an error too. It lists the
-  names above.
-- A `.mlpackage` (Core ML) or an `.engine` (TensorRT) ignores the setting: each picks its
-  own hardware.
-- MLX, Apple's own machine-learning library, isn't needed for YOLO: Metal, through
-  PyTorch or Core ML, is the Mac's fast path. MLX could join the `ml` environment later,
-  for training or for other models.
+### One detector per computer
 
-### One detector per computer, and WiFi
-
-| Setting | Does |
-|---|---|
-| `node_name:=object_detector_macbook` | the node's name. Each computer with a GPU runs its own detector, under its own name: `car.launch.py` calls it `object_detector_<machine>`. All of them publish on `/perception/detections` |
-| `compressed:=true` | reads `/sensors/camera/front_left/image_raw/compressed`, the JPEG pictures `usb_cam` publishes for a USB camera. Raw pictures are too big for WiFi. (The front ribbon cameras come by `camera_stream` instead, with their own detector) |
-
-From a Mac on the car's network, by hand:
-`pixi run detect node_name:=object_detector_macbook compressed:=true`.
+`node_name:=object_detector_macbook`: each computer runs its own detector under its own
+name (`car.launch.py`: `object_detector_<machine>`); all publish on
+`/perception/detections`. The Rust detector reads raw pictures only, so a laptop on WiFi
+(JPEG) runs none until it reads JPEG (a TODO, `laptop.yaml`).
 
 ### The ml environment
 
@@ -317,13 +280,13 @@ A separate Pixi environment, so nobody downloads PyTorch unless they want it: Py
 Ben, 19 Nov: "put lanes in the cost map and then behaviour keep to the right side. then
 the motion planner can just cross the line when its go no other choice". `lane_finder`
 (ours) finds the lines and their paint; the costmap draws them as soft costs; the planner
-and `mppi_lag` drive. The lane followers that steered by the camera alone went on 19 Nov:
+and `mppi` drive. The lane followers that steered by the camera alone went on 19 Nov:
 [Lane followers, as they were](history/lane-followers.md) (their scores, and git tag
 `save/lane-followers`).
 
 ```
 /sensors/camera/front_left/image_raw ─► lane_finder ─► /perception/lane/geometry
-     ─► costmap's lanes layer (lanes:=camera) ─► planner ─► mppi_lag ─► /drivers/nav/cmd_vel
+     ─► costmap's lanes layer (lanes:=camera) ─► planner ─► mppi ─► /drivers/nav/cmd_vel
 ```
 
 ```text
@@ -376,7 +339,7 @@ Classic OpenCV, no model. A model can replace it later, on the same topic.
   [[untested]] on the Orin, whose cores are slower: expect a few ms.
 - **The code:** `ros/perception/aav_lane_finder`. `birds_eye.py` and `lane_lines.py`
   hold the maths, with no ROS, and 21 tests, most on pictures of known lanes: straight,
-  off centre, turned, curved, one line, none. The node is Rust: `aav_lane_finder_rs`
+  off centre, turned, curved, one line, none. The node is Rust: `aav_lane_finder`
   (the Python node was removed on 22 Nov).
 
 ### What it sends: /perception/lane/geometry
@@ -402,8 +365,8 @@ Classic OpenCV, no model. A model can replace it later, on the same topic.
 
 | Command | Does |
 |---|---|
-| `pixi run sim world:=road lanes:=camera` | the lane finder's lines in the global costmap |
-| `pixi run sim world:=campus lanes:=both` | the lane map where it has a road, the camera elsewhere |
+| `pixi run virtualcar world:=road lanes:=camera` | the lane finder's lines in the global costmap |
+| `pixi run virtualcar world:=campus lanes:=both` | the lane map where it has a road, the camera elsewhere |
 | `pixi run bench lane:=true` | the lane finder on the bench's pretend camera |
 
 The lane drives the followers scored (`measure lane`, `sim-check --lane`, `bench-check
@@ -495,7 +458,7 @@ the same topic.
 
 ```
 VLP-16 --UDP 2368--> lidar_driver --/sensors/lidar/packets--> lidar_cloud --/sensors/lidar/points-->
-    lidar_scan (aav_lidar_rs) --/sensors/lidar/scan--> the costmap's lidar_layer and the stop zone
+    lidar_scan (aav_lidar) --/sensors/lidar/scan--> the costmap's lidar_layer and the stop zone
 ```
 
 | Part | Where |
@@ -560,21 +523,19 @@ turns them on where they run ([Platforms](platforms.md#on-the-car-what-runs-wher
 | Part | Starts | Where |
 |---|---|---|
 | `camera` | `usb_cam` → `/sensors/camera/front_left/image_raw` (Linux only), for a USB camera | off everywhere: the front cameras come by `camera_stream` |
-| `camera_stream` | one `camera_stream_<camera>` per front camera: the Pi's H.264 stream, RF-DETR inside → `/perception/detections` ([camera pipeline](camera-pipeline.md)) | the Orin, in TensorRT (`models/rf-detr-nano.engine`: build it there first) |
-| `detector` | RF-DETR Nano, as `object_detector_<machine>` → `/perception/detections` | only for a camera that isn't streamed: off on the Orin. The laptop's reads compressed images |
+| `camera_stream` | one `camera_stream_<camera>` per front camera: the Pi's H.264 stream, undistorted → `/sensors/camera/<camera>/image_raw` ([camera pipeline](camera-pipeline.md)) | the Orin |
+| `detector` | RF-DETR Nano (Rust), as `object_detector_<machine>` → `/perception/detections`; on the Orin it reads both streams' pictures | the Orin (TensorRT, through the car kit's ONNX Runtime); off on the laptop |
 | `stop_signs` | `stop_sign_watcher` → `/perception/stop_sign` | one per car, next to the mux: the Orin |
 | `radar_clusters` | DBSCAN on `/sensors/radar/points` | off until the radar is on the car |
 | `camera_obstacles` | the boxes as points on the road → `/perception/camera_obstacles`, for the costmap | off until the cameras are calibrated (Q22); then next to `navigation`: the Orin |
 | `lane` | `lane_finder` → `/perception/lane/geometry`, for the costmap's lanes and the lane pose | off on every machine |
 
 - Every detector publishes on `/perception/detections`, so the watcher hears them all.
-- A detector needs PyTorch: JetPack's on the Orin, the `ml` environment on a laptop
-  (`pixi run -e ml car laptop`). Without it, or without its model file, the part is
-  skipped with a warning, and the rest of the car starts.
+- The detector needs its model (`models/rf-detr-nano.onnx`) and, on Linux, ONNX
+  Runtime's library. Without either, the part is skipped with a warning, the screens say
+  NO CAMERA, and the rest of the car starts.
 
-- **From a Mac:** a Mac on the car's network can run the detector on the car's cameras.
-  Raw images are too big for WiFi, so the cameras should also publish compressed ones.
-- **Into the costmap:** `camera_obstacles` (in `aav_detector`) puts each box where it meets
+- **Into the costmap:** `camera_obstacles` (`aav_camera_obstacles`, Rust) puts each box where it meets
   the road: its bottom edge, seen through the camera's lens from its height and tilt
   (`vehicle.yaml`, through TF). The local costmap's camera layer marks those points. Off
   until the cameras are calibrated (Q22); then turn the `camera_obstacles` part on in the
@@ -589,8 +550,8 @@ turns them on where they run ([Platforms](platforms.md#on-the-car-what-runs-wher
 
 ### Isaac ROS (NVIDIA)
 
-- **Not needed for the detector:** it already uses TensorRT on the Orin, through
-  TensorRT's own Python module (`aav_detector/detectors.py`).
+- **Not needed for the detector:** it uses TensorRT on the Orin through ONNX Runtime's
+  TensorRT provider.
 - **Jazzy:** Isaac ROS 4.6 (18 Aug 2026) is the last release for Jazzy, and supports the
   Orin on JetPack 7.2. Isaac ROS 5.0 (21 Sept 2026) moved to ROS 2 Lyrical.
 - **Later, maybe:** nvblox (a costmap from cameras), visual SLAM and stereo depth. It runs
@@ -604,5 +565,5 @@ turns them on where they run ([Platforms](platforms.md#on-the-car-what-runs-wher
 | Find `best.pt` and the training pictures: probably on the team's NVIDIA Linux machine | SSH to it: later (Ben, 10 Oct) |
 | Back up the Orin: the 2025-26 detector lives only there | before any reflash |
 | Calibrate the ribbon cameras, so the stop-sign distance uses their lens: `pixi run calibrate-camera` ([how](camera-calibration.md)) | the car |
-| RF-DETR's TensorRT engine on the Orin: `python3 tools/build_engine.py`, then time it | the reflash (Q24) |
+| The Rust detector on the Orin: the Jetson ONNX Runtime in the car kit, TensorRT's engine built, then time it | the reflash (Q24) and the ONNX Runtime build ([ONNX](onnx.md#onnx-runtime-on-the-orin)) |
 | The radar on the car: its part is off in every machine file | the radar's wiring |

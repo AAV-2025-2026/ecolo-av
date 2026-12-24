@@ -1,5 +1,5 @@
 //! The virtual ESP32's page, as plain request in, reply out (no sockets here): the
-//! board's own status page and its routes, as `esp32_page.py` serves them, and the
+//! board's own status page and its routes, as the old `esp32_page.py` served them, and the
 //! bench's Controls, Measure and Tests (`bench.html`).
 //!
 //! | Path | Gives |
@@ -14,6 +14,7 @@
 //! | `GET /trace.json` | the latest recording, and its step responses |
 //! | `POST /press?button=<name>` | a Drive press (`bench-core`'s names: `speed_up`, `speed_down`, `left`, `right`, `centre`, `stop`, `brake_on`, `brake_off`, `estop`, `release`) |
 //! | `GET /drive` | the drive socket ([`Reply::Drive`]): the page's GO and heartbeat as text messages, `go` (every 50 ms while held), `up`, `alive` (every 250 ms); closed, or a second quiet: out of the test mode, the asked speed forgotten (D3) |
+//! | `GET /direct` | a direct socket ([`Reply::Direct`]), the shared bench (bench-core's `shared`): any number of pages, each sends `hello <name>`, `go`, `up`, `alive`, `press <name>`, `throttle`, `stop`; every socket gets the echoes and who is connected, as JSON lines. From this computer on any port (the Orin's page talks to it directly) |
 //! | `POST /go`, `/go/stop` | GO's heartbeat and GO let go, as the socket's `go` and `up` (for curl and the tests; the page uses the socket) |
 //! | `POST /alive` | the page's heartbeat, as the socket's `alive` (none for 1 s: out of the test mode) |
 //! | `POST /cal?press=<name>` | a Calibration press (`limp`, `hold`, `step_left`, `step_right`, `mark_left`, `mark_centre`, `mark_right`, `clear_marks`, `check`, `end`) |
@@ -167,6 +168,9 @@ pub enum Reply {
     Stream(String),
     /// Upgrade to the drive socket (GO and the page's heartbeat, D3), with this accept key.
     Drive(String),
+    /// Upgrade to a direct socket (bench-core's shared bench: many pages, the newest
+    /// wins, the echoes), with this accept key.
+    Direct(String),
 }
 
 impl Reply {
@@ -259,6 +263,13 @@ impl Page {
                     None => Reply::text("400 Bad Request", "a WebSocket only"),
                 },
             },
+            (Method::Get, "/direct") => match self.direct_refusal(req) {
+                Some(no) => no,
+                None => match websocket_key(req) {
+                    Some(key) => Reply::Direct(crate::ws::accept_key(key)),
+                    None => Reply::text("400 Bad Request", "a WebSocket only"),
+                },
+            },
             (Method::Get, "/") => Reply::Body {
                 status: "200 OK",
                 kind: "text/html",
@@ -300,7 +311,7 @@ impl Page {
     }
 
     /// Why a write (a post, or the drive socket) is refused here, if it is.
-    fn refusal(&self, req: &Request) -> Option<Reply> {
+    fn refusal(self, req: &Request) -> Option<Reply> {
         if !self.writes {
             return Some(Reply::text(
                 "403 Forbidden",
@@ -316,7 +327,34 @@ impl Page {
         None
     }
 
-    fn write(&self, req: &Request, path: &str, esp: &mut VirtualEsp32, now_ms: u32) -> Reply {
+    /// Why a direct socket is refused here, if it is: as [`Self::refusal`], except that
+    /// the page may come from any port on this computer (the Orin's page, `aav_web`, on
+    /// its own port, talks to the ESP32 directly: Ben, 13 Dec).
+    fn direct_refusal(self, req: &Request) -> Option<Reply> {
+        if !self.writes {
+            return Some(Reply::text(
+                "403 Forbidden",
+                "the controls work only in the simulator",
+            ));
+        }
+        let this_computer = |origin: &str| {
+            let host = origin.strip_prefix("http://").unwrap_or("");
+            let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+            name == "127.0.0.1" || name == "localhost"
+        };
+        let host_ok = req.header("host").is_some_and(|h| {
+            h == format!("127.0.0.1:{}", self.port) || h == format!("localhost:{}", self.port)
+        });
+        if !host_ok || !req.header("origin").is_none_or(this_computer) {
+            return Some(Reply::text(
+                "403 Forbidden",
+                "the controls work only from this computer",
+            ));
+        }
+        None
+    }
+
+    fn write(self, req: &Request, path: &str, esp: &mut VirtualEsp32, now_ms: u32) -> Reply {
         if let Some(no) = self.refusal(req) {
             return no;
         }
@@ -398,7 +436,7 @@ impl Page {
     }
 
     /// The request comes from a page on this computer, on this port.
-    fn local(&self, req: &Request) -> bool {
+    fn local(self, req: &Request) -> bool {
         let ours = |host: &str| {
             [
                 format!("127.0.0.1:{}", self.port),
@@ -881,14 +919,14 @@ mod tests {
     fn body(r: &Reply) -> String {
         match r {
             Reply::Body { body, .. } => String::from_utf8_lossy(body).into_owned(),
-            Reply::Stream(_) | Reply::Drive(_) => String::new(),
+            Reply::Stream(_) | Reply::Drive(_) | Reply::Direct(_) => String::new(),
         }
     }
 
     fn status(r: &Reply) -> &'static str {
         match r {
             Reply::Body { status, .. } => status,
-            Reply::Stream(_) | Reply::Drive(_) => "101",
+            Reply::Stream(_) | Reply::Drive(_) | Reply::Direct(_) => "101",
         }
     }
 
@@ -1042,6 +1080,41 @@ mod tests {
         );
         assert!(!esp.controls().go_held(0));
         assert_eq!(esp.controls().asked_speed(), 0.0);
+    }
+
+    #[test]
+    fn the_direct_socket_takes_the_orins_page_on_another_port() {
+        let mut esp = VirtualEsp32::new(Settings::default(), 1);
+        let latest = Latest::default();
+        let ask = |host: &str, origin: &str| {
+            req(&format!(
+                "GET /direct HTTP/1.1\r\nHost: {host}\r\nOrigin: {origin}\r\n\
+                 Upgrade: websocket\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
+            ))
+        };
+        let orin = ask("127.0.0.1:8766", "http://127.0.0.1:8780");
+        assert!(matches!(
+            PAGE.route(&orin, &mut esp, &latest, 0),
+            Reply::Direct(_)
+        ));
+        let site = ask("127.0.0.1:8766", "http://example.com");
+        assert_eq!(
+            status(&PAGE.route(&site, &mut esp, &latest, 0)),
+            "403 Forbidden"
+        );
+        let host = ask("10.0.0.5:8766", "http://127.0.0.1:8780");
+        assert_eq!(
+            status(&PAGE.route(&host, &mut esp, &latest, 0)),
+            "403 Forbidden"
+        );
+        let real_clock = Page {
+            writes: false,
+            ..PAGE
+        };
+        assert_eq!(
+            status(&real_clock.route(&orin, &mut esp, &latest, 0)),
+            "403 Forbidden"
+        );
     }
 
     #[test]

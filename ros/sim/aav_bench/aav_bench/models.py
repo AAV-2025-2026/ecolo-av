@@ -123,12 +123,6 @@ class GpsError:
                 self.drift[1] + self.rng.gauss(0.0, self.jitter_stddev))
 
 
-def battery_voltage(hours_driven: float, full: float, empty: float, hours: float) -> float:
-    """Return a steady drain from full to empty over `hours` of driving, never below empty."""
-    left = max(0.0, 1.0 - hours_driven / hours)
-    return empty + (full - empty) * left
-
-
 @dataclass
 class Camera:
     """A pinhole camera on the car: where it sits, and its lens."""

@@ -21,8 +21,30 @@
 #            about 9 MB/s, so 10 min is about 5 GB (docs/tests.md, 4.19)
 #   --mapping [options]  a mapping drive instead: every raw sensor at full rate, checked
 #            before and summarised after (tools/record_drive.py; pixi run record-drive)
+#   --preroll small|big DIR  the web page's record strip keeps the time before REC (Places
+#            as the home, step 2): a snapshot-mode recorder, node web_preroll_<kind>, that
+#            holds the newest 64 MB (small: the IMU, odometry, commands, the car's state,
+#            about 60 s) or 256 MB (big: the lidar and the compressed cameras, about 10 s)
+#            and writes them only when its /web_preroll_<kind>/snapshot service is called
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "${1:-}" == --preroll ]]; then
+  kind="${2:?--preroll small|big DIR}" dir="${3:?--preroll small|big DIR}"
+  case "$kind" in
+    small) cache=$((64 * 1024 * 1024)) topics=(
+      /vehicle/odom /vehicle/status /vehicle/wheels /vehicle/steering /vehicle/throttle /vehicle/brake
+      /vehicle/sim/truth /system/source /sensors/imu/data_raw /sensors/imu/data /sensors/gps/fix
+      /safety/estop /safety/estop/state /control/cmd_vel /ego/actuator_cmd /control/car/actuator_cmd /control/command_mux/state
+      /localization/odom/local /localization/odom/global /localization/level_body/status
+      /system/record/mark /tf /tf_static /clock) ;;
+    big) cache=$((256 * 1024 * 1024)) topics=(
+      /sensors/lidar/points /sensors/camera/front_left/image_raw/compressed
+      /perception/camera/front_left/preview/compressed) ;;
+    *) echo "--preroll small or big" >&2; exit 2 ;;
+  esac
+  exec tools/ros.sh ros2 bag record --snapshot-mode --max-cache-size "$cache" \
+    --node-name "web_preroll_$kind" -o "$dir" --include-hidden-topics --topics "${topics[@]}"
+fi
 if [[ "${1:-}" == --mapping ]]; then
   shift
   # --sim starts its own Ravensim: this computer only.
@@ -56,7 +78,7 @@ fi
   /vehicle/odom /vehicle/status /vehicle/joint_states /vehicle/wheels \
   /vehicle/steering /vehicle/throttle /vehicle/brake /vehicle/sim/truth /system/source \
   /sensors/imu/data_raw /sensors/imu/data /sensors/imu/mag /sensors/gps/fix /sensors/gps/fix_velocity /vehicle/battery \
-  /drivers/joy/joy /safety/estop /control/cmd_vel /drivers/joy/cmd_vel /drivers/keyboard/cmd_vel /drivers/scripted/cmd_vel /drivers/nav/cmd_vel \
+  /drivers/joy/joy /safety/estop /safety/estop/state /control/cmd_vel /drivers/joy/cmd_vel /drivers/keyboard/cmd_vel /drivers/scripted/cmd_vel /drivers/nav/cmd_vel \
   /drivers/point/cmd_vel /drivers/rc/cmd_vel /drivers/tests/cmd_vel /drive_to_point/_action/feedback /drive_to_point/_action/status \
   /cmd_vel_nav /ego/actuator_cmd /control/car/actuator_cmd /control/car/heartbeat /drivers/buttons/cmd_vel /control/command_mux/state /hud/heartbeat /safety/self_test/status /can/tx /can/rx /control/car/link_frame /vehicle/esp32/uplink_health \
   /localization/odom/local /localization/odom/global /localization/gps/odom /localization/gps/fix /localization/gps/heading \
@@ -71,4 +93,6 @@ fi
   /drivers/point/plan /drivers/nav/track/status /drivers/nav/navigator/status /drivers/nav/planner/status \
   /drivers/nav/costmap/status /drivers/nav/route/path /drivers/nav/route/status \
   /ego/trace /ego/stop_point /ego/ahead /localization/ndt/pose /localization/ndt/status \
-  /localization/health /system/algorithms /system/sensor_mux/state ${lidar[@]+"${lidar[@]}"}
+  /localization/health /system/algorithms /system/sensor_mux/state \
+  /world/virtual/bodies /system/world_link /system/virtual_things /safety/virtual/scan /world/virtual/things \
+  /world/virtual/markers /system/record/mark /localization/level_body/status ${lidar[@]+"${lidar[@]}"}

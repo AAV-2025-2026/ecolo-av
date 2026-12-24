@@ -1,0 +1,27 @@
+[package]
+name = "ntrip-node"
+description = "ntrip_client: RTK corrections from an NTRIP caster, published for the GPS receiver's driver"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ntrip_client"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+# SIGINT, plus SIGTERM and SIGHUP: rclrs 0.8 has no signal handling of its own yet.
+ctrlc = { version = "3", features = ["termination"] }
+ntrip-core = { path = "../ntrip-core" }
+rclrs = "0.8"
+# The message types: compiled from the Rust code that ships with Jazzy (AMENT_PREFIX_PATH).
+ros-env = "0.3"
+# watch:=true: the node watching itself (0.9; docs/designs/2026-12-21_watching-ros.md).
+watch-rclrs = { path = "../../../../bringup/aav_watch/crates/watch-rclrs" }
+# serial_port: the frames straight to the receiver's UART, as aav_imu_yahboom reads its IMU.
+serialport = { version = "4", default-features = false }
+
+[lints]
+workspace = true

@@ -8,13 +8,20 @@
 //! Subscribes  vehicle/sim/cmd_vel          geometry_msgs/Twist: the speed and turn rate
 //!                                     sim_adapter's actuator model gives (Gazebo's
 //!                                     AckermannSteering system's input), kept until the next
+//!             /control/sim/cmd_vel    geometry_msgs/TwistStamped, only with physics
+//!                                     diff_drive or drone (from its urdf, RavenBody level B),
+//!                                     instead: stopped 0.2 s after the last one (a drone
+//!                                     hovers; its mission, if any, flies first)
 //! Publishes   /clock                  rosgraph_msgs/Clock, clock_hz (1000, as Gazebo), the simulated time
 //!             vehicle/sim/odom             nav_msgs/Odometry, 50 Hz, odom -> base_link: the
 //!                                     wheels' odometry from where the car started
 //!             vehicle/sim/truth       nav_msgs/Odometry, 50 Hz, map -> base_link: where the
 //!                                     car really is (for checks only)
+//!             vehicle/sim/sprung      nav_msgs/Odometry, 50 Hz, map -> base_link as the
+//!                                     sprung body carries it (moved by its pitch, roll
+//!                                     and heave), only with body_springs: the cameras' pose
 //!             vehicle/sim/imu              sensor_msgs/Imu, 50 Hz, imu_link: orientation, turn
-//!                                     rates and specific force (gravity +9.8 up), each
+//!                                     rates and specific force (gravity +9.81 up), each
 //!                                     averaged since the last reading as a real IMU's
 //!                                     (sim-core sim.rs), with Gazebo's old noise; with
 //!                                     sensor_noise measured, at imu_rate (200) with the
@@ -35,6 +42,19 @@
 //!                                     effort: the radar stand-in's 61 x 3 rays (radar).
 //!                                     Both clouds add `speed` (float32, at 20): what each
 //!                                     ray hit moves along it, for the radar's Doppler
+//!             tf                      tf2_msgs/TFMessage, only with publish_tf (a robot,
+//!                                     physics diff_drive): odom -> the URDF's root link,
+//!                                     50 Hz, from the wheels' odometry; joint_states then
+//!                                     carries the robot's own wheel joints, so
+//!                                     robot_state_publisher draws its tree (vehicle.launch.py
+//!                                     runs both in the robot's namespace, tf remapped there)
+//!             vehicle/sim/contacts    aav_interfaces/Contact, reliable, depth 10: each
+//!                                     contact as it starts (sim-core contact.rs): a wall or
+//!                                     a fixed model (WALL: the vehicle stopped at it), a
+//!                                     person (PERSON: a hit; the person stops and stays,
+//!                                     a move for them refused), a light model such as the
+//!                                     cone (PUSHED: it slid away, its new place on
+//!                                     entity_poses). Only the tools read it
 //! Subscribes  vehicle/sim/cameras/free_until  rosgraph_msgs/Clock: with camera_lockstep, the
 //!                                     cameras' next picture's sim time; at a truth stamped
 //!                                     that late the clock holds until they say a later one
@@ -68,9 +88,18 @@
 //!                                     then moving at state.twist (map frame: linear x,
 //!                                     y, angular z), as a person walking (TODO 170). A
 //!                                     zero twist holds it where it was put (another
-//!                                     virtual car's body, placed by the world sim)
+//!                                     virtual car's body, placed by the world sim). A
+//!                                     person the vehicle touched is refused: they stay
 //!
 //! Parameters  world (an SDF file), models (folders for model://, ':'-separated),
+//!             physics (car_model, our car; diff_drive: a robot from urdf, a URDF file,
+//!             whose size, wheels and sensors replace the car's: RavenBody step 7; drone:
+//!             a multirotor from urdf, flying mission first if given, as
+//!             'takeoff 3; hold 2; goto 10 5; land': step 8), publish_tf (false; true, a
+//!             robot only: its own TF on tf and its wheels on joint_states, 0.8),
+//!             body_springs (empty, the default: a flat body; a vehicle.yaml: its
+//!             body_springs: section, the lidar, radar, IMU and GPS ride the sprung body,
+//!             car_model only; aav_description car-model springs.rs),
 //!             start_x, start_y, start_yaw, wheelbase, track, wheel_radius, max_steering,
 //!             imu_xyz, imu_rpy, gps_xyz, lidar_xyz, lidar_rpy, radar_xyz, radar_rpy
 //!             (vehicle.yaml's), lidar, radar (true: that sensor runs), obstacle (the bench's
@@ -94,7 +123,12 @@
 //!             .multipath_size_min, _max, .multipath_hold_min, _max, .multipath_settle,
 //!             .dropout_enter, .dropout_leave, .cov_gain (sim-core node.rs GPS_MODEL_KEYS;
 //!             unset: a perfect GPS), gps_mount_error_xyz (m), gps_rate (Hz, 5), gps_seed
-//!             (12; aav_description car_file.py sensor_params writes them all), gps_noise
+//!             (12; aav_description car_file.py sensor_params writes them all); RavenBody
+//!             step 4's, each only with <which>_component true: lidar_model.range_white,
+//!             .dropout_base, .dropout_range_k, .dropout_glancing, .dropout_glancing_angle
+//!             (rad), lidar_rate (10), lidar_seed (13), lidar_mount_error_xyz, _rpy; the
+//!             same for radar_* (seed 15); wheels_model.counts_per_rev, .window,
+//!             .speed_white, .slip, .slip_per_accel, wheels_seed (14), gps_noise
 //!             (true; false: no GPS noise at all, plain or measured: gps_part:=world), step (s),
 //!             clock_hz, real_time_factor (1.0; 0: as fast as it can), threads, camera_lockstep
 //!             (false; true: wait for the cameras, above), camera_timeout (s, wall: 10)
@@ -105,6 +139,9 @@
 //! It stops on SIGINT, SIGTERM or SIGHUP, and when the process that started it dies (a
 //! launch killed with SIGKILL); a stop that hangs ends the process anyway after 1.5 s
 //! (sim-core's lifeline.rs). tests/stops.rs checks both.
+//!
+//! Watching itself (aav_watch): parameters watch, trace, trace_dir, all off by default;
+//! watch:=true also publishes system/simulator/health (DiagnosticArray, 1 Hz).
 
 use std::{
     path::PathBuf,
@@ -117,10 +154,11 @@ use std::{
 
 use anyhow::{anyhow, Context as _, Result};
 use rclrs::*;
+use ros_env::aav_interfaces::msg::Contact as ContactMsg;
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{
-    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Twist, TwistWithCovariance,
-    Vector3,
+    Point, Pose as PoseMsg, PoseArray, PoseWithCovariance, Quaternion, Transform, TransformStamped,
+    Twist, TwistStamped, TwistWithCovariance, Vector3,
 };
 use ros_env::nav_msgs::msg::Odometry as OdometryMsg;
 use ros_env::rosgraph_msgs::msg::Clock;
@@ -135,14 +173,18 @@ use ros_env::simulation_interfaces::srv::{
 };
 use ros_env::std_msgs::msg::{Bool, Header};
 use ros_env::std_srvs::srv::{SetBool, SetBool_Request, SetBool_Response};
+use ros_env::tf2_msgs::msg::TFMessage;
 use ros_env::visualization_msgs::msg::{Marker, MarkerArray};
 use sim_core::car::{Command, TwistFollower};
+use sim_core::contact::{Contact, ContactKind, ModelKind};
+use sim_core::diff_drive::{DiffDrive, DiffDriveLimits, WheelTurns};
+use sim_core::drone::{Airframe, Drone, Mission};
 use sim_core::jacks::{self, SpeedWheels, Stance, Switched};
 use sim_core::lidar::{LidarSpec, Scan, FIELDS, POINT_STEP};
 use sim_core::lifeline;
 use sim_core::lockstep::{CameraGate, Waited};
-use sim_core::math::{Pose, Rot3};
-use sim_core::node::{self, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
+use sim_core::math::{Pose, Rot3, Vec3};
+use sim_core::node::{self, HeardTwist, Pace, Placed, Placement, Refusal, SetState, Tell, Wait};
 use sim_core::scene::Mesh;
 use sim_core::sensors::gps::{FixStatus, GpsComponent, GpsFix, GpsModel};
 use sim_core::sensors::imu::ImuComponent;
@@ -151,7 +193,11 @@ use sim_core::sim::{
     Body, Geometry, ImuReading, Joints, Mounts, Odometry, Output, Rates, SensorNoise, Settings,
     Simulator, Velocity,
 };
+use sim_core::springs::CarSprings;
+use sim_core::urdf::{Robot, Urdf};
+use sim_core::vehicle::{Physics, Vehicle};
 use sim_core::world::{Surfaces, World};
+use watch_rclrs::Watch;
 
 fn main() -> Result<()> {
     // Before anything slow: a parent that dies while this starts must still be seen.
@@ -237,7 +283,44 @@ fn main() -> Result<()> {
         seed: params.gps_seed.get() as u64,
         mount_error: node::gps_mount_error(&params.gps_mount_error_xyz.get())?,
     };
+    // RavenBody step 4: each from its car file's slot under measured; none: today's.
+    let mut rays = [None, None];
+    for (slot, (which, p)) in rays.iter_mut().zip(&params.ray) {
+        if p.component.get() {
+            *slot = Some(node::ray_component(
+                which,
+                |name| params.sensor_model(name),
+                p.rate.get(),
+                p.seed.get() as u64,
+                node::mount_error(&p.mount_error_xyz.get(), &p.mount_error_rpy.get())?,
+            )?);
+        }
+    }
+    let [lidar_component, radar_component] = rays;
+    let wheels = if params.wheels_component.get() {
+        Some(node::wheels_component(
+            |name| params.sensor_model(name),
+            params.wheel_radius.get(),
+            params.wheels_seed.get() as u64,
+        )?)
+    } else {
+        None
+    };
     if profile == NoiseProfile::Measured {
+        for (which, c) in [("lidar", &lidar_component), ("radar", &radar_component)] {
+            if let Some(c) = c {
+                log_info!(
+                    node.logger(),
+                    "sensor_noise measured: the {which} at {} Hz, seed {}, {:?}",
+                    c.rate,
+                    c.seed,
+                    c
+                );
+            }
+        }
+        if let Some(w) = &wheels {
+            log_info!(node.logger(), "sensor_noise measured: the wheels, {w:?}");
+        }
         log_info!(
             node.logger(),
             "sensor_noise measured: the IMU at {} Hz, seed {}, {:?}",
@@ -292,7 +375,13 @@ fn main() -> Result<()> {
             ..plain_gps
         },
         profile,
-        components: Components { imu, gps },
+        components: Components {
+            imu,
+            gps,
+            lidar: lidar_component,
+            radar: radar_component,
+            wheels,
+        },
         lidar: params.lidar.get().then_some(LidarSpec::ROOF),
         radar: params.radar.get().then_some(LidarSpec::RADAR),
         seed: params.seed.get() as u64,
@@ -306,16 +395,104 @@ fn main() -> Result<()> {
         }),
         ground_step: (params.ground_step.get() > 0.0).then(|| params.ground_step.get()),
     };
-    let car = Box::new(TwistFollower::new(
-        params.wheelbase.get(),
-        params.max_steering.get(),
-    ));
+    // RavenBody: our car (car_model), or a robot from its URDF (diff_drive, level B).
+    let physics: Physics = params.physics.get().parse()?;
+    let mut robot_frames = None;
+    let (settings, vehicle) = match physics {
+        Physics::CarModel => (
+            settings,
+            Vehicle::Car(Box::new(TwistFollower::new(
+                params.wheelbase.get(),
+                params.max_steering.get(),
+            ))),
+        ),
+        Physics::DiffDrive => {
+            let robot = read_robot(&params.urdf.get())?;
+            let track = robot.wheels.map_or(robot.body.width, |w| w.track);
+            if params.publish_tf.get() {
+                robot_frames = Some(RobotFrames {
+                    root: robot.root.clone(),
+                    root_height: robot.root_height,
+                    wheel_joints: robot.wheel_joints.clone(),
+                    track,
+                    radius: robot.wheels.map_or(0.1, |w| w.radius),
+                    turns: std::cell::Cell::new((WheelTurns::default(), None)),
+                    tf: node.create_publisher("tf")?,
+                });
+            }
+            log_info!(
+                node.logger(),
+                "a robot from {}: {} ({:.2} x {:.2} m, {:.1} kg), sensors {:?}",
+                params.urdf.get(),
+                robot.name,
+                robot.body.length,
+                robot.body.width,
+                robot.mass,
+                robot
+                    .sensors
+                    .iter()
+                    .map(|(s, _)| s.kind)
+                    .collect::<Vec<_>>()
+            );
+            (
+                robot.settings(&settings, params.imu_seed.get() as u64),
+                Vehicle::DiffDrive(DiffDrive::new(DiffDriveLimits::for_track(track))),
+            )
+        }
+        Physics::Drone => {
+            let robot = read_robot(&params.urdf.get())?;
+            let mut drone = Drone::new(Airframe::quad(robot.mass));
+            let mission = params.mission.get();
+            if !mission.trim().is_empty() {
+                drone = drone.with_mission(mission.parse::<Mission>()?);
+            }
+            log_info!(
+                node.logger(),
+                "a drone from {}: {} ({:.2} x {:.2} m, {:.1} kg), mission {:?}",
+                params.urdf.get(),
+                robot.name,
+                robot.body.length,
+                robot.body.width,
+                robot.mass,
+                mission.as_ref()
+            );
+            (
+                robot.settings(&settings, params.imu_seed.get() as u64),
+                Vehicle::Drone(drone),
+            )
+        }
+    };
+    if params.publish_tf.get() && robot_frames.is_none() {
+        return Err(anyhow!(
+            "publish_tf: only a robot's (physics diff_drive): our car's TF comes from its EKFs"
+        ));
+    }
     let start = (
         params.start_x.get(),
         params.start_y.get(),
         params.start_yaw.get(),
     );
-    let mut sim = Simulator::new(settings, world, car, start);
+    let mut sim = Simulator::with_vehicle(settings, world, vehicle, start);
+    let springs = params.body_springs.get();
+    if !springs.trim().is_empty() {
+        if physics != Physics::CarModel {
+            return Err(anyhow!(
+                "body_springs is our car's (physics car_model) only"
+            ));
+        }
+        let springs = CarSprings::from_vehicle_yaml(springs.as_ref())
+            .map_err(|e| anyhow!("body_springs {springs}: {e}"))?;
+        let c = springs.0.config();
+        log_info!(
+            node.logger(),
+            "the body on springs: pitch {} Hz, roll {} Hz, heave {} Hz, {} mast(s)",
+            c.pitch.frequency,
+            c.roll.frequency,
+            c.heave.frequency,
+            c.mounts.len()
+        );
+        sim.set_springs(Box::new(springs));
+    }
     let speed_wheels: SpeedWheels = params.speed_wheels.get().parse()?;
     sim.set_speed_wheels(speed_wheels);
     let stance = Stance::from_on_stands(params.on_stands.get());
@@ -333,21 +510,28 @@ fn main() -> Result<()> {
         clock: node.create_publisher("/clock")?,
         odom: node.create_publisher("vehicle/sim/odom")?,
         truth: node.create_publisher("vehicle/sim/truth")?,
+        body: if sim.springs().is_some() {
+            Some(node.create_publisher("vehicle/sim/sprung")?)
+        } else {
+            None
+        },
         imu: node.create_publisher("vehicle/sim/imu")?,
         navsat: node.create_publisher("vehicle/sim/navsat")?,
         joints: node.create_publisher("joint_states")?,
         // Only the sensors this run has: a publisher with nothing behind it still shows in
         // the graph, and the sensor mux would doubt a lidar nobody announces.
-        lidar: if params.lidar.get() {
+        lidar: if sim.settings().lidar.is_some() {
             Some(node.create_publisher("sensors/lidar/points")?)
         } else {
             None
         },
-        radar: if params.radar.get() {
+        radar: if sim.settings().radar.is_some() {
             Some(node.create_publisher("vehicle/sim/radar/points".best_effort().keep_last(5))?)
         } else {
             None
         },
+        contacts: node.create_publisher("vehicle/sim/contacts".reliable().keep_last(10))?,
+        robot: robot_frames,
         logger: node.logger().clone(),
     };
 
@@ -357,6 +541,10 @@ fn main() -> Result<()> {
             speed: 0.0,
             yaw_rate: 0.0,
         },
+        heard: None,
+        sim_ns: 0,
+        level_b: physics != Physics::CarModel,
+        flies: physics == Physics::Drone,
         changes: Vec::new(),
         placed: Placed::default(),
         entities: node.create_publisher("vehicle/sim/entities".reliable().transient_local())?,
@@ -365,6 +553,7 @@ fn main() -> Result<()> {
         stance,
         wheel_speed: 0.0,
         jacks: node.create_publisher("vehicle/sim/jacks".reliable().transient_local())?,
+        struck: std::collections::BTreeSet::new(),
     }));
     if let Ok(mut s) = shared.lock() {
         if let Some((file, at, mesh)) = obstacle {
@@ -381,15 +570,42 @@ fn main() -> Result<()> {
         "vehicle/sim/set_jacks",
         move |request: SetBool_Request| set_jacks(&lifting, &jacks_logger, &request),
     )?;
+    let watch = Watch::new(&node)?;
     let latest = Arc::clone(&shared);
-    let _cmd = node.create_subscription("vehicle/sim/cmd_vel", move |msg: Twist| {
-        if let Ok(mut s) = latest.lock() {
-            s.command = Command::Twist {
-                speed: msg.linear.x,
-                yaw_rate: msg.angular.z,
-            };
-        }
-    })?;
+    // Our car: sim_adapter's twist. A robot: level B's /control/sim/cmd_vel, stale after 0.2 s.
+    let _cmd = if physics == Physics::CarModel {
+        Some(node.create_subscription(
+            "vehicle/sim/cmd_vel",
+            watch.sub("vehicle/sim/cmd_vel", move |msg: Twist| {
+                if let Ok(mut s) = latest.lock() {
+                    s.command = Command::Twist {
+                        speed: msg.linear.x,
+                        yaw_rate: msg.angular.z,
+                    };
+                }
+            }),
+        )?)
+    } else {
+        None
+    };
+    let heard = Arc::clone(&shared);
+    let _level_b = if physics == Physics::CarModel {
+        None
+    } else {
+        Some(node.create_subscription(
+            "/control/sim/cmd_vel".reliable().keep_last(1),
+            watch.sub("/control/sim/cmd_vel", move |msg: TwistStamped| {
+                if let Ok(mut s) = heard.lock() {
+                    let t = &msg.twist;
+                    s.heard = Some(HeardTwist {
+                        linear: Vec3::new(t.linear.x, t.linear.y, t.linear.z),
+                        yaw_rate: t.angular.z,
+                        at_ns: s.sim_ns,
+                    });
+                }
+            }),
+        )?)
+    };
     let spawning = Arc::clone(&shared);
     let search = models.clone();
     let _spawn = node.create_service::<SpawnEntity, _>(
@@ -425,9 +641,9 @@ fn main() -> Result<()> {
             let gate = Arc::clone(gate);
             Some(node.create_subscription(
                 "vehicle/sim/cameras/free_until",
-                move |msg: Clock| {
+                watch.sub("vehicle/sim/cameras/free_until", move |msg: Clock| {
                     gate.free_until(node::nanoseconds(msg.clock.sec, msg.clock.nanosec));
-                },
+                }),
             )?)
         }
         None => None,
@@ -470,6 +686,16 @@ fn main() -> Result<()> {
     looped
 }
 
+/// A robot's URDF file, read into its body, wheels and sensors.
+fn read_robot(path: &str) -> Result<Robot> {
+    if path.is_empty() {
+        return Err(anyhow!("physics diff_drive and drone need a urdf file"));
+    }
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {path}"))?;
+    let urdf = Urdf::parse(&text).with_context(|| format!("reading {path}"))?;
+    Robot::from_urdf(&urdf).with_context(|| format!("reading {path}"))
+}
+
 /// The loop: step, publish what's due, and keep the simulated time with the wall's.
 fn run(
     mut sim: Simulator,
@@ -494,6 +720,10 @@ fn run(
                 .map_err(|_| anyhow!("the command's lock is poisoned"))?;
             // What the jacks' service decides on: the wheels' speed after the last step.
             s.wheel_speed = sim.wheel_speed();
+            s.sim_ns = sim.time_ns();
+            if s.level_b {
+                s.command = node::twist_command(node::twist_now(s.heard, sim.time_ns()), s.flies);
+            }
             (s.command, std::mem::take(&mut s.changes))
         };
         for change in changes {
@@ -503,7 +733,13 @@ fn run(
                     mesh,
                     pose,
                     velocity,
-                } => sim.place_model(&name, mesh, &pose, velocity),
+                    kind,
+                } => {
+                    if let Some(kind) = kind {
+                        sim.set_model_kind(&name, kind);
+                    }
+                    sim.place_model(&name, mesh, &pose, velocity);
+                }
                 Change::PlaceCar(x, y, yaw) => sim.place_car(x, y, yaw),
                 Change::Jacks(stance) => sim.set_stance(stance),
                 Change::Remove(name) => {
@@ -512,6 +748,7 @@ fn run(
             }
         }
         let outputs = sim.step(&now_command);
+        tell_moved(&shared, &outputs);
         let pose_out = outputs.iter().any(|o| matches!(o, Output::Truth(_)));
         out.publish(&sim, outputs)?;
         if let (Some(gate), true) = (&gate, pose_out) {
@@ -554,9 +791,52 @@ fn run(
     Ok(())
 }
 
+/// What the loop itself moved (a pushed cone, a person stopped where touched): where each
+/// is now, for the cameras (vehicle/sim/entity_poses), and the people struck, whose moves
+/// are refused from now on.
+fn tell_moved(shared: &Mutex<Shared>, outputs: &[Output]) {
+    let moved = outputs.iter().any(|o| {
+        matches!(
+            o,
+            Output::Moved { .. }
+                | Output::Contact(Contact {
+                    kind: ContactKind::Person,
+                    ..
+                })
+        )
+    });
+    if !moved {
+        return;
+    }
+    let Ok(mut s) = shared.lock() else {
+        return;
+    };
+    let mut poses = false;
+    for o in outputs {
+        match o {
+            Output::Contact(c) if c.kind == ContactKind::Person => {
+                s.struck.insert(c.other.clone());
+            }
+            Output::Moved { name, pose } => poses |= s.placed.place(name, *pose).is_ok(),
+            _ => {}
+        }
+    }
+    if poses {
+        s.announce(Tell::Poses);
+    }
+}
+
 /// What the services and the command's subscription hand to the loop.
 struct Shared {
     command: Command,
+    /// A robot's last twist on /control/sim/cmd_vel (level B).
+    heard: Option<HeardTwist>,
+    /// ns: the simulated time after the last step, to stamp what's heard.
+    sim_ns: u64,
+    /// A robot or a drone: the command is the heard twist, stale after 0.2 s.
+    level_b: bool,
+    /// A drone: the twist's up counts too.
+    flies: bool,
     changes: Vec<Change>,
     /// What is placed so far, by name: its SDF file, pose and shape (read once). A delete
     /// says whether there was one; the cameras hear the list on vehicle/sim/entities (on a
@@ -569,6 +849,9 @@ struct Shared {
     /// m/s at the tyre, after the loop's last step.
     wheel_speed: f64,
     jacks: Publisher<Bool>,
+    /// The people the vehicle touched: they stand where they were hit, so a move for one
+    /// is refused.
+    struck: std::collections::BTreeSet<String>,
 }
 
 impl Shared {
@@ -649,6 +932,8 @@ enum Change {
         pose: Pose,
         /// Still, or walking on at this velocity (set_entity_state's twist).
         velocity: Velocity,
+        /// What it is, for touching: read from its SDF at spawn; `None`: as before.
+        kind: Option<ModelKind>,
     },
     Remove(String),
 }
@@ -684,6 +969,8 @@ fn spawn(
         Ok(mesh) => mesh,
         Err(e) => return refuse(SpawnEntity_Response::RESOURCE_PARSE_ERROR, e.to_string()),
     };
+    // A file with no model was refused above; a kind it can't say is a fixed model.
+    let kind = World::model_kind(&file).unwrap_or_default();
     let name = node::model_name(&request.name, &file);
     let pose = node::spawn_pose(&placement(&request.initial_pose.pose));
     let Ok(mut s) = shared.lock() else {
@@ -698,11 +985,13 @@ fn spawn(
     }
     let tell = s.placed.spawn(&name, file, pose, mesh.clone());
     s.announce(tell);
+    s.struck.remove(&name);
     s.changes.push(Change::Place {
         name: name.clone(),
         mesh,
         pose,
         velocity: Velocity::default(),
+        kind: Some(kind),
     });
     SpawnEntity_Response {
         result: sim_result(SimResult::RESULT_OK, ""),
@@ -715,6 +1004,7 @@ fn delete(shared: &Mutex<Shared>, request: &DeleteEntity_Request) -> DeleteEntit
     let result = match shared.lock() {
         Ok(mut s) => {
             if let Some(tell) = s.placed.delete(&request.entity) {
+                s.struck.remove(&request.entity);
                 s.announce(tell);
                 s.changes.push(Change::Remove(request.entity.clone()));
                 sim_result(SimResult::RESULT_OK, "")
@@ -826,6 +1116,10 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
             pose,
             velocity,
         } => {
+            if s.struck.contains(&name) {
+                let why = format!("{name} was touched by the vehicle: it stands where it was hit");
+                return answer(SimResult::RESULT_OPERATION_FAILED, why);
+            }
             // The shape read at spawn: a move at 10 Hz never reads the file again, and only
             // the poses go out (the list only on spawn and delete).
             let (mesh, tell) = match s.placed.place(&name, pose) {
@@ -838,6 +1132,7 @@ fn set_state(shared: &Mutex<Shared>, request: &SetEntityState_Request) -> SetEnt
                 mesh,
                 pose,
                 velocity,
+                kind: None,
             });
         }
     }
@@ -891,12 +1186,68 @@ struct Outputs {
     clock: Publisher<Clock>,
     odom: Publisher<OdometryMsg>,
     truth: Publisher<OdometryMsg>,
+    /// The sprung body, only with body_springs.
+    body: Option<Publisher<OdometryMsg>>,
     imu: Publisher<Imu>,
     navsat: Publisher<NavSatFix>,
     joints: Publisher<JointState>,
     lidar: Option<Publisher<PointCloud2>>,
     radar: Option<Publisher<PointCloud2>>,
+    /// vehicle/sim/contacts: each contact as it starts.
+    contacts: Publisher<ContactMsg>,
+    /// A robot's own frames (publish_tf): its wheels' joints and odom -> its root on tf.
+    robot: Option<RobotFrames>,
     logger: Logger,
+}
+
+/// A robot's frames for its TF tree (robot_state_publisher draws the rest from its URDF).
+struct RobotFrames {
+    /// The URDF's root link, `root_height` m over the ground under it.
+    root: String,
+    root_height: f64,
+    /// Its drive wheels' joints, left then right.
+    wheel_joints: Option<[String; 2]>,
+    track: f64,
+    radius: f64,
+    /// The wheels' angles, and when they were last turned (ns).
+    turns: std::cell::Cell<(WheelTurns, Option<u64>)>,
+    tf: Publisher<TFMessage>,
+}
+
+impl RobotFrames {
+    /// Its wheels' joint states now, turned on since the last ones.
+    fn joints(&self, ns: u64, speed: f64, yaw_rate: f64) -> Option<JointState> {
+        let names = self.wheel_joints.as_ref()?;
+        let (mut turns, last) = self.turns.get();
+        let dt = last.map_or(0.0, |t| ns.saturating_sub(t) as f64 * 1e-9);
+        turns.turn(speed, yaw_rate, self.track, self.radius, dt);
+        self.turns.set((turns, Some(ns)));
+        Some(JointState {
+            header: header(ns, ""),
+            name: names.to_vec(),
+            position: turns.angles.to_vec(),
+            velocity: turns.rates.to_vec(),
+            effort: Vec::new(),
+        })
+    }
+
+    /// odom -> its root link, from the wheels' odometry, lifted to where the root sits.
+    fn odom_tf(&self, ns: u64, o: &Odometry) -> TFMessage {
+        TFMessage {
+            transforms: vec![TransformStamped {
+                header: header(ns, "odom"),
+                child_frame_id: self.root.clone(),
+                transform: Transform {
+                    translation: Vector3 {
+                        x: o.x,
+                        y: o.y,
+                        z: o.z + self.root_height,
+                    },
+                    rotation: quaternion(Rot3::from_rpy(o.roll, o.pitch, o.yaw).quaternion()),
+                },
+            }],
+        }
+    }
 }
 
 impl Outputs {
@@ -905,8 +1256,18 @@ impl Outputs {
         for o in outputs {
             match o {
                 Output::Clock => self.clock.publish(Clock { clock: stamp(ns) })?,
-                Output::Odom(odom) => self.odom.publish(odometry(ns, "odom", &odom))?,
+                Output::Odom(odom) => {
+                    self.odom.publish(odometry(ns, "odom", &odom))?;
+                    if let Some(robot) = &self.robot {
+                        robot.tf.publish(robot.odom_tf(ns, &odom))?;
+                    }
+                }
                 Output::Truth(truth) => self.truth.publish(odometry(ns, "map", &truth))?,
+                Output::Body(body) => {
+                    if let Some(publisher) = &self.body {
+                        publisher.publish(odometry(ns, "map", &body))?;
+                    }
+                }
                 Output::Imu(reading) => self.imu.publish(imu(ns, &reading))?,
                 Output::NavSat(fix) => self.navsat.publish(NavSatFix {
                     header: header(ns, "gps_link"),
@@ -920,7 +1281,15 @@ impl Outputs {
                     ..Default::default()
                 })?,
                 Output::GpsFix(fix) => self.navsat.publish(gps_fix(ns, &fix))?,
-                Output::Joints(j) => self.joints.publish(joints(ns, &j))?,
+                Output::Joints(j) => match &self.robot {
+                    Some(robot) => {
+                        let s = sim.car();
+                        if let Some(states) = robot.joints(ns, s.speed, s.yaw_rate) {
+                            self.joints.publish(states)?;
+                        }
+                    }
+                    None => self.joints.publish(joints(ns, &j))?,
+                },
                 Output::Lidar(scan) => {
                     if let Some(lidar) = &self.lidar {
                         lidar.publish(cloud(ns, "lidar_link", &scan))?;
@@ -931,13 +1300,48 @@ impl Outputs {
                         radar.publish(cloud(ns, "radar_link", &scan))?;
                     }
                 }
-                Output::Hit { x, y } => log_warn!(
-                    &self.logger,
-                    "the car hit something at ({x:.2}, {y:.2}) and stopped"
-                ),
+                Output::Contact(c) => {
+                    let what = match c.kind {
+                        ContactKind::Wall => "stopped at",
+                        ContactKind::Person => "HIT A PERSON:",
+                        ContactKind::Pushed => "pushed",
+                    };
+                    log_warn!(
+                        &self.logger,
+                        "the vehicle {what} {} at ({:.2}, {:.2}), {:.2} m/s",
+                        c.other,
+                        c.x,
+                        c.y,
+                        c.speed
+                    );
+                    self.contacts.publish(contact(ns, &c))?;
+                }
+                // The loop tells the services' side first (`run`).
+                Output::Moved { .. } => {}
             }
         }
         Ok(())
+    }
+}
+
+/// A contact as aav_interfaces' message.
+fn contact(ns: u64, c: &Contact) -> ContactMsg {
+    ContactMsg {
+        header: header(ns, "map"),
+        a: "aav".into(),
+        b: c.other.clone(),
+        kind: match c.kind {
+            ContactKind::Wall => ContactMsg::WALL,
+            ContactKind::Person => ContactMsg::PERSON,
+            ContactKind::Pushed => ContactMsg::PUSHED,
+        },
+        where_: Point {
+            x: c.x,
+            y: c.y,
+            z: 0.0,
+        },
+        speed: c.speed,
+        impulse: c.impulse,
     }
 }
 
@@ -1030,6 +1434,12 @@ fn cloud(ns: u64, frame: &str, scan: &Scan) -> PointCloud2 {
 /// parameter when its handle is dropped.
 struct Params {
     world: ReadOnlyParameter<Arc<str>>,
+    physics: ReadOnlyParameter<Arc<str>>,
+    urdf: ReadOnlyParameter<Arc<str>>,
+    mission: ReadOnlyParameter<Arc<str>>,
+    /// A robot's own TF: odom -> its root link on `tf`, its wheels on `joint_states`.
+    publish_tf: ReadOnlyParameter<bool>,
+    body_springs: ReadOnlyParameter<Arc<str>>,
     models: ReadOnlyParameter<Arc<str>>,
     start_x: ReadOnlyParameter<f64>,
     start_y: ReadOnlyParameter<f64>,
@@ -1073,6 +1483,12 @@ struct Params {
     gps_rate: ReadOnlyParameter<f64>,
     gps_seed: ReadOnlyParameter<i64>,
     gps_noise: ReadOnlyParameter<bool>,
+    /// RavenBody step 4: the lidar's, the radar's and the wheels' components, each with
+    /// `<which>_component` true; `<which>_model.<key>` by full name.
+    ray: Vec<(&'static str, RayParams)>,
+    sensor_model: Vec<(String, ReadOnlyParameter<f64>)>,
+    wheels_component: ReadOnlyParameter<bool>,
+    wheels_seed: ReadOnlyParameter<i64>,
     on_stands: ReadOnlyParameter<bool>,
     speed_wheels: ReadOnlyParameter<Arc<str>>,
     step: ReadOnlyParameter<f64>,
@@ -1083,7 +1499,24 @@ struct Params {
     camera_timeout: ReadOnlyParameter<f64>,
 }
 
+/// A lidar's or the radar's component parameters (`lidar_*`, `radar_*`).
+struct RayParams {
+    component: ReadOnlyParameter<bool>,
+    rate: ReadOnlyParameter<f64>,
+    seed: ReadOnlyParameter<i64>,
+    mount_error_xyz: ReadOnlyParameter<Arc<[f64]>>,
+    mount_error_rpy: ReadOnlyParameter<Arc<[f64]>>,
+}
+
 impl Params {
+    /// A `<which>_model.<key>` number by its full name (0 when not declared).
+    fn sensor_model(&self, name: &str) -> f64 {
+        self.sensor_model
+            .iter()
+            .find(|(key, _)| key == name)
+            .map_or(0.0, |(_, p)| p.get())
+    }
+
     fn declare(node: &Node) -> Result<Self> {
         let number = |name: &str, default: f64| -> Result<ReadOnlyParameter<f64>> {
             Ok(node.declare_parameter(name).default(default).read_only()?)
@@ -1105,6 +1538,11 @@ impl Params {
         };
         Ok(Self {
             world: text("world", "")?,
+            physics: text("physics", "car_model")?,
+            urdf: text("urdf", "")?,
+            mission: text("mission", "")?,
+            publish_tf: flag("publish_tf", false)?,
+            body_springs: text("body_springs", "")?,
             models: text("models", "")?,
             start_x: number("start_x", 0.0)?,
             start_y: number("start_y", 0.0)?,
@@ -1160,6 +1598,43 @@ impl Params {
             gps_rate: number("gps_rate", 5.0)?,
             gps_seed: node.declare_parameter("gps_seed").default(12).read_only()?,
             gps_noise: flag("gps_noise", true)?,
+            ray: [("lidar", 13), ("radar", 15)]
+                .into_iter()
+                .map(|(which, seed)| {
+                    Ok((
+                        which,
+                        RayParams {
+                            component: flag(&format!("{which}_component"), false)?,
+                            rate: number(&format!("{which}_rate"), 10.0)?,
+                            seed: node
+                                .declare_parameter(format!("{which}_seed"))
+                                .default(seed)
+                                .read_only()?,
+                            mount_error_xyz: xyz(&format!("{which}_mount_error_xyz"), [0.0; 3])?,
+                            mount_error_rpy: xyz(&format!("{which}_mount_error_rpy"), [0.0; 3])?,
+                        },
+                    ))
+                })
+                .collect::<Result<_>>()?,
+            sensor_model: ["lidar_model", "radar_model"]
+                .iter()
+                .flat_map(|prefix| {
+                    node::RAY_MODEL_KEYS
+                        .iter()
+                        .map(move |(key, _)| format!("{prefix}.{key}"))
+                })
+                .chain(
+                    node::WHEEL_MODEL_KEYS
+                        .iter()
+                        .map(|(key, _)| format!("wheels_model.{key}")),
+                )
+                .map(|name| Ok((name.clone(), number(&name, 0.0)?)))
+                .collect::<Result<_>>()?,
+            wheels_component: flag("wheels_component", false)?,
+            wheels_seed: node
+                .declare_parameter("wheels_seed")
+                .default(14)
+                .read_only()?,
             on_stands: flag("on_stands", false)?,
             speed_wheels: text("speed_wheels", "rear")?,
             step: number("step", 0.001)?,

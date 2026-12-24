@@ -8,3 +8,6 @@ publish.workspace = true
 
 # No dependencies: no_std, no allocator, no hardware.
 [dependencies]
+
+[lints]
+workspace = true

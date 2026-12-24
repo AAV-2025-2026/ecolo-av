@@ -54,8 +54,8 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            ros/hud/aav_web_views/target
-          key: web-views-${{ hashFiles('ros/hud/aav_web_views/Cargo.lock', 'pixi.lock') }}
+            ros/view/aav_web_views/target
+          key: web-views-${{ hashFiles('ros/view/aav_web_views/Cargo.lock', 'pixi.lock') }}
           restore-keys: web-views-
       - name: Both builds (pixi run web-views)
         run: pixi run --locked web-views
@@ -65,8 +65,8 @@ jobs:
         with:
           path: |
             ~/.cargo/registry
-            ros/hud/aav_web_views/target
-          key: web-views-${{ hashFiles('ros/hud/aav_web_views/Cargo.lock', 'pixi.lock') }}
+            ros/view/aav_web_views/target
+          key: web-views-${{ hashFiles('ros/view/aav_web_views/Cargo.lock', 'pixi.lock') }}
       - name: The build's checks (the size warns, never fails)
         run: pixi run --locked -e webviews python3 -m pytest -q -p no:cacheprovider -W default tools/tests/test_web_views.py
       - name: Chromium for Playwright

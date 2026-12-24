@@ -12,10 +12,13 @@
 #                                   pixi.lock, packed by pixi-pack (every package, offline)
 #   bin/pixi-unpack, bin/pixi       their linux-aarch64 programs, pinned and checksummed
 #   rust-crates.tar.gz              every crate our Rust packages use (cargo vendor)
-#   models/                         the YOLO model files in models/, if any
+#   models/                         the model files in models/, if any (rf-detr-nano.onnx)
+#   onnxruntime/                    the Jetson ONNX Runtime (TensorRT and CUDA), if built:
+#                                   onnxruntime-*.tar.gz from vendor/car-kit-cache/
+#                                   onnxruntime-jetson/ (docs/onnx.md says how to build it)
 #   maps/                           what the HUD and the map window draw, if made here: the
 #                                   street map, the places, the campus's roads and its lots
-#                                   (pixi run get street-map, get places, get carla-osm;
+#                                   (pixi run get street-map, get places, get campus-osm;
 #                                   pixi run campus)
 #   car_install.sh, car_setup.sh, README.md, KIT.txt, SHA256SUMS
 #
@@ -68,6 +71,12 @@ T0=$(date +%s)
 if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
   echo "WARNING: uncommitted changes aren't in the kit: only commits are" >&2
 fi
+# Only a folder that is absent, empty, or an old kit (its KIT.txt) is replaced: a typo such as
+# `tools/car_kit.sh ~/Documents` must never delete it (audit 23 Dec).
+if [[ -e "$OUT" && ! -f "$OUT/KIT.txt" && -n "$(ls -A "$OUT" 2>/dev/null)" ]]; then
+  echo "refused: $OUT is not empty and isn't a car kit (no KIT.txt); pick another folder" >&2
+  exit 1
+fi
 rm -rf "$OUT"
 mkdir -p "$OUT/bin"
 
@@ -102,9 +111,17 @@ for lock in $(git ls-files 'ros/*Cargo.lock'); do
 done
 crates=$(mktemp -d)
 trap 'rm -rf "$crates"' EXIT
-cargo vendor --locked --versioned-dirs --quiet "$@" "$crates/vendor" > /dev/null
+# cargo vendor prints the sources it replaced: crates.io, and the git one rclrs comes
+# from while it is patched (each ROS workspace's Cargo.toml; docs/languages.md).
+# car_install.sh writes them into the car's cargo config: the car builds it offline.
+# (--quiet would leave that list out too: cargo's progress goes to a log instead.)
+if ! cargo vendor --locked --versioned-dirs "$@" "$crates/vendor" > "$crates/sources.toml" \
+    2> "$crates/vendor.log"; then
+  cat "$crates/vendor.log" >&2
+  exit 1
+fi
 echo "$(ls "$crates/vendor" | wc -l | tr -d ' ') crates"
-tar -czf "$OUT/rust-crates.tar.gz" -C "$crates" vendor
+tar -czf "$OUT/rust-crates.tar.gz" -C "$crates" vendor sources.toml
 
 step "Models"
 n=0
@@ -115,17 +132,36 @@ for m in models/*; do
   esac
   [[ -e "$m" ]] || continue
   mkdir -p "$OUT/models"
-  # A trial's folder (diffusion): its models, not what trained them (4 GB on 10 Dec).
-  tar -cf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
+  # A model's folder: its models, not the data that trained them (4 GB on 10 Dec).
+  # -h: a linked model (a worktree's) goes in as the file, not the link.
+  tar -chf - --exclude '*.cache' --exclude 'data' --exclude 'data_*' --exclude 'dataset.npz' "$m" \
     | tar -xf - -C "$OUT"
   echo "  $m"
   n=$((n + 1))
 done
 [[ $n -gt 0 ]] || echo "  none in models/ (pixi run get models downloads the stock one)"
 
+step "The detector's ONNX Runtime for the Orin (TensorRT, CUDA; docs/onnx.md)"
+# No downloadable build for JetPack 7.2 yet (17 Dec): it is built on the Orin once, and
+# its tarball (lib/libonnxruntime.so and its provider libraries) kept here. Without it
+# the Orin's detector is skipped at launch, with a warning; the rest of the car runs.
+ort=$(ls "$CACHE"/onnxruntime-jetson/onnxruntime-*.tar.gz 2>/dev/null | tail -n 1 || true)
+if [[ -n "$ort" ]]; then
+  if tar -tzf "$ort" | grep -q '^\(\./\)\{0,1\}lib/libonnxruntime\.so'; then
+    mkdir -p "$OUT/onnxruntime"
+    cp "$ort" "$OUT/onnxruntime/"
+    echo "  $(basename "$ort")"
+  else
+    echo "  WARNING: $ort has no lib/libonnxruntime.so: left out" >&2
+  fi
+else
+  echo "  NOTE: none in $CACHE/onnxruntime-jetson/: the Orin's detector won't start"
+  echo "        (build it on the Orin: docs/onnx.md, \"ONNX Runtime on the Orin\")"
+fi
+
 step "The HUD's and the map window's offline files (docs/car-screens.md)"
 for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
-         maps/campus/lanes.yaml maps/campus/place.yaml maps/carla/carleton.osm; do
+         maps/campus/lanes.yaml maps/campus/place.yaml maps/osm/carleton.osm; do
   if [[ -f "$m" ]]; then
     mkdir -p "$OUT/$(dirname "$m")"
     cp "$m" "$OUT/$m"
@@ -135,7 +171,7 @@ for m in maps/streets/ottawa.pmtiles maps/places/ottawa.db \
       maps/streets/*) how="pixi run get street-map" ;;
       maps/places/*) how="pixi run get places" ;;
       maps/campus/*) how="pixi run campus" ;;
-      *) how="pixi run get carla-osm" ;;
+      *) how="pixi run get campus-osm" ;;
     esac
     echo "  NOTE: no $m ($how): the screens start without it, and show less"
   fi

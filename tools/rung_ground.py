@@ -33,15 +33,13 @@ from __future__ import annotations
 
 import math
 import os
-import sys
+
+import painted as pt
+import people_measures as pm
+import rung_answer as ra
+import rung_measures as rm
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(ROOT, 'tools'))
-
-import painted as pt  # noqa: E402
-import people_measures as pm  # noqa: E402
-import rung_answer as ra  # noqa: E402
-import rung_measures as rm  # noqa: E402
 
 # The steps a whole run of each rung has, by name.
 EXPECTED = {'speed': ('speed-up', 'brake'), 'straight': ('hold', 'straight'),
@@ -450,7 +448,7 @@ def case_graph(case, v, points):
         g['missing'] = f'{ra.NOT_MEASURED}: no truth of the car came'
         return g
     t0 = case.get('placed', track[0][0])
-    caps = [(t, cap) for t, _, _, cap, _ in case.get('states', []) if rm.finite(cap)]
+    caps = [(t, cap) for t, _, _, cap, *_ in case.get('states', []) if rm.finite(cap)]
     lines(g, [r[0] - t0 for r in track], [c if c > 0 else 0.0 for _, c in caps],
           [abs(r[4]) for r in track], points, asked_t=[t - t0 for t, _ in caps])
     tr = v.tracking

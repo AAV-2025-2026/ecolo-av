@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 
 use super::*;
 
-fn road(middle: &str) -> String {
+pub(crate) fn road(middle: &str) -> String {
     let node = |id: i64, x: f64, y: f64| {
         format!(
             r#"<node id="{id}" lat="0" lon="0"><tag k="local_x" v="{x}"/><tag k="local_y" v="{y}"/></node>"#
@@ -104,6 +104,22 @@ fn lanes_follow_and_sit_beside_each_other() {
     assert!(m.following(102).is_empty());
     assert_eq!(m.beside(101), &[201]);
     assert_eq!(m.beside(202), &[102]);
+}
+
+#[test]
+fn a_lane_left_out_is_gone_from_the_graph_and_the_index() {
+    let m = map("dashed").retain(|l| l.id != 202);
+    assert_eq!(m.lanelets().count(), 3);
+    assert!(m.lanelet(202).is_none());
+    assert!(m.following(201).is_empty());
+    assert!(m.beside(102).is_empty());
+    assert_eq!(m.route(101, 202), None);
+    // Nearest to a point on 202 is now a lane still there.
+    assert_ne!(m.nearest(30.0, 4.5), Some(202));
+    assert!(m
+        .places_near(30.0, 4.5, 5.0)
+        .iter()
+        .all(|p| p.lanelet != 202));
 }
 
 #[test]

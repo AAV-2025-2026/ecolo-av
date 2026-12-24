@@ -95,7 +95,7 @@ each section.
 | **A small car at low speed** | ego's top speed is 1.0 m/s to start; the campus tours run at 2.5 m/s. Simple models are enough at that speed |
 | **Our own code, mostly Rust** | Ben, 14 Nov: "We want to run everythign ourselves in rust and/or python"; 16 Nov: "I trust rust more then python" |
 | **Ideas from the big projects, not their code** | we learn their designs and credit them ([Acknowledgements](acknowledgements.md)) |
-| **Learned parts only behind a guard** | the diffusion planner's paths pass eight checks, or the lattice's path is used |
+| **Learned parts only behind a guard** | a model's answer must pass plain checks, or a classic part's answer is used |
 
 ## 2. Our stack in one picture
 
@@ -119,8 +119,8 @@ The **default** in each box (`stack:=ours`). Challengers in brackets.
     │
     ▼
  PLANNING       route: Valhalla / campus road graph ─▶ path: the lane's centre
-                (the lattice off the lane map) ─▶ motion: mppi_lag, calm
-                [Hybrid-A* · smooth moves · Lanelet2 routing · diffusion · mpc_lag]
+                (the lattice off the lane map) ─▶ motion: mppi, calm
+                [Hybrid-A* · smooth moves · Lanelet2 routing · mpc]
     │
     ▼
  BEHAVIOUR      the behaviour planner: slow, stop, wait, go (the stopping law)
@@ -213,7 +213,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Weaknesses** | needs a lidar map of each place; `car.launch.py` refuses it until the real lot has one |
 | **Status** | **Challenger**, being merged (TODO 210). Untested on the car |
 
-### AMCL: stock (`nav2_amcl`) and ours (`aav_amcl_rs`)
+### AMCL: stock (`nav2_amcl`) and ours (`aav_amcl`)
 
 | | |
 |---|---|
@@ -232,12 +232,12 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 |---|---|
 | **What it is** | lines up each lidar scan with the last few: "how far did I move", with no map |
 | **Main goal** | a third measure of motion beside the wheels and the IMU |
-| **What it adds** | catches slipping wheels; its twist (never its pose) can feed `ekf_local` (`pose:=kiss_ekf`) |
+| **What it adds** | catches slipping wheels; its twist (never its pose) could feed `ekf_local` (`pose:=kiss_ekf`, removed 13 Dec) |
 | **From** | I. Vizzo et al., RA-L 2023 (PRBonn), MIT. We run it as it is |
 | **What we found** | Gazebo's lot, 30 Oct: 0.04 m drift per 100 m, against the wheels and IMU's 0.33; about 1 ms a scan. Into `ekf_local`: **no clear win** (0.30-1.27 against 0.44-1.91 m per 100 m; the Mac's load moved it more) |
 | **Strengths** | cheap; no map; little drift |
 | **Weaknesses** | Gazebo flatters it (perfect wheels, walls everywhere); needs its own Python environment |
-| **Status** | **Challenger** (`kiss_ekf`); skipped in the 16 Nov league |
+| **Status** | **Removed 13 Dec**: never ran in the 2 Dec league (it needed its own environment); tag `save/kiss-ekf-2026-12-13`. KISS-SLAM keeps KISS-ICP for `map-drive` |
 
 ### KISS-SLAM: maps from drives (`pixi run map-drive`)
 
@@ -252,7 +252,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Weaknesses** | no build for the Orin; loop closures need features; untested on a real drive |
 | **Status** | **In use** as an offline tool (testing plan phase D). Untested on the car |
 
-### The lane pose (`aav_lane_pose`, `pose:=ekf_lane`)
+### The lane pose (`aav_lane_pose_py`, `pose:=ekf_lane`)
 
 | | |
 |---|---|
@@ -273,7 +273,7 @@ The full story: [Maps and position](maps-and-position.md), [Learn: localization]
 | **Transformer MCL** | a transformer helps the particle filter | not checked | needs training data from real maps first |
 | **OverlapNet** | "have I been here before?" from a scan | MIT | for loop closure and getting un-lost; after real maps |
 | **Scan Context** | a place's fingerprint from one scan | not checked | the same |
-| **Kinematic-ICP** (PRBonn, 2025) | KISS-ICP that knows the car can't slide sideways, with the wheels | MIT | the next `kiss_ekf` challenger (TODO 216) |
+| **Kinematic-ICP** (PRBonn, 2025) | KISS-ICP that knows the car can't slide sideways, with the wheels | MIT | ported as `kinematic_ekf` (TODO 216): no gain over the EKF on 2 Dec, removed 13 Dec (`save/kinematic-ekf-2026-12-13`) |
 | **small_gicp**; **GenZ-ICP** | fast GICP on many cores; ICP that mixes planes and points on long roads | MIT | yardsticks for NDT |
 
 ## 4. Perception: what is around me?
@@ -307,7 +307,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | sees signs later; AGPL-3.0 |
 | **Status** | **Challenger** (`detector:=yolo`). YOLO26: **studied**, brings nothing here |
 
-### ONNX from Rust (`aav_detector_rs`)
+### ONNX from Rust (`aav_detector`)
 
 | | |
 |---|---|
@@ -333,7 +333,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | **blind to kerbs** (everything under 0.3 m is "road") |
 | **Status** | **Default**, Rust since 17 Nov |
 
-### Lidar cubes over the fitted road (`aav_voxels`)
+### Lidar cubes over the fitted road (`aav_voxels_py`)
 
 | | |
 |---|---|
@@ -346,7 +346,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | more work a scan; the leaning car untested (Gazebo can't lean) |
 | **Status** | **Challenger** for the costmap (`voxels:=true`); its Rust node runs the kerbs and the things |
 
-### The kerb step finder (`aav_voxels_rs` `steps.rs`)
+### The kerb step finder (`aav_voxels` `steps.rs`)
 
 | | |
 |---|---|
@@ -372,7 +372,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | a few points per object; no tracking by itself |
 | **Status** | **In use** wherever the radar runs |
 
-### The things tracker (`aav_things_rs`)
+### The things tracker (`aav_things`)
 
 | | |
 |---|---|
@@ -385,7 +385,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 | **Weaknesses** | one motion model for everything; the camera calibration is needed on the car (Q22) |
 | **Status** | **Default** in `stack:=ours` (with the behaviour planner). Studied for it: Fast-Poly, OC-SORT (below) |
 
-### The lane finder (`aav_lane_finder_rs`)
+### The lane finder (`aav_lane_finder`)
 
 | | |
 |---|---|
@@ -402,7 +402,7 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 
 | Idea | What it is | Licence | Fit |
 |---|---|---|---|
-| **Patchwork++** (S. Lee et al., IROS 2022) | finds the ground ring by ring | BSD-2-Clause | its lesson used (find the ground locally); a port is TODO 215 |
+| **Patchwork++** (S. Lee et al., IROS 2022) | finds the ground ring by ring | BSD-2-Clause | its lesson used (find the ground locally); our port (TODO 215) swayed more and was removed 13 Dec (`save/patchwork-2026-12-13`) |
 | **Fast-Poly / Poly-MOT** | a motion model per kind (bicycle for a car) | MIT | for the things tracker (TODO 217) |
 | **OC-SORT** (CVPR 2023) | a thing lost then found re-fits its speed | MIT | the same |
 | **MapMOS** (PRBonn) | moving points against the map, a network | MIT | later |
@@ -411,12 +411,12 @@ The full story: [Perception](perception.md), [Model comparison](model-comparison
 
 Three levels (Ben, 14 Nov): "Zoomed out is routes, middle is how we get from cube to cube
 and finally close up is obstical avoidance". The full story: [Costmaps](costmaps.md),
-[Our own planner](own-planner.md), [Controllers](controllers.md), [MPPI with lag](mppi-lag.md),
+[Our own planner](own-planner.md), [Controllers](controllers.md), [MPPI with lag](mppi.md),
 [Routes](routes.md), [How the car stops](stopping.md).
 
 ```text
  route (streets, lanes) ─▶ path (the line to the goal) ─▶ motion (follow it, 20 times a second)
-       Valhalla               lane centre / lattice          mppi_lag
+       Valhalla               lane centre / lattice          mppi
 ```
 
 ### The costmap (`aav_costmap`, Rust)
@@ -457,7 +457,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | streets, not lanes; only a suggestion: the navigator still plans every step |
 | **Status** | **In use**, on request. Untested on the car |
 
-### The State Lattice (`aav_planner`, `path:=lattice_rs`)
+### The State Lattice (`aav_planner`, `path:=lattice`)
 
 | | |
 |---|---|
@@ -467,9 +467,9 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | Gazebo, 30 Oct, reversing on: every leg, **29 s quicker** a lot tour than Hybrid-A*. Ours: 12 of 12 legs, 3-5 ms a plan. League: on University Drive it leaves the lane (over the centre line 58 %) |
 | **Strengths** | fast; never tighter than full lock |
 | **Weaknesses** | knows no lanes; only as good as its primitives |
-| **Status** | **Car champion**. In `stack:=ours` it plans off the lane map, with its smoother pulling harder (`lattice_rs_strong`) |
+| **Status** | **Car champion**. In `stack:=ours` it plans off the lane map, with its smoother pulling harder (`plan_smoothing:=strong`) |
 
-### Hybrid-A* (`path:=hybrid_rs`)
+### Hybrid-A* (`path:=hybrid`)
 
 | | |
 |---|---|
@@ -481,17 +481,17 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **Weaknesses** | slower; the wrong lane on roads |
 | **Status** | **Challenger** (TODO 178) |
 
-### Smooth lattice moves (`path:=lattice_rs_smooth`)
+### Smooth lattice moves (removed 13 Dec)
 
 | | |
 |---|---|
 | **What it is** | lattice moves whose curvature ramps no faster than the steering turns (clothoids), straight at both ends |
 | **Main goal** | no curvature jumps for the follower to guess |
-| **From** | T. Fraichard, A. Scheuer, IEEE T-RO 2004; our generator (`tools/lattice_smooth.py`) |
-| **What we found** | offline: the worst curvature change 0.38-0.54 → 0.27-0.30 1/m². Followed by `mppi_lag`: no better (off the path 0.077 against 0.067 m mean), 20 s slower |
+| **From** | T. Fraichard, A. Scheuer, IEEE T-RO 2004; our generator (removed 13 Dec) |
+| **What we found** | offline: the worst curvature change 0.38-0.54 → 0.27-0.30 1/m². Followed by `mppi`: no better (off the path 0.077 against 0.067 m mean), 20 s slower |
 | **Strengths** | paths the steering can follow exactly |
 | **Weaknesses** | longer paths; no gain shown yet |
-| **Status** | **Challenger**, tried with no win (TODO 177: score again) |
+| **Status** | **Removed 13 Dec**: University sway 0.114 against 0.057 (2 Dec); tag `save/lattice-strong-smooth-2026-12-13` |
 
 ### The lane's centre (`path:=lane`, with passing)
 
@@ -503,9 +503,9 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | University Drive, 3 clean runs: over the centre line **0 %** (61 % before); sway 0.055 against 0.087 m/s²; 0.10 m off the lane's centre. A parked box: over the line 5-5.5 s, against 34-36 s for the lattice |
 | **Strengths** | the only path that keeps right |
 | **Weaknesses** | needs a lane map; its corners are circle arcs, so curvature jumps (TODO 211: clothoids) |
-| **Status** | **Default** in `stack:=ours` since 16 Nov. Car champion: `lattice_rs` |
+| **Status** | **Default** in `stack:=ours` since 16 Nov. Car champion: `lattice` |
 
-### Lanelet2 routing (`path:=lane_lanelet2`)
+### Lanelet2 routing (`lane_graph:=lanelet2`)
 
 | | |
 |---|---|
@@ -515,7 +515,7 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What we found** | every leg of the campus and University Drive, but slower: campus 717 s against 533-562 s |
 | **Strengths** | a standard map format; lane changes and stop lines |
 | **Weaknesses** | slower routes today |
-| **Status** | **Challenger** |
+| **Status** | **Out of the league 13 Dec** (6/7 legs, University sway 0.100 against 0.057, 2 Dec; tag `save/lane-lanelet2-2026-12-13`); the switch stays for the map tiles' lanes |
 
 ### The diffusion planner (`planner:=diffusion`)
 
@@ -524,18 +524,18 @@ and finally close up is obstical avoidance". The full story: [Costmaps](costmaps
 | **What it is** | a small flow-matching model (3.9 M weights) draws 16 paths; a guard checks each against eight rules; the cheapest that passes is the plan, else the lattice's |
 | **Main goal** | try a learned planner safely |
 | **What it adds** | our first learned part, behind a guard |
-| **From** | flow matching and diffusion planners (papers in `aav_diffusion_planner/PROVENANCE.md`); trained on our lattice's and Hybrid-A*'s paths |
+| **From** | flow matching and diffusion planners (papers in [Acknowledgements](acknowledgements.md)); trained on our lattice's and Hybrid-A*'s paths |
 | **What we found** | Ravensim's lot, 8 Nov, 3 runs: **88 %** of plans from the model; 171-175 s a tour against the lattice's 180-185; never tighter than full lock. A plan on a Mac CPU: 95 ms mean, 141 ms at the 95th percentile; the Orin's budget is 100 ms, so it needs the GPU |
 | **Strengths** | quicker tours; the guard makes it safe to try |
 | **Weaknesses** | copies the lattice, so at best equals it; needs a GPU; not scored in the 16 Nov league |
-| **Status** | **Challenger**. On the car only behind `diffusion_trial:=true`, at 0.5 m/s |
+| **Status** | **Removed 13 Dec**: it never beat the base (2 Dec league: every leg, sway 0.020 lot / 0.081 University against 0.021 / 0.057); tag `save/diffusion-2026-12-13` |
 
 ### Retired planners: Smac 2D, NavFn, Theta* (Nav2)
 
 They ignore the turning circle: in Gazebo (29 Oct) Smac 2D planned a U-turn as a straight
 line back, as if the car could spin. The car refused them; **retired** with Nav2 on 17 Nov.
 
-### MPPI that knows the lag (`aav_mppi_lag`, `steer:=mppi_lag_calm`)
+### MPPI that knows the lag (`aav_mppi`, `steer:=mppi`)
 
 | | |
 |---|---|
@@ -543,12 +543,12 @@ line back, as if the car could spin. The car refused them; **retired** with Nav2
 | **Main goal** | follow the path and avoid what the costmap sees |
 | **What it adds** | the car's actuator lags in its model (Ben, 7 Nov: "have the algorithms know about lag") |
 | **From** | G. Williams et al., J. Guidance, Control, and Dynamics 2017; Nav2's MPPI (Apache-2.0), ported to Rust with our lag model |
-| **What we found** | predicts the car 70 times better (8 mm over 2.8 s, against 0.56 m). 1.7 ms a tick on an M4 Max. League: every leg of every tour. The calm version (slow map corrections, a steering cost) swayed 0.063 on University Drive; plain `mppi_lag` 0.144 |
+| **What we found** | predicts the car 70 times better (8 mm over 2.8 s, against 0.56 m). 1.7 ms a tick on an M4 Max. League: every leg of every tour. The calm version (slow map corrections, a steering cost) swayed 0.063 on University Drive; plain `mppi` 0.144 |
 | **Strengths** | avoids obstacles; reverses; knows the lag |
 | **Weaknesses** | heavy: twice Nav2's MPPI's CPU; many settings; Orin timing not measured |
-| **Status** | **Default** (`mppi_lag_1k` since 20 Nov: `mppi_lag_calm` with 1,000 samples, no column worse in stage 2, half the work). Car champion: `mppi_lag` |
+| **Status** | **Default** (since 20 Nov the calm MPPI with 1,000 samples, no column worse in stage 2, half the work; its own settings since 13 Dec). Car champion: `mppi` |
 
-### The lag-aware MPC (`mpc_lag`, Python; `mpc_lag_rs`, Rust)
+### The lag-aware MPC (`mpc_lag`, Python; `mpc`, Rust)
 
 | | |
 |---|---|
@@ -585,7 +585,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 |---|---|---|
 | **From** | Nav2 (Apache-2.0) | S. Macenski et al., Autonomous Robots 2023 |
 | **What we found** (league, 16 Nov) | University Drive 3 of 6 legs: stuck, "the car doesn't fit at the start" | 42 sway changes per 100 m on the lot |
-| **Why retired** | ported as `mppi_lag`; Nav2 deleted 17 Nov | swings; Nav2 deleted |
+| **Why retired** | ported as `mppi`; Nav2 deleted 17 Nov | swings; Nav2 deleted |
 
 ### Retired: the lane followers (19 Nov)
 
@@ -605,7 +605,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 | **Strengths** | no goal sender had to change; the smoother knows the car can't turn on the spot |
 | **Status** | **Default** |
 
-### The behaviour planner and the stopping law (`aav_behaviour_rs`)
+### The behaviour planner and the stopping law (`aav_behaviour`)
 
 | | |
 |---|---|
@@ -623,7 +623,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 | Idea | Licence | Fit |
 |---|---|---|
 | **Smooth MPPI / KMPPI** (`pytorch_mppi`, UM ARM Lab) | MIT | sample the steering's change, so commands come out smooth (TODO 212) |
-| **Autoware's MPC lateral controller** | Apache-2.0 | a steering-rate cost and reverse for `mpc_lag_rs` (TODO 213) |
+| **Autoware's MPC lateral controller** | Apache-2.0 | a steering-rate cost and reverse for `mpc` (TODO 213) |
 | **Apollo's piecewise-jerk path** (Zhang et al., IV 2020) | Apache-2.0 | a QP along the lane: smooth corners and passes (TODO 211, 214) |
 | **Autoware's static obstacle avoidance**; **path optimizer** | Apache-2.0 | the pass's length from a jerk limit; a drivable path before the follower |
 | **Vector Pursuit** (Black Coffee Robotics) | Apache-2.0 | a follower yardstick |
@@ -635,7 +635,7 @@ Pure pursuit, Stanley and LQR: removed 26 Nov (Ben), tag
 The full story: [Controllers](controllers.md), [Car model](car-model.md),
 [Learn: control](learn-control.md), [The car as a linear model](vehicle-model.md).
 
-### ego, the virtual car (`aav_ego_rs`)
+### ego, the virtual car (`aav_ego`)
 
 | | |
 |---|---|
@@ -712,13 +712,13 @@ The full story: [How it fits, section 7](how-it-fits.md#7-safety-layers),
 
 ## 8. Simulators
 
-The full story: [Ravensim](own-simulator.md), [CARLA](carla.md),
+The full story: [Ravensim](own-simulator.md),
 [Gazebo, as it was](history/gazebo-as-it-was.md).
 
 | Simulator | What it is | From, licence | What we found | Status |
 |---|---|---|---|---|
 | **Gazebo** | Open Robotics' 3D simulator | Apache-2.0 | ran our trials until Ravensim took over (8 Nov); on a loaded Mac its sensors went stale | **Retired** 16 Nov; its sensor numbers live on in Ravensim |
-| **CARLA** | photo-real towns on Unreal Engine | MIT | the adapter is built and tested without a server; never run against one (no Mac version) | **Kept**, untested: needs the NVIDIA computer |
+| **CARLA** | photo-real towns on Unreal Engine | MIT | the adapter is built and tested without a server; never run against one (no Mac version) | **Dropped** 17 Dec: never run |
 | **Ravensim** | our own, in Rust: the worlds, the car, lidar, radar, IMU, GPS, wheels, cameras (Bevy) | ours | the default since 8 Nov; a seed repeats every sensor; the shared car model inside; runs on a Mac or Linux | **Default**, the only simulator |
 | Turtlesim, bench mode | stand-ins for the whole command path and the hardware | ROS's turtlesim; ours | the first check on any laptop | **In use** |
 
@@ -747,7 +747,7 @@ team ([TODO](../TODO.md)).
 | Costmap | ours, in 64 m chunks | the same cells as Nav2's, a third of the memory |
 | Route | Valhalla; the campus road graph | the only router that installs everywhere with no compiling |
 | Path | the lane's centre (the lattice off the map) | the only path that keeps right: 0 % over the centre line |
-| Motion | `mppi_lag`, calm | every leg of every tour, reversing; the calmest that reverses |
+| Motion | `mppi`, calm | every leg of every tour, reversing; the calmest that reverses |
 | Rules | the behaviour planner | slows before stops; less sway with it than without |
 | Control | ego and the PI speed loop | the other loops tied, swayed or were slower |
 | Safety | every lock above | never swapped (`CLAUDE.md`) |

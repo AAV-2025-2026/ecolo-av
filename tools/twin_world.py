@@ -4,7 +4,7 @@ A Ravensim world from a labelled map: the campus twin (TODO 253, phase G).
 
     pixi run twin-world bags/<drive>/map               maps/twins/<drive>/twin.sdf
     pixi run twin-world maps/<area> --out maps/twins/lot [--keep-parked] [--min-share 0.5]
-    pixi run sim world:=maps/twins/lot/twin.sdf        drive in it
+    pixi run virtualcar world:=maps/twins/lot/twin.sdf        drive in it
 
 The map folder's labels.yaml (label-drive's, fixed by a person in map-edit) says what is
 where; its NDT points say how tall. Into the world go, on a flat lot:
@@ -34,14 +34,12 @@ import argparse
 import math
 from pathlib import Path
 import shutil
-import sys
 
+import label_core as lc
 import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-import label_core as lc  # noqa: E402, I100
 
 POLE_SIDE = 0.15        # m: a post's square
 DEFAULT_TOP = {'building': 6.0, 'tree': 6.0, 'pole': 3.0, 'other': 1.5, 'parked_car': 1.5}
@@ -148,7 +146,7 @@ def ground(meshes, bounds):
                  [(-far, y1), (far, y1), (far, far), (-far, far)],
                  [(-far, y0), (x0, y0), (x0, y1), (-far, y1)],
                  [(x1, y0), (far, y0), (far, y1), (x1, y1)]):
-        meshes['grass'].flat(ring, -0.03, tile=6.0)
+        meshes['grass'].flat(ring, cw.LOT_Z, tile=6.0)
 
 
 def start_pose(map_dir):

@@ -36,7 +36,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
-sys.path.insert(0, os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'))
+sys.path.insert(0, os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'))
 
 import step_response as sr  # noqa: E402
 import yaml  # noqa: E402

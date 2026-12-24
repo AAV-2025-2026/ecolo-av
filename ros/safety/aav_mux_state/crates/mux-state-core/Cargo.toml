@@ -1,0 +1,17 @@
+[package]
+name = "mux-state-core"
+description = "Who is driving: twist_mux's choice worked out from its own config, the inputs and the locks (no ROS)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# twist_mux's parameter files (aav_command_mux config/*.yaml), as the HUD reads its own.
+serde-saphyr = "3"
+# Untyped YAML (a document read before its shape is known) lands in serde_json's Value.
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

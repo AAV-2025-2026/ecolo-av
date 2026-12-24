@@ -36,7 +36,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for path in (os.path.join(ROOT, 'tools'),
-             os.path.join(ROOT, 'ros', 'drivers', 'aav_actuator_tests'),
+             os.path.join(ROOT, 'ros', 'inputs', 'aav_actuator_tests'),
              os.path.join(ROOT, 'ros', 'bringup', 'aav_description')):
     if path not in sys.path:
         sys.path.insert(0, path)

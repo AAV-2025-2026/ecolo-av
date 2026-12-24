@@ -183,6 +183,8 @@ on the Orin and the Motor Pi it is untested.
 
 ## Moving the Orin to JetPack 7.2
 
+The runbook, with NVIDIA's 7.2 versions and the roll-back: [Car-computer upgrade](car-computer-upgrade.md).
+
 It's a reflash, not an upgrade:
 1. **Back up** `/home/aavjetson` and every workspace first. It holds the only copy of the
    2025-26 YOLO detector and camera/LiDAR setup. Better still, take a full image with

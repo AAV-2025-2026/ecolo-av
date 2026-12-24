@@ -40,7 +40,7 @@ deeper on two parts of this page.
 
 | Device | Wire | Driver (ours or stock) | Topic it makes | Who reads it | Status |
 |---|---|---|---|---|---|
-| Front cameras L and R | ribbon, both on one Pi 5 | MediaMTX on the Pi streams H.264; on the Orin, `aav_camera_stream` decodes each, with RF-DETR inside | `/perception/detections` (no raw pictures on the network) | stop-sign watcher, sensor watchdog | ✅ on a Mac; ❌ car |
+| Front cameras L and R | ribbon, both on one Pi 5 | MediaMTX on the Pi streams H.264; on the Orin, `aav_camera_stream` decodes each and the detector (`aav_detector`) reads both | `/perception/detections` (no raw pictures on the network) | stop-sign watcher, sensor watchdog | ✅ on a Mac; ❌ car |
 | mmWave radar (TI) | USB | `aav_radar_ti` (inherited) | `/sensors/radar/points` | radar clusters, the local costmap, the stop zone | ✅ bench, simulator; ❌ car |
 | Lidar (roof Velodyne VLP-16) | Ethernet | the stock `velodyne` driver, on by default on the car | `/sensors/lidar/points` | the costmap, the stop zone | ✅ simulator, bench, a pretend VLP-16; ❌ the real lidar |
 | IMU (Yahboom) | USB | `aav_imu_yahboom` (Rust) + Madgwick filter | `/sensors/imu/data` | both EKFs | ✅ simulator; ❌ car |
@@ -102,7 +102,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 |---|---|---|
 | 1 | Join the car's WiFi | |
 | 2 | `pixi run doctor` | checks the domain ID, discovery and firewall, and says what to fix |
-| 3 | Make sure `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` | `pixi run sim` and friends use LOCALHOST on purpose, so a laptop's simulator never meets the car |
+| 3 | Make sure `ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET` | `pixi run virtualcar` and friends use LOCALHOST on purpose, so a laptop's simulator never meets the car |
 | 4 | Watch: the Orin's web page (port 8780), `pixi run screens --car` | |
 
 ### What stops it
@@ -111,7 +111,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 |---|---|---|
 | Kar-Tech wireless e-stop, kill switch | hardware | power: overrides everything |
 | HUD button, `pixi run estop` | `/safety/estop` = true | the mux blocks every driver; the backend stops |
-| The computer freezes | ego's 50 Hz stops | the board's timeout brakes: 100 ms in the Rust firmware (the spine, and the Rust ESP32: proven in QEMU, not yet flashed). Today's C++ ESP32 has none (team-todo.md B2) |
+| The computer freezes | ego's 50 Hz stops | the board's timeout brakes: 100 ms in the Rust firmware (the spine, and the Rust ESP32: proven in QEMU; on the car since 28 Nov, with frame version 2 or more). The 2025-26 C++ had none (team-todo.md B2) |
 | An obstacle | the stop zone (`aav_stop_zone`) | navigation's command, before the mux |
 | The person drives | any higher-priority driver | the mux picks them over navigation |
 
@@ -122,9 +122,8 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 | 1. Unit tests | `tools/test.sh` (`pixi run test` adds the ROS tests) | no ROS | maths, CAN frames, firmware logic |
 | 2. Turtle | `pixi run turtle` | a 2D turtle as the car | drivers, mux, ego, scripted drive |
 | 3. Bench | `pixi run bench`, `pixi run bench-check` | pretend sensors, the real CAN frames, the spine's own logic | the car's software path, e-stops, navigation, stop sign |
-| 4. Simulator | `pixi run sim world:=road` (or `world:=test_lot`), every sensor on: Ravensim, our own simulator | a 3D world, every sensor | localization, navigation, perception, A to B |
+| 4. Simulator | `pixi run virtualcar world:=road` (or `world:=test_lot`), every sensor on: Ravensim, our own simulator | a 3D world, every sensor | localization, navigation, perception, A to B |
 | 5. Replay | `ros2 bag play` | a recorded drive | tuning the EKFs against real data |
-| 6. CARLA | adapter ready, untested | photoreal towns, Carleton's streets | needs the NVIDIA computer (Q31; docs/carla.md) |
 | 7. Car on stands | `pixi run car orin` + `motor_pi` | the real boards, wheels in the air | signs, limits, the drive path |
 | 8. Car | the same, on the ground | everything | with a safety driver |
 
@@ -132,7 +131,7 @@ A part that can't run there (no device, no model file, no PyTorch) is **skipped 
 
 | I want to | Start at |
 |---|---|
-| see the whole thing move | `pixi run sim world:=road`, then `pixi run keyboard --sim` |
+| see the whole thing move | `pixi run virtualcar world:=road`, then `pixi run keyboard --sim` |
 | check that a change broke nothing | `pixi run test`, then `pixi run bench-check` |
 | try a new driver | the turtle |
 | try perception | `pixi run -e ml sim-check --perception` |

@@ -10,13 +10,13 @@ The planner searches the grid for a path the car can drive. The path follower fo
 path and slows down near high-cost cells. Our costmap (`aav_costmap`, Rust) builds the grids
 from layers: Nav2's `nav2_costmap_2d` layers, ported ([Our own costmap](own-costmap.md);
 Nav2 itself went on 17 Nov: [as it was](history/nav2-as-it-was.md)). The settings are in
-`ros/drivers/aav_navigation/config/nav2.yaml`, in Nav2's layout.
+`ros/plan/aav_navigation/config/nav2.yaml`, in Nav2's layout.
 
 ## The two costmaps
 
 | | Local costmap | Global costmap |
 |---|---|---|
-| Used by | the path follower (`mppi_lag`), each step | the planner (the State Lattice, or Hybrid-A*), once per path |
+| Used by | the stop zone and the things; MPPI read it until 15 Dec | the planner (the State Lattice, or Hybrid-A*), once per path |
 | Frame | `odom`: smooth, moves with the car | `map`: fixed to the ground by GPS |
 | Size | 20 m x 20 m rolling window, centred on the car | the size of the map that `map_server` loads |
 | Cell size | 0.10 m (200 x 200 cells) | 0.25 m |
@@ -44,7 +44,7 @@ switched on by `navigation.launch.py`.
 |---|---|---|---|---|
 | `obstacle_layer` | `/sensors/radar/points` (in `radar_link`) | `radar:=true`: the bench always; the car where the machine file that runs `navigation` also runs `radar`; in the sim where the world has the radar stand-in (`road`, `test_lot`, `campus`; `radar:=false` drops it) | each point 0.3-8.4 m from the radar, -0.5 to 2 m high | the cells between the radar and each point |
 | `camera_layer` | `/perception/camera_obstacles`, `/perception/camera_view` | `camera_obstacles:=true`: the bench's argument, or the car's `camera_obstacles` part next to `navigation`. Off until the cameras are calibrated (Q22) | where each detected object stands on the road, out to 12 m | everything the camera sees, out to 12 m, before it marks |
-| `lidar_layer` | `/sensors/lidar/scan` (from `lidar_scan`, `aav_lidar_rs`) | where the lidar runs: on by default on the car (the Orin) and in Ravensim; `lidar:=true` on the bench | points 0.3 m or more above the road ([below](#body-roll-and-the-lidar-todo-52e)), out to 12 m | along each beam, out to 15 m |
+| `lidar_layer` | `/sensors/lidar/scan` (from `lidar_scan`, `aav_lidar`) | where the lidar runs: on by default on the car (the Orin) and in Ravensim; `lidar:=true` on the bench | points 0.3 m or more above the road ([below](#body-roll-and-the-lidar-todo-52e)), out to 12 m | along each beam, out to 15 m |
 | `ghost_layer` | `/safety/ghost/scan` | `ghost:=true` only ([Ghost obstacles](ghost-obstacles.md)) | the pretend person | only old ghosts |
 
 Why the radar's numbers:
@@ -64,7 +64,7 @@ Where the radar or the lidar runs, navigation's command passes through the stop 
 way to twist_mux:
 
 ```
-mppi_lag -> velocity_smoother -> /control/cmd_vel_smoothed -> stop zone -> /drivers/nav/cmd_vel -> twist_mux
+mpc -> velocity_smoother -> /control/cmd_vel_smoothed -> stop zone -> /drivers/nav/cmd_vel -> twist_mux
 ```
 
 | Setting | Value |
@@ -183,7 +183,7 @@ the accelerometer, and in a turn the sideways push looks like tilt: 2 m/s² read
 ## Map files
 
 A map is an image (PGM or PNG) plus a YAML file that says how to read it.
-`ros/drivers/aav_navigation/maps/README.md` covers the format line by line. In short:
+`ros/plan/aav_navigation/maps/README.md` covers the format line by line. In short:
 - one pixel is one cell;
 - white is free, black is blocked, grey is unknown;
 - `resolution` is metres per pixel;
@@ -192,7 +192,7 @@ A map is an image (PGM or PNG) plus a YAML file that says how to read it.
 Don't paint maps by hand. Write a short spec and generate them:
 
 ```bash
-tools/make_map.py ros/drivers/aav_navigation/maps/example_lot.spec.yaml
+tools/make_map.py ros/plan/aav_navigation/maps/example_lot.spec.yaml
 ```
 
 A spec lists:
@@ -205,7 +205,7 @@ Python and PyYAML, not ROS.
 
 ## Your first map, in ten minutes
 
-1. Open `ros/drivers/aav_navigation/maps/example_lot.spec.yaml`, and add a box under
+1. Open `ros/plan/aav_navigation/maps/example_lot.spec.yaml`, and add a box under
    `blocked:`:
 
     ```yaml
@@ -215,18 +215,18 @@ Python and PyYAML, not ROS.
 2. Make the map again:
 
     ```bash
-    pixi run python tools/make_map.py ros/drivers/aav_navigation/maps/example_lot.spec.yaml
+    pixi run python tools/make_map.py ros/plan/aav_navigation/maps/example_lot.spec.yaml
     pixi run build
     ```
 
    It says `wrote example_lot.pgm/.yaml: 320 x 240 px, 80 x 60 m`.
-3. Start the simulator with the test lot: `pixi run sim world:=test_lot`.
+3. Start the simulator with the test lot: `pixi run virtualcar world:=test_lot`.
 4. In the developer window (`pixi run dev-window --live`), click a goal at about (30, 0): 30 m straight ahead, past the box.
 
 **You should see** the planned path bend around your box. In the test on 10 October it
 passed at y = 4.4 m, beside a box that ends at y = 3 m.
 
-5. Put the map back: `git checkout ros/drivers/aav_navigation/maps/`.
+5. Put the map back: `git checkout ros/plan/aav_navigation/maps/`.
 
 !!! note "Two things this teaches"
   - The box is only in the map, not in the simulator's world. The planner avoids it
@@ -264,7 +264,7 @@ Pursuit, before MPPI became the default (22 Oct; [Path followers](history/path-f
 ## Where the map sits on the Earth
 
 The map frame is pinned to the ground by the **datum** in
-`ros/localization/aav_localization/config/navsat.yaml`:
+`ros/pose/aav_localization/config/navsat.yaml`:
 - map (0, 0) is the datum's latitude and longitude;
 - x points east and y points north.
 

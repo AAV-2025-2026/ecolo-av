@@ -22,10 +22,10 @@ def test_a_virtual_car_only_on_61_to_80():
 
 def test_the_refusal_names_the_car_and_the_fix():
     with pytest.raises(ValueError) as why:
-        cars.check_domain('virtual', 42, 'mppi-1')
-    assert str(why.value) == ("car 'mppi-1' is virtual: a virtual car runs only on ROS "
+        cars.check_domain('virtual', 42, 'mpc-1')
+    assert str(why.value) == ("car 'mpc-1' is virtual: a virtual car runs only on ROS "
                               'domain 61-80, not 42 (export ROS_DOMAIN_ID=61)')
-    assert cars.taken(61, 'mppi-1') == "domain 61 already has car 'mppi-1'"
+    assert cars.taken(61, 'mpc-1') == "domain 61 already has car 'mpc-1'"
 
 
 def test_an_unknown_kind_is_refused():
@@ -47,9 +47,9 @@ def test_the_domain_comes_from_the_environment():
 
 
 def test_a_car_file_says_who_the_car_is(tmp_path):
-    path = tmp_path / 'mppi.yaml'
-    path.write_text("name: mppi-1\ncolour: '#3cb44b'\nkind: virtual\nslots: {}\n")
-    assert cars.load(str(path)) == {'name': 'mppi-1', 'colour': '#3cb44b', 'kind': 'virtual'}
+    path = tmp_path / 'mpc.yaml'
+    path.write_text("name: mpc-1\ncolour: '#3cb44b'\nkind: virtual\nslots: {}\n")
+    assert cars.load(str(path)) == {'name': 'mpc-1', 'colour': '#3cb44b', 'kind': 'virtual'}
 
 
 @pytest.mark.parametrize('text, why', [
@@ -64,7 +64,7 @@ def test_a_car_file_missing_who_it_is_is_refused(text, why):
         cars.parse(text, 'x.yaml')
 
 
-def car_file(tmp_path, kind='virtual', name='mppi-1'):
+def car_file(tmp_path, kind='virtual', name='mpc-1'):
     path = tmp_path / f'{name}.yaml'
     path.write_text(f"name: {name}\ncolour: '#3cb44b'\nkind: {kind}\n")
     return str(path)
@@ -72,7 +72,7 @@ def car_file(tmp_path, kind='virtual', name='mppi-1'):
 
 def test_a_start_checks_the_kind_the_domain_and_who_is_there(tmp_path):
     virtual = car_file(tmp_path)
-    assert cars.check_start(virtual, 'virtual', 61, lambda d: None)['name'] == 'mppi-1'
+    assert cars.check_start(virtual, 'virtual', 61, lambda d: None)['name'] == 'mpc-1'
     with pytest.raises(ValueError, match='is virtual, but this launch starts a real car'):
         cars.check_start(virtual, 'real', 42)
     with pytest.raises(ValueError, match='not 42'):

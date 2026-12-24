@@ -7,7 +7,7 @@ Put Ravensim's car on stands ("on jacks"), or back on the ground, while it runs.
     pixi run jacks down --sim        lower it: refused while the wheels spin or a speed is asked
     ... --json                       one line of JSON instead (the ladder window reads it)
 
-Run it next to `pixi run sim`, on the same ROS domain. It is for the simulator only, and
+Run it next to `pixi run virtualcar`, on the same ROS domain. It is for the simulator only, and
 the task runs it through tools/ros.sh --local, so it can never reach a real car. It still
 checks: it does nothing unless --sim is given and every announcement on /system/source
 says SIM. The real car goes on real stands, by hand.
@@ -46,7 +46,7 @@ def why_not(sim_flag, sources):
     values = [v for entries in sources.values() for v in entries]
     if not values:
         return ('no simulator heard on this computer (nothing on /system/source): '
-                'start one with pixi run sim')
+                'start one with pixi run virtualcar')
     if REAL in values:
         who = sorted(a for a, entries in sources.items() if REAL in entries)
         return (f'/system/source says REAL ({", ".join(who)}): a real car is on this '
@@ -113,7 +113,8 @@ def ask(args):
     rclpy.init()
     node = rclpy.create_node('jacks_cli')
     try:
-        latched = QoSProfile(depth=10, reliability=ReliabilityPolicy.RELIABLE,
+        # /system/source: one latched message per announcer, deep enough for them all.
+        latched = QoSProfile(depth=50, reliability=ReliabilityPolicy.RELIABLE,
                              durability=DurabilityPolicy.TRANSIENT_LOCAL)
         sources, state = {}, {}
 

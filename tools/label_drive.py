@@ -40,15 +40,13 @@ import json
 import math
 from pathlib import Path
 import subprocess
-import sys
 import time
 
+import label_core as lc
 import numpy as np
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'tools'))
-import label_core as lc  # noqa: E402, I100
 
 VEHICLE = ROOT / 'ros' / 'bringup' / 'aav_description' / 'config' / 'vehicle.yaml'
 CAMERAS_YAML = ROOT / 'ros' / 'sim' / 'aav_sim_cameras' / 'config' / 'cameras.yaml'
@@ -109,7 +107,7 @@ def lot_route(name, step=2.0, inset=6.0):
     """Return poses (x, y, yaw) round a campus lot, `inset` m in from its edge."""
     import campus_world as cw
     datum = yaml.safe_load(cw.NAVSAT.read_text())['navsat_transform']['ros__parameters']['datum']
-    from aav_carla.frames import geodetic_to_enu
+    from campus_osm import geodetic_to_enu
 
     def project(lat, lon):
         return geodetic_to_enu(datum[0], datum[1], 0.0, lat, lon, 0.0)[:2]
@@ -414,7 +412,7 @@ def truth(world):
             items = yaml.safe_load(objects.read_text())['objects']
         else:                         # a campus made before objects.yaml: the same build again
             import campus_world as cw
-            from aav_carla.frames import geodetic_to_enu
+            from campus_osm import geodetic_to_enu
             datum = yaml.safe_load(cw.NAVSAT.read_text())[
                 'navsat_transform']['ros__parameters']['datum']
             campus = cw.read_osm(cw.OSM, lambda la, lo: geodetic_to_enu(

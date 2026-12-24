@@ -34,6 +34,10 @@ fn fit_x() -> [f64; 2] {
 
 impl Meta {
     /// Read and check the JSON text.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Meta`] when the text is not the JSON we expect, or its numbers fail the check.
     pub fn from_json(text: &str) -> Result<Self> {
         let meta: Self = serde_json::from_str(text).map_err(|e| Error::Meta(e.to_string()))?;
         meta.check()?;
@@ -41,6 +45,10 @@ impl Meta {
     }
 
     /// The JSON beside a model: `models/lane-ufld.onnx` → `models/lane-ufld.json`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Meta`] when the JSON beside the model cannot be read or fails [`Meta::from_json`].
     pub fn beside(model: &Path) -> Result<Self> {
         let path = model.with_extension("json");
         let text = std::fs::read_to_string(&path)
@@ -69,6 +77,10 @@ impl Meta {
     }
 
     /// The model's index for a line (`left`, `right`...).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Meta`] when there is no line of that name.
     pub fn slot(&self, name: &str) -> Result<usize> {
         self.lanes
             .iter()
@@ -91,7 +103,7 @@ pub(crate) fn example() -> Meta {
         crop_top: 168,
         input_w: 480,
         input_h: 144,
-        rows: (0..42).map(|k| 192.0 + 4.0 * k as f64).collect(),
+        rows: (0..42).map(|k| 192.0 + 4.0 * f64::from(k)).collect(),
         cells: 100,
         lanes: ["left2", "left", "right", "right2"]
             .map(String::from)

@@ -176,9 +176,11 @@ pub enum Geometry {
     },
 }
 
-/// m/s²: the world's gravity unless a world says otherwise, SDF's default, which our
-/// worlds keep. Ottawa's is about 9.806: 0.006 m/s² is far under any accelerometer's noise.
-pub const GRAVITY: f64 = 9.8;
+/// m/s²: the world's gravity, Ben's number (RavenBody DQ4, 17 Dec; SDF's default, 9.8, until
+/// then). Ottawa's is about 9.806, the standard 9.80665: each gap is far under any
+/// accelerometer's noise. The stands model keeps 9.8 (`stands-core`, DQ10), so the real car's
+/// stands data stays as it was.
+pub const GRAVITY: f64 = 9.81;
 
 /// A world, ready for rays.
 #[derive(Debug, Clone)]
@@ -343,6 +345,32 @@ impl World {
         let folder = path.parent().unwrap_or(Path::new("."));
         reader.links(model, &Pose::IDENTITY, folder)?;
         Ok(reader.shapes)
+    }
+
+    /// What a model file is, for touching (`contact.rs`): a person by its `<model name>`,
+    /// a pushed thing if not `<static>` and light (`<inertial><mass>`), else fixed.
+    ///
+    /// # Errors
+    ///
+    /// [`WorldError`] if the file can't be read or has no model.
+    pub fn model_kind(path: &Path) -> Result<crate::contact::ModelKind, WorldError> {
+        let file = read(path)?;
+        let doc = parse(path, &file)?;
+        let model = doc
+            .descendants()
+            .find(|n| n.has_tag_name("model"))
+            .ok_or_else(|| WorldError::NoWorld(path.to_path_buf()))?;
+        let is_static = text(model, "static").is_none_or(|t| t != "false" && t != "0");
+        let mass = model
+            .descendants()
+            .filter(|n| n.has_tag_name("inertial"))
+            .filter_map(|n| text(n, "mass").and_then(|m| m.parse::<f64>().ok()))
+            .reduce(|a, b| a + b);
+        Ok(crate::contact::ModelKind::from_sdf(
+            model.attribute("name").unwrap_or(""),
+            is_static,
+            mass,
+        ))
     }
 
     /// One model file's shapes (`models/post/model.sdf`), in the model's own frame: for

@@ -23,14 +23,14 @@
 use std::{f64::consts::FRAC_PI_2, time::Instant};
 
 use hud_core::{
-    behaviour::{self, State},
+    behaviour,
     config::Topic as HudTopic,
     format,
     gate::Light,
     health::Health,
     self_test::Readiness,
     state::{EstopReport, HudState, Update as HudUpdate},
-    things::{self, Kind, Thing},
+    things::Kind,
     units::MetresPerSecond,
     vehicle::{Mode, VehicleStatus, MOVING},
 };
@@ -44,16 +44,11 @@ use crate::{
     state::{MapState, Remaining, Update},
     streets::distance_to,
     tap::{self, Hold},
+    trajectory::{self, Capsule},
     trip::{time_left, Trip},
     view::{PixelsPerMetre, Tilt, View, Viewport},
 };
 
-/// How much of the way ahead the line shows, metres.
-const LINE_M: f64 = 25.0;
-/// The plan goes on from the trace's end only when it passes this close to it, metres.
-const JOIN_M: f64 = 2.0;
-/// Things farther than this aren't drawn, metres.
-const THINGS_M: f64 = 30.0;
 /// The place a goal is called after is at most this far from it, metres.
 const NEAR_M: f32 = 60.0;
 /// A goal this far beside a road is still on it, metres.
@@ -77,20 +72,11 @@ pub fn echo(update: &HudUpdate) -> Option<Update> {
     }
 }
 
-/// What the car's state looks like: the module's table.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Look {
-    /// Just driving, nothing ahead.
-    Clear,
-    /// Controlling for something.
-    Reacting,
-    /// Something holds the car until a person sees to it.
-    Held,
-    /// Driven, but not by what the planner speaks for.
-    Plain,
-    /// Standing, or nobody knows.
-    Quiet,
-}
+/// The trajectory line's colour ([`trajectory::Intent`]).
+pub use crate::trajectory::Intent as LineLook;
+/// What the car's state looks like: the module's table ([`trajectory::Look`], shared with
+/// the web page's views).
+pub use crate::trajectory::Look;
 
 /// The state panel.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,71 +224,34 @@ fn slowing(car: &VehicleStatus) -> &'static str {
     }
 }
 
-/// The navigator drives: what the behaviour planner says of the road.
+/// The navigator drives: what the behaviour planner says of the road
+/// ([`trajectory::planner`], the web page's views' rule too).
 fn planned(hud: &HudState, car: &VehicleStatus, now: Instant) -> Panel {
     let health = hud.health(HudTopic::Behaviour, now);
-    let report = hud.behaviour.as_ref().filter(|_| health.is_ok());
-    let Some((report, state)) = report.and_then(|r| Some((r, r.state?))) else {
-        let why = match health {
-            Health::Ok(_) => "the planner's state is new to me".to_owned(),
-            _ => format!("the road ahead: {}", silence(health)),
-        };
+    let Some(report) = hud.behaviour.as_ref().filter(|_| health.is_ok()) else {
+        let why = format!("the road ahead: {}", silence(health));
         return Panel::new(Look::Quiet, "DRIVING", why);
     };
-    let why = behaviour::why(&report.reason);
-    let reacting = |headline: &str, why: String| Panel::new(Look::Reacting, headline, why);
-    match state {
-        State::Approach | State::Stopped => reacting(slowing(car), why),
-        State::Wait if is_moving(car) => reacting("SLOWING", why),
-        State::Wait => reacting("WAITING", why),
-        State::Go => reacting("SETTING OFF", "after a stop".to_owned()),
-        State::Ask => reacting("NEEDS YOU", why),
-        State::Drive if !report.warnings.is_empty() => {
-            reacting("DRIVING", format!("careful: {}", report.warnings))
-        }
-        State::Drive if car.speed.0 < -MOVING.0 => {
-            Panel::new(Look::Plain, "REVERSING", "look behind the car")
-        }
-        State::Drive if !is_moving(car) => Panel::new(Look::Quiet, "STANDING", "about to drive"),
-        State::Drive => Panel::new(Look::Clear, "DRIVING", "road is clear"),
-    }
+    let said = trajectory::planner(report, f64::from(car.speed.0));
+    Panel::new(said.look, said.headline, said.why)
 }
 
-/// The trajectory line's colour.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LineLook {
-    /// Blue: just driving.
-    Driving,
-    /// Orange, as the panel.
-    Reacting,
-    /// Grey: the car may not drive it, or nobody knows.
-    Quiet,
-}
-
-impl From<Look> for LineLook {
-    fn from(look: Look) -> Self {
-        match look {
-            Look::Clear | Look::Plain => Self::Driving,
-            Look::Reacting => Self::Reacting,
-            Look::Held | Look::Quiet => Self::Quiet,
-        }
-    }
-}
-
-/// The line on the road.
+/// The line on the road ([`trajectory`]'s rule).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Line {
-    /// On the map, from the rear axle on.
+    /// Bold: where the car will drive, on the map, from the car on.
     pub points: Vec<Point>,
+    /// Faint: the car model's next 2 s (`/ego/trace`); empty when bold is that already.
+    pub faint: Vec<Point>,
     /// Its colour.
     pub look: LineLook,
     /// Where the front bumper will stop, facing the way the line goes: the red bar.
     pub bar: Option<Pose>,
 }
 
-/// The trajectory line: what the car will do in the next 2 s (`/ego/trace`), then the plan
-/// from there on, [`LINE_M`] in all. While the planner reacts it ends where the car will
-/// stop, at the bar. None with no fresh trace or no fresh position to put it at.
+/// The trajectory line: bold, the plan from the car on, cut at the road ahead's stop;
+/// faint, what the car model will do in the next 2 s (`/ego/trace`). While the planner
+/// reacts it ends at the red bar. None with no fresh trace or no fresh position.
 #[must_use]
 pub fn line(
     hud: &HudState,
@@ -316,56 +265,28 @@ pub fn line(
     }
     let car = map.car.as_ref()?.pose;
     let on_map = |&(x, y): &(f64, f64)| car.transform(Point::new(x, y));
-    let mut points: Vec<Point> = hud.ahead.trace.iter().map(on_map).collect();
-    // A person's line is only the car's own: the plan is the navigator's.
-    let plan = matches!(look, Look::Clear | Look::Reacting);
-    if plan && map.health(Topic::Plan, now).is_ok() {
-        let end = points.last().copied().unwrap_or(car.position);
-        if map
-            .route
-            .progress(end)
-            .is_some_and(|p| p.off_path.0 < JOIN_M)
-        {
-            points.extend(map.route.split(end).1);
-        }
-    }
-    let summary = hud.ahead.summary.as_ref();
-    let road = summary
+    let trace: Vec<Point> = hud.ahead.trace.iter().map(on_map).collect();
+    let plan = if map.health(Topic::Plan, now).is_ok() {
+        map.route.points()
+    } else {
+        &[]
+    };
+    let road = hud
+        .ahead
+        .summary
+        .as_ref()
         .filter(|_| hud.health(HudTopic::Ahead, now).is_ok())
         .and_then(|s| s.road.as_ref());
     // The road ahead's room is the rear axle's; the bar is where the bumper ends up.
     let front = shape.length - shape.rear_overhang;
-    let stop = road
-        .filter(|r| look == Look::Reacting && !r.why.is_empty())
-        .map(|r| r.room.max(0.0) + front);
-    let (points, end) = cut(&points, stop.unwrap_or(LINE_M).min(LINE_M));
-    (points.len() >= 2).then(|| Line {
-        points,
-        look: look.into(),
-        bar: end.filter(|_| stop.is_some_and(|s| s <= LINE_M)),
+    let stop = road.and_then(|r| trajectory::stop_at(r.room, &r.why, front));
+    let t = trajectory::trajectory(car.position, plan, &trace, look, stop)?;
+    Some(Line {
+        points: t.bold,
+        faint: t.faint,
+        look: t.intent,
+        bar: t.bar,
     })
-}
-
-/// The first `metres` of a path, and the pose at its end if it is that long.
-fn cut(path: &[Point], metres: f64) -> (Vec<Point>, Option<Pose>) {
-    let mut out: Vec<Point> = path.first().copied().into_iter().collect();
-    let mut left = metres;
-    for w in path.windows(2) {
-        let step = w[1] - w[0];
-        let length = step.length();
-        if length <= 1e-6 {
-            continue;
-        }
-        if length >= left {
-            let end = w[0] + step * (left / length);
-            out.push(end);
-            let yaw = step.y.atan2(step.x);
-            return (out, Some(Pose { position: end, yaw }));
-        }
-        out.push(w[1]);
-        left -= length;
-    }
-    (out, None)
 }
 
 /// A thing to draw on the road.
@@ -379,12 +300,13 @@ pub struct Seen {
     pub kind: Kind,
     /// Its name and how far it is: "person 4 m", from the rear axle as on every screen.
     pub words: String,
-    /// The car is reacting to this one.
-    pub reacting: bool,
+    /// The car controls for this one: drawn as its orange capsule.
+    pub capsule: Option<Capsule>,
 }
 
-/// The things a camera has named within [`THINGS_M`], on the map. The one the planner
-/// reacts to, the nearest of its kind ahead, is marked while the panel is orange.
+/// The things a camera has named within [`trajectory::THINGS_M`], on the map. The one the
+/// planner reacts to ([`trajectory::in_the_way`]), named or not, has its capsule while the
+/// panel is orange.
 #[must_use]
 pub fn things(hud: &HudState, map: &MapState, look: Look, now: Instant) -> Vec<Seen> {
     let car = map
@@ -400,28 +322,42 @@ pub fn things(hud: &HudState, map: &MapState, look: Look, now: Instant) -> Vec<S
         .as_ref()
         .filter(|_| look == Look::Reacting && hud.health(HudTopic::Behaviour, now).is_ok())
         .map_or("", |b| b.reason.as_str());
-    let meant = |t: &Thing| match reason {
-        "person" => t.kind() == Kind::Person,
-        "sign" => t.kind() == Kind::StopSign,
-        "moving" => t.vx.hypot(t.vy) > f64::from(MOVING.0),
-        _ => false,
-    };
-    let target = things::named_ahead(things, odom, THINGS_M)
-        .into_iter()
-        .find(|(t, _)| meant(t))
-        .map(|(t, _)| t.id);
+    // In the car's own frame, so the rule needs no odom -> map.
+    let local: Vec<trajectory::Thing> = things
+        .iter()
+        .map(|t| {
+            let (x, y) = t.in_base(odom);
+            let (sin, cos) = odom.2.sin_cos();
+            trajectory::Thing {
+                name: &t.name,
+                at: Point::new(x, y),
+                velocity: Point::new(cos * t.vx + sin * t.vy, -sin * t.vx + cos * t.vy),
+                size: Point::new(t.length, t.width),
+            }
+        })
+        .collect();
+    let target = trajectory::in_the_way(Pose::new(0.0, 0.0, 0.0), reason, &local).map(|w| w.0);
     things
         .iter()
-        .filter(|t| t.is_named())
-        .filter_map(|t| {
-            let (x, y) = t.in_base(odom);
-            let far = x.hypot(y);
-            (far <= THINGS_M).then(|| Seen {
-                at: on_map((x, y)),
+        .zip(&local)
+        .enumerate()
+        .filter(|(i, (t, _))| t.is_named() || target == Some(*i))
+        .filter_map(|(i, (t, seen))| {
+            let far = seen.at.length();
+            let capsule = (target == Some(i))
+                .then(|| trajectory::capsule(seen))
+                .flatten()
+                .map(|c| Capsule {
+                    a: car.pose.transform(c.a),
+                    b: car.pose.transform(c.b),
+                    radius: c.radius,
+                });
+            (far <= trajectory::THINGS_M).then(|| Seen {
+                at: on_map((seen.at.x, seen.at.y)),
                 corners: t.corners_in_base(odom).map(on_map),
                 kind: t.kind(),
-                words: format!("{} {far:.0} m", t.name.trim()),
-                reacting: target == Some(t.id),
+                words: trajectory::words(&t.name, far),
+                capsule,
             })
         })
         .collect()
@@ -666,6 +602,7 @@ mod tests {
         config::HudConfig,
         gps::{Fix, RawFix},
         self_test,
+        things::Thing,
         units::Fraction,
         vehicle::Faults,
     };
@@ -803,10 +740,12 @@ mod tests {
         assert_eq!(says(&h.panel()), (Look::Clear, "DRIVING", "road is clear"));
         let line = h.line().expect("a line");
         assert_eq!((line.look, line.bar), (LineLook::Driving, None));
-        // The trace, then the plan from its end: 25 m in all, from the rear axle.
+        // Bold, the plan from the car on: 25 m, from the rear axle; faint, the trace.
         assert_eq!(line.points.first(), Some(&Point::new(10.0, 20.0)));
         let end = line.points.last().expect("an end");
         assert!((end.x - 35.0).abs() < 1e-6, "{end:?}");
+        let faint_end = line.faint.last().expect("the trace");
+        assert!((faint_end.x - 12.0).abs() < 1e-6, "{faint_end:?}");
     }
 
     #[test]
@@ -834,14 +773,17 @@ mod tests {
         let bumper = shape.length - shape.rear_overhang;
         assert!((bar.position.x - (13.0 + bumper)).abs() < 1e-6, "{bar:?}");
         assert_eq!(line.points.last(), Some(&bar.position));
-        // The nearest person is the one it reacts to.
+        // The nearest person is the one it reacts to: its capsule, the MPC's pill.
         let seen = things(&h.hud, &h.map, p.look, h.now);
         let words: Vec<_> = seen
             .iter()
-            .map(|s| (s.words.as_str(), s.reacting))
+            .map(|s| (s.words.as_str(), s.capsule.is_some()))
             .collect();
         assert_eq!(words, [("person 9 m", false), ("person 4 m", true)]);
         assert_eq!(seen[1].at, Point::new(14.0, 20.0));
+        let pill = seen[1].capsule.expect("a capsule");
+        assert_eq!((pill.a, pill.b), (seen[1].at, seen[1].at));
+        assert!((pill.radius - 0.25).abs() < 1e-9);
     }
 
     #[test]
@@ -1120,15 +1062,5 @@ mod tests {
             let left = v.to_screen(car.transform(Point::new(0.0, 5.0)), &vp);
             assert!(left.x < 640.0);
         }
-    }
-
-    #[test]
-    fn a_cut_path_ends_where_it_is_cut() {
-        let path = [(0.0, 0.0), (0.0, 0.0), (3.0, 0.0), (3.0, 4.0)].map(|(x, y)| Point::new(x, y));
-        let (points, end) = cut(&path, 5.0);
-        assert_eq!(end, Some(Pose::new(3.0, 2.0, FRAC_PI_2)));
-        assert_eq!(points.len(), 3);
-        assert_eq!(cut(&path, 50.0).1, None);
-        assert_eq!(cut(&[], 5.0), (Vec::new(), None));
     }
 }

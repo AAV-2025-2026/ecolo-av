@@ -5,3 +5,9 @@ stop_hold:
     clear_time: 1.0     # s the monitor must say "go" without a break before navigation may go:
                         # 10 radar frames in a row with the zone clear
     rate_hz: 10.0       # Hz of /safety/stop_hold/lock
+# The guard's hold (Ben, 24 Dec): the same rule for every program's stop
+# (aav_stop_zone's program_stop_zone); its lock is twist_mux's programs_zone (priority 61).
+program_stop_hold:
+  ros__parameters:
+    clear_time: 1.0
+    rate_hz: 10.0

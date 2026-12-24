@@ -5,7 +5,7 @@
 # --local, for the stand-ins (turtle, sim, bench, view): ROS discovery stays on this
 # computer, so a pretend car never meets the real one on the same network and domain.
 # Other terminals on this computer still see it. To share one on purpose:
-# AAV_DISCOVERY=SUBNET pixi run sim
+# AAV_DISCOVERY=SUBNET pixi run virtualcar
 # Not ROS_AUTOMATIC_DISCOVERY_RANGE itself: pixi's activation (ros_environment) already
 # sets it to SUBNET before this script runs, so "keep the user's value" kept SUBNET and
 # --local never was local (found 15 Oct, when a network blocked multicast).
@@ -14,7 +14,7 @@
 # too). On a Mac beside Gazebo, Fast DDS delivered some messages up to 0.48 s late while
 # their publisher was on time; Cyclone, never over 0.05 s (22 Oct, docs/mac.md).
 # AAV_RMW=fastdds goes back to Fast DDS for one run. Every program that talks to it needs
-# the same: AAV_RMW=fastdds pixi run sim, and in the other terminal too.
+# the same: AAV_RMW=fastdds pixi run virtualcar, and in the other terminal too.
 cd "$(dirname "$0")/.."
 local=false
 if [[ "${1:-}" == "--local" ]]; then
@@ -50,5 +50,13 @@ esac
 # the team's (tools/cyclonedds.xml): later files win.
 if [[ -f "$HOME/.config/aav/cyclonedds.xml" ]]; then
   export CYCLONEDDS_URI="${CYCLONEDDS_URI:+$CYCLONEDDS_URI,}file://$HOME/.config/aav/cyclonedds.xml"
+fi
+if [[ "${1:-}" == cargo ]]; then
+  # rclrs's build script passes `-L <prefix>/lib` for every prefix on AMENT_PREFIX_PATH, and
+  # macOS's linker warns for each that has none ("ld: directory not found for option -L"):
+  # our launch-only packages install no lib/. An empty one each keeps the build quiet.
+  for prefix in install/*/; do
+    [[ -d "${prefix}lib" ]] || mkdir -p "${prefix}lib"
+  done
 fi
 exec "$@"

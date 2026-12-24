@@ -1,0 +1,11 @@
+# RavenTiles: the map in fixed chunks, every layer of a chunk named i_j
+# (map-tiles; docs/map-tiles.md). The road world's lane layer alone: MADE by
+# tools/road_world.py. layers: each layer and its number of chunk files.
+version: 3
+origin:
+- -64.0
+- -64.0
+size: 64.0
+layers:
+  lanemap: 4
+next_id: 100

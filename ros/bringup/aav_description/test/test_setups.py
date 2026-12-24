@@ -12,9 +12,9 @@ PIXI = os.path.join(HERE, '..', '..', '..', '..', 'pixi.toml')
 NOT_GIVEN = {name: setups.CHOSEN for name in setups.FALLBACK}
 
 
-OLD = {'world': 'empty', 'esp32': 'false', 'perception': 'false', 'detector_impl': 'auto',
+OLD = {'world': 'empty', 'esp32': 'false', 'perception': 'false', 'detector_impl': 'rust',
        'web': 'false', 'spot': 'p4', 'faults': 'false'}
-CAR = {'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'auto',
+CAR = {'world': 'campus', 'esp32': 'true', 'perception': 'true', 'detector_impl': 'rust',
        'web': 'true', 'spot': 'edc', 'faults': 'true'}
 
 
@@ -55,17 +55,18 @@ def test_sim_launch_declares_the_setup_switches_empty():
 
 
 @pytest.mark.skipif(not os.path.isfile(PIXI), reason='no pixi.toml beside this package')
-def test_pixi_run_virtualcar_is_the_virtual_car_and_sim_its_old_name():
+def test_pixi_run_virtualcar_is_the_virtual_car():
     with open(PIXI) as f:
         lines = f.readlines()
-    for task in ('virtualcar = ', 'sim = '):
-        line = next(t for t in lines if t.startswith(task))
-        assert f'setup:={setups.CAR}' in line, task
+    line = next(t for t in lines if t.startswith('virtualcar = '))
+    assert f'setup:={setups.CAR}' in line
+    # Its old name, sim, went on 13 Dec.
+    assert not any(t.startswith('sim = ') for t in lines)
 
 
 def test_describe_says_what_the_setup_gave():
     values = setups.resolve('car', NOT_GIVEN)
     assert setups.describe('car', values) == ('setup:=car: world:=campus esp32:=true '
-                                              'perception:=true detector_impl:=auto web:=true '
+                                              'perception:=true detector_impl:=rust web:=true '
                                               'spot:=edc faults:=true')
     assert setups.describe('', setups.resolve('', NOT_GIVEN)).startswith('no set-up')
