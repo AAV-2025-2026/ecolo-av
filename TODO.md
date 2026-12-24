@@ -109,6 +109,29 @@ is a finding of [the audit](docs/history/audit-2026-12-23-code-and-design.md), b
 section and row; the page has the why and the lines. What 0.9 already fixed:
 [release 0.9](docs/release-0.9.md#audit-fixes-23-dec).
 
+### Decided, 24 Dec (Ben): the order
+
+Ben went through every group and chose (24 Dec; his words:
+[messages](docs/history/messages-2026-12-24.md)). Each group ends with a full test and the
+sim checks it touches.
+
+| Step | Group | Rows | Decision |
+|---|---|---|---|
+| 1 | Fail-safe core | A2, A3, A4, A6, A7, A11, A12, A15 | do, before car day |
+| 2 | Who may drive | A9, A14, A16, A17, A18, A57, A58, A60 | do, before car day |
+| 3 | Watching | A5, A10, A13, A23, A25, A28 | do, before car day |
+| 4 | Car-day operations | A61, A62 | do, before car day |
+| 5 | Firmware logic, and Ben's two calls | A38, A39, A41, A44; A43: the RC stick's middle is a **light hold brake**; A46: `IDLE_BRAKE` is **full brake within `safe_max`** (3200 counts until A42 measures it) | do; one bench reflash before the car |
+| 6 | Reversing safety | A36, A37 | do (reversing stays on) |
+| 7 | Pose fixes | A19, A20, A21, A26 | do |
+| 8 | Cheap sim honesty | A49, A51, A52, A54 | do |
+| 9 | Leftovers | 5b (rclrs spin at its source), 5e (the check takes either stop under 2 m), 0.9 row 1 step 7 (samply's hot functions) | do |
+| 10 | After the rest | passing and junctions (A30-A35), the big sim work (A47, A48, A50, A53, A55, A56), the rest of perception (A22, A24, A27, A29) | do, after steps 1-9 |
+| 11 | The car kit | made again from the newest `next-09` | do, last |
+| - | Later, kept here | A63, A64, A65, A66 (ops; A65 is Arsh's, A64 the hardware lead's) | after car day |
+| - | The hardware lead's | A1, A40, A42, A45 | questions written for them |
+| - | Watch list | Alpamayo 2 Edge Robotics (NVIDIA, waypoints from cameras): no Orin support, research-only weights; look again if the car moves to a Thor | not now |
+
 ### Before a program drives the car
 
 | # | Work | Audit |
