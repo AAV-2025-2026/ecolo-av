@@ -1286,13 +1286,20 @@ mod tests {
     }
 
     #[test]
-    fn lost_commands_brake_and_latch() {
+    fn lost_commands_brake_and_latch_at_the_timeout_not_later() {
         let mut car = Car::new();
         car.arm();
         car.drive(1.0, 0.0, true, 20);
+        // Silence a tick short of the 100 ms timeout: still driving (each tick is 10 ms).
         let mut out = car.tick(Inputs::default());
-        for _ in 0..25 {
-            out = car.tick(Inputs::default()); // 250 ms of silence
+        for _ in 0..8 {
+            out = car.tick(Inputs::default());
+        }
+        assert_eq!(out.faults & faults::CMD_TIMEOUT, 0, "{out:?}");
+        // Past it: full brake, throttle off, latched (audit 23 Dec: the test asserted only
+        // after 250 ms, so 240 ms would have passed it).
+        for _ in 0..3 {
+            out = car.tick(Inputs::default());
         }
         assert_eq!(out.brake, 1.0);
         assert_eq!(out.throttle.get(), 0.0);
