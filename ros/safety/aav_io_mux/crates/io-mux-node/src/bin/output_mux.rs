@@ -25,6 +25,8 @@
 //!             for car and stands), stands_topics (comma-separated: where STANDS counts,
 //!             target stands only; empty: nowhere), stands_publisher (the one node trusted
 //!             on /safety/stands; empty: none, so target stands waits for ever),
+//!             command_publisher ('' = not checked; io_mux.launch.py: ego): the one node
+//!             that may publish ego/actuator_cmd; any other latches STOP (24 Dec),
 //!             state_file ('' = not kept; `~/` is the home folder): the latch's reasons,
 //!             one a line, so a STOP latched before a restart is still latched after it
 //!             until a person clears it (the audit's 1.15; the car's:
@@ -50,7 +52,7 @@ use std::time::Duration;
 use anyhow::Result;
 use io_mux_core::latch;
 use io_mux_core::muxes::{screen_names, topic_names, Level, OutputMux, Published};
-use io_mux_core::provenance::{kinds_name, Kind, STANDS_TOPIC};
+use io_mux_core::provenance::{kinds_name, Kind, COMMAND_TOPIC, STANDS_TOPIC};
 use io_mux_node::{
     announcers_alive, entries_of, publishers_of, steady_now, Declarer, SOURCE_DEPTH,
 };
@@ -73,6 +75,8 @@ struct State {
     file: Option<PathBuf>,
     /// The latch as last written there.
     kept: Vec<String>,
+    /// Whether the graph's publishers of ego's commands are read (`command_publisher`).
+    checks_commands: bool,
 }
 
 fn main() -> Result<()> {
@@ -95,8 +99,10 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
     let stands_topics = topic_names(&d.text("stands_topics", "")?);
     let stands_publisher = d.text("stands_publisher", "")?;
     let state_file = d.text("state_file", "")?;
+    let command_publisher = d.text("command_publisher", "")?;
     let mut mux = OutputMux::new(&target, settle, stale_after, screens)?
-        .with_stands(stands_topics, &stands_publisher);
+        .with_stands(stands_topics, &stands_publisher)
+        .with_command_publisher(&command_publisher);
     let file = home_path(&state_file);
     let mut kept = Vec::new();
     if let Some(file) = &file {
@@ -131,6 +137,7 @@ fn start(node: &Node) -> Result<Vec<Box<dyn Any>>> {
         stands,
         file,
         kept,
+        checks_commands: !command_publisher.trim().is_empty(),
     });
     let mut keep: Vec<Box<dyn Any>> = vec![
         Box::new(worker.create_subscription(
@@ -256,6 +263,15 @@ impl State {
                 return;
             };
             self.mux.stands_graph(&publishers);
+        }
+        if self.checks_commands {
+            match publishers_of(&self.node, COMMAND_TOPIC) {
+                Ok(names) => self.mux.command_graph(&names),
+                Err(e) => {
+                    log_error!(&self.logger, "{e:#}: not judged this time");
+                    return;
+                }
+            }
         }
         let said = self.mux.timer(steady_now(), &alive);
         self.say(Some(said));

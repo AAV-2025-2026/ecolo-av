@@ -167,3 +167,45 @@ def test_open_heartbeat_a_sim_latch_and_a_clear(tmp_path):
             stop(m)
     assert [m.returncode for m in muxes] in ([0, 0], [-signal.SIGINT] * 2), \
         [m.returncode for m in muxes]
+
+
+def test_a_second_sender_of_ego_s_commands_latches_stop():
+    # The audit's 1.9 (24 Dec): only the named node may send ego's commands; a bag played
+    # beside the car (here a second node) latches STOP.
+    e = env()
+    muxes = [
+        subprocess.Popen([binary('sensor_mux'), '--ros-args', '-p', 'source:=real',
+                          '-p', 'startup:=0.0'], env=e, start_new_session=True),
+        subprocess.Popen([binary('output_mux'), '--ros-args', '-p', 'target:=car',
+                          '-p', 'settle:=0.5', '-p', 'command_publisher:=io_mux_car'],
+                         env=e, start_new_session=True),
+    ]
+    rclpy.init()
+    try:
+        car = rclpy.create_node('io_mux_car')
+        seen = {'state': ''}
+        car.create_subscription(String, '/safety/output_mux/state',
+                                lambda m: seen.__setitem__('state', m.data), 10)
+        keep = [announce(car, 'io_mux_car', 0)]
+        cmd = car.create_publisher(AckermannDriveStamped, '/ego/actuator_cmd', 10)
+        car.create_timer(0.05, lambda: cmd.publish(AckermannDriveStamped()))
+
+        def spin(seconds, test):
+            end = time.monotonic() + seconds
+            while time.monotonic() < end:
+                rclpy.spin_once(car, timeout_sec=0.02)
+                if test():
+                    return True
+            return False
+
+        assert spin(30, lambda: seen['state'].startswith('OPEN')), seen['state']
+        player = rclpy.create_node('rosbag2_player')
+        keep.append(player.create_publisher(AckermannDriveStamped, '/ego/actuator_cmd', 10))
+        assert spin(10, lambda: seen['state'].startswith('STOP')), seen['state']
+        assert 'only io_mux_car may send' in seen['state'], seen['state']
+        player.destroy_node()
+        car.destroy_node()
+    finally:
+        rclpy.shutdown()
+        for m in muxes:
+            stop(m)

@@ -1268,12 +1268,12 @@ def test_the_muxes_get_the_stands_rules_for_target_stands_only():
     car = mux_parameters(target='car', stands_topics='/sensors/imu/data_raw',
                          stands_publisher='interlock')
     assert car == {'sensor_mux': {'source': 'real'},
-                   'output_mux': {'target': 'car', 'screens': ''}}
+                   'output_mux': {'target': 'car', 'screens': '', 'command_publisher': 'ego'}}
     stands = mux_parameters(target='stands', stands_topics='/sensors/imu/data_raw',
                             stands_publisher='interlock')
     assert stands == {
         'sensor_mux': {'source': 'real', 'stands_topics': '/sensors/imu/data_raw'},
-        'output_mux': {'target': 'stands', 'screens': '',
+        'output_mux': {'target': 'stands', 'screens': '', 'command_publisher': 'ego',
                        'stands_topics': '/sensors/imu/data_raw',
                        'stands_publisher': 'interlock'}}
 

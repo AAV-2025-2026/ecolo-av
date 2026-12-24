@@ -243,6 +243,18 @@ impl OutputMux {
         self
     }
 
+    /// Only `publisher` may send ego's commands (`Gate::with_command_publisher`).
+    #[must_use]
+    pub fn with_command_publisher(mut self, publisher: &str) -> Self {
+        self.gate = self.gate.with_command_publisher(publisher);
+        self
+    }
+
+    /// The nodes the ROS graph shows publishing ego's commands now.
+    pub fn command_graph(&mut self, publishers: &[String]) {
+        self.gate.set_command_graph(publishers);
+    }
+
     /// The gate itself: its target, source and screens.
     #[must_use]
     pub fn gate(&self) -> &Gate {

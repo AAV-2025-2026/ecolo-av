@@ -41,6 +41,9 @@ def launch_setup(context):
     stands = STANDS in accepted_of(target) if target else False
     sensor = {'source': source}
     output = {'target': target, 'screens': LaunchConfiguration('screens').perform(context)}
+    # Only ego may send ego's commands: a bag played beside the car, a second stack or a
+    # stray `ros2 topic pub` latches STOP (the audit's 1.9, 24 Dec).
+    output['command_publisher'] = 'ego'
     latch_file = LaunchConfiguration('latch_file').perform(context).strip()
     if latch_file:
         output['state_file'] = latch_file

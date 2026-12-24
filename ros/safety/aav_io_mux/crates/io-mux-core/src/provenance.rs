@@ -633,7 +633,15 @@ pub struct Gate {
     stands_graph: Vec<String>,
     /// The newest heartbeat: when, and its value.
     stands_beat: Option<(f64, bool)>,
+    /// The one node that may publish ego's commands (`/ego/actuator_cmd`); empty: not
+    /// checked (the vectors, the tests' own publishers). Rust only (24 Dec).
+    pub command_publisher: String,
+    /// The nodes publishing `/ego/actuator_cmd` now, every endpoint.
+    command_graph: Vec<String>,
 }
+
+/// Where ego's commands come in.
+pub const COMMAND_TOPIC: &str = "/ego/actuator_cmd";
 
 impl Gate {
     /// # Errors
@@ -668,6 +676,8 @@ impl Gate {
             stands_timeout: STANDS_TIMEOUT,
             stands_graph: Vec::new(),
             stands_beat: None,
+            command_publisher: String::new(),
+            command_graph: Vec::new(),
         })
     }
 
@@ -678,6 +688,22 @@ impl Gate {
         self.stands_topics = topics;
         self.stands_publisher = publisher.trim().to_string();
         self
+    }
+
+    /// Only `publisher` may publish ego's commands (the audit's 1.9, 24 Dec): any other
+    /// node on [`COMMAND_TOPIC`] (a bag played beside the car, a second stack, a person's
+    /// `ros2 topic pub`) latches STOP. Empty: not checked.
+    #[must_use]
+    pub fn with_command_publisher(mut self, publisher: &str) -> Self {
+        self.command_publisher = publisher.trim().to_string();
+        self
+    }
+
+    /// Note the nodes the ROS graph shows publishing [`COMMAND_TOPIC`] now.
+    pub fn set_command_graph(&mut self, publishers: &[String]) {
+        let mut names = publishers.to_vec();
+        names.sort();
+        self.command_graph = names;
     }
 
     /// Note the nodes the ROS graph shows publishing /safety/stands now.
@@ -786,6 +812,20 @@ impl Gate {
             }
         }
         problems.extend(foreign(&self.entries, self.accepted, &self.stands_topics));
+        if !self.command_publisher.is_empty() {
+            let theirs = self
+                .command_graph
+                .iter()
+                .filter(|n| **n == self.command_publisher)
+                .count();
+            if theirs > 1 || theirs < self.command_graph.len() {
+                problems.push(format!(
+                    "{COMMAND_TOPIC} from {}: only {} may send ego's commands",
+                    self.command_graph.join(", "),
+                    self.command_publisher
+                ));
+            }
+        }
         waits.extend(self.unheard.iter().cloned());
         for screen in &self.screens {
             match self.beats.get(screen) {
@@ -918,6 +958,44 @@ mod tests {
             .latched
             .iter()
             .any(|why| why.contains("2 nodes named interlock publish /safety/stands")));
+        Ok(())
+    }
+
+    #[test]
+    fn only_ego_may_send_ego_s_commands() -> Result<(), ChoiceError> {
+        let report = Report {
+            time: 0.0,
+            source: Kind::Real,
+            ok: true,
+            problems: Vec::new(),
+            doubts: Vec::new(),
+        };
+        let fresh = |graph: &[&str], publisher: &str| -> Result<Gate, ChoiceError> {
+            let mut gate =
+                Gate::new(Target::Car, 0.0, 3.0, Vec::new())?.with_command_publisher(publisher);
+            gate.report = Some(report.clone());
+            let graph: Vec<String> = graph.iter().map(|n| (*n).to_string()).collect();
+            gate.set_command_graph(&graph);
+            gate.update(0.0);
+            Ok(gate)
+        };
+        // ego alone, or nobody yet: fine.
+        assert!(fresh(&["ego"], "ego")?.latched.is_empty());
+        assert!(fresh(&[], "ego")?.latched.is_empty());
+        // A bag beside it, two egos, or a stranger: STOP, latched.
+        for graph in [
+            &["ego", "rosbag2_player"][..],
+            &["ego", "ego"],
+            &["_ros2cli_1"],
+        ] {
+            let gate = fresh(graph, "ego")?;
+            assert!(
+                gate.latched.iter().any(|w| w.contains("only ego may send")),
+                "{graph:?}"
+            );
+        }
+        // Not checked: anything goes, as before.
+        assert!(fresh(&["io_mux_car"], "")?.latched.is_empty());
         Ok(())
     }
 }
