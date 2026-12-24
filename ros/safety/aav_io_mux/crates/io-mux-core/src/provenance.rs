@@ -643,6 +643,9 @@ pub struct Gate {
 /// Where ego's commands come in.
 pub const COMMAND_TOPIC: &str = "/ego/actuator_cmd";
 
+/// The name the ROS graph gives a publisher before discovery has its node's name.
+pub const UNKNOWN_NODE: &str = "_NODE_NAME_UNKNOWN_";
+
 impl Gate {
     /// # Errors
     /// [`ChoiceError::ScreensForCar`]: a car target takes no screens.
@@ -813,16 +816,25 @@ impl Gate {
         }
         problems.extend(foreign(&self.entries, self.accepted, &self.stands_topics));
         if !self.command_publisher.is_empty() {
-            let theirs = self
+            // While discovery settles, a publisher shows before its name: that only waits.
+            let (unnamed, named): (Vec<&String>, Vec<&String>) = self
                 .command_graph
                 .iter()
-                .filter(|n| **n == self.command_publisher)
+                .partition(|n| n.as_str() == UNKNOWN_NODE);
+            let theirs = named
+                .iter()
+                .filter(|n| ***n == self.command_publisher)
                 .count();
-            if theirs > 1 || theirs < self.command_graph.len() {
+            if theirs > 1 || theirs < named.len() {
+                let names: Vec<&str> = named.iter().map(|n| n.as_str()).collect();
                 problems.push(format!(
                     "{COMMAND_TOPIC} from {}: only {} may send ego's commands",
-                    self.command_graph.join(", "),
+                    names.join(", "),
                     self.command_publisher
+                ));
+            } else if !unnamed.is_empty() {
+                waits.push(format!(
+                    "{COMMAND_TOPIC} has a publisher not named yet (discovery settling)"
                 ));
             }
         }
@@ -994,6 +1006,11 @@ mod tests {
                 "{graph:?}"
             );
         }
+        // A publisher not named yet (discovery settling): WAIT, never a latch.
+        let gate = fresh(&["_NODE_NAME_UNKNOWN_"], "ego")?;
+        assert!(gate.latched.is_empty());
+        let mut gate = gate;
+        assert!(!gate.is_open(0.0));
         // Not checked: anything goes, as before.
         assert!(fresh(&["io_mux_car"], "")?.latched.is_empty());
         Ok(())
