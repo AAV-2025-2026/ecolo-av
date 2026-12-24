@@ -134,6 +134,19 @@ sim checks it touches.
 | - | The hardware lead's | A1, A40, A42, A45 | questions written for them |
 | - | Watch list | Alpamayo 2 Edge Robotics (NVIDIA, waypoints from cameras): no Orin support, research-only weights; look again if the car moves to a Thor | not now |
 
+**Progress** (on `next-09`, not pushed yet):
+
+| Row | State | What |
+|---|---|---|
+| A2 | ✅ 24 Dec | the navigator ends every goal after an e-stop or a latched fault (watchdog, geofence, gate); normal stops carry on |
+| A3 | ✅ 24 Dec | `estop_keeper`: `/safety/estop/state`, cleared only by `/safety/estop/clear`; a `false` clears nothing; kept in a file on the car |
+| A4 | ⏸ waits | the UART car armed only by a person, as CAN's `/spine/arm`. Today the bridge's stop frames re-arm the ESP32 by themselves; changing that touches car-day arming and every tool that drives the UART car (the actuator tests, the Lab page, RUN ALL, the `esp32:=true` sims). **Needs Ben's call first: how a person arms** (a Lab button, or the hardware panel) |
+| A6 | ✅ 24 Dec | the MPC slows to a stop when the things list goes silent (`things_timeout`, 1 s) |
+| A7 | ✅ 24 Dec | an unsolved MPC answer is never steered on: the last solved steering held, the speed ramped down |
+| A11 | ✅ 24 Dec | the smoother and the stop zone wait 0.5 s, not 1 s; the time budget table in `docs/safety-case.md` |
+| A12 | 🔧 part | done: ego's step never negative, and the car's unit waits for chrony. Left: ego's and the CAN bridge's ages on a steady clock |
+| A15 | ✅ 24 Dec | the output mux keeps a latched STOP in a file on the car, so a restart stays shut |
+
 ### Before a program drives the car
 
 | # | Work | Audit |
