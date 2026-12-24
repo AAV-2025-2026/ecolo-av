@@ -276,7 +276,7 @@ Parameters. From `config/ego.yaml`:
 | `lag_lead_filter`, `lag_lead_max_speed`, `lag_lead_max_steer` | 0.1 s, 0.3 m/s, 0.1 rad | the request's filter; the most the lead adds or takes |
 | `lag_aware_drivers` | scripted, point, nav, ai | whose `/drivers/<d>/lag_aware` ego watches |
 | `pedal_drivers`, `pedal_let_off`, `pedal_full`, `pedal_shift_hold`, `pedal_stop_speed` | joy, rc, keyboard; 1.0 m/s²; 1.0 m/s; 1.0 s; 0.05 m/s | the pedal (`pedal.py`): while a person drives, the stick is an accelerator and a brake. Let off slows (let go: `pedal_let_off`), pulled back brakes by how far (all the way: `max_deceleration`), then reverses only after `pedal_shift_hold` s held at 0, the brake on (Ben, 17 Nov), and while `/vehicle/odom` is fresh (0.5 s), once its speed is under `pedal_stop_speed`; `pedal_full` is what a full stick asks. 0 s: no hold. Off during an e-stop (`/safety/estop`), and for a stale command or a turn's cap. `[]`: off |
-| `road_ahead`, `road_ahead_drivers`, `road_pose_timeout` | false, nav and point, 1.0 s | the road ahead's limit (`road_limit.py`): on or off, whose commands (each also in `lag_aware_drivers`), how old the pose may be |
+| `road_ahead`, `road_ahead_drivers`, `road_pose_timeout` | false, nav and point, 1.0 s | the road ahead's limit (`road_limit.py`): on or off, whose commands (each also in `lag_aware_drivers`), how old the pose, or the road ahead, may be (since 23 Dec a stale road allows 0, as a stale pose does) |
 | `trace_horizon`, `trace_rate_hz`, `trace_speed_loop` | 2.0 s, 10 Hz, `default` | the trace; 0 Hz: none |
 | `vehicle_yaml` | `''` | the car model's numbers (`''`: `aav_description`'s) |
 

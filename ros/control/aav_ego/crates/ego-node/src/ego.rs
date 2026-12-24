@@ -75,6 +75,9 @@ struct RoadLimit {
     pose_timeout: f64,
     curve: StopCurve,
     strip: Option<Strip>,
+    /// When the strip arrived: one older than `pose_timeout` allows nothing, as a stale
+    /// pose (audit 23 Dec: a dead behaviour planner's last strip was kept for ever).
+    strip_time: Option<i64>,
     pose: Option<(f64, f64)>,
     pose_time: Option<i64>,
     trimming: bool,
@@ -249,6 +252,7 @@ pub fn start(node: &Node) -> Result<Running> {
             pose_timeout: road_pose_timeout,
             curve,
             strip: None,
+            strip_time: None,
             pose: None,
             pose_time: None,
             trimming: false,
@@ -423,8 +427,10 @@ pub fn start(node: &Node) -> Result<Running> {
         keep.push(Box::new(worker.create_subscription(
             "world/road_ahead",
             |s: &mut Ego, msg: RoadAhead| {
+                let now = s.now();
                 if let Some(r) = s.road.as_mut() {
                     r.strip = Some(strip_of(&msg));
+                    r.strip_time = Some(now);
                 }
             },
         )?));
@@ -620,9 +626,9 @@ impl Ego {
         if !whose.is_some_and(|w| road.drivers.contains(&w)) {
             return Some(cmd);
         }
-        let age = road
-            .pose_time
-            .map_or(f64::INFINITY, |t| (now - t) as f64 * 1e-9);
+        // The older of the pose and the strip: either stale allows nothing.
+        let age_of = |at: Option<i64>| at.map_or(f64::INFINITY, |t| (now - t) as f64 * 1e-9);
+        let age = age_of(road.pose_time).max(age_of(road.strip_time));
         let limit = allowed(
             road.strip.as_ref(),
             road.pose,
@@ -675,7 +681,9 @@ impl Ego {
         if !lead_on {
             self.lead.reset();
         }
-        let step = dt.min(0.1);
+        // Never negative: a clock stepped back would push the speed's slew the wrong way
+        // (ackermann.rs slew_speed; audit 23 Dec).
+        let step = dt.clamp(0.0, 0.1);
         self.model.pedal = self.pedal_now(cmd);
         self.model.wheel_speed = self
             .wheel

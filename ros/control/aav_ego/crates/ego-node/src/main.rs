@@ -19,7 +19,7 @@
 //!             localization/odom/global  nav_msgs/Odometry (map): only with road_ahead true.
 //!                               An automatic driver's forward speed (road_ahead_drivers) is
 //!                               never above what the road ahead allows where the car is;
-//!                               no road, or a pose older than road_pose_timeout s, allows 0
+//!                               no road, or a pose or road older than road_pose_timeout s, allows 0
 //! Publishes   ego/actuator_cmd  ackermann_msgs/AckermannDriveStamped, at rate_hz
 //!             ego/trace         nav_msgs/Path, base_link, at trace_rate_hz: where the car
 //!                               goes over trace_horizon s
