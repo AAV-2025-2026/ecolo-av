@@ -285,6 +285,9 @@ struct Thing {
     pill: Pill,
 }
 
+/// m between two paths' ends: further apart, the second is a new goal.
+const NEW_GOAL: f64 = 1.0;
+
 struct Job {
     id: u64,
     done: oneshot::Sender<Finish>,
@@ -292,6 +295,9 @@ struct Job {
     started: f64,
     /// The path came in map: it moves as the held map -> odom moves.
     in_map: bool,
+    /// Where the path ends, as sent (its frame's x, y): a new path ending elsewhere is a new
+    /// goal, and the goal check starts again.
+    end: Option<(f64, f64)>,
 }
 
 /// The worker's payload: the tracker, what it has heard, and what it publishes with.
@@ -660,8 +666,21 @@ impl Core {
                 return id;
             }
         };
+        let end = msg
+            .poses
+            .last()
+            .map(|p| (p.pose.position.x, p.pose.position.y));
         if let Some(old) = self.job.take() {
             // The planner replanned: the newest path carries on, with no stop between.
+            // A path to another goal resets the goal check: its xy latch, set near the
+            // old goal, would otherwise end the new one at once (audit 23 Dec).
+            let moved = match (old.end, end) {
+                (Some((ax, ay)), Some((bx, by))) => (ax - bx).hypot(ay - by) > NEW_GOAL,
+                _ => true,
+            };
+            if moved {
+                self.goal.reset();
+            }
             drop(old.done);
         } else {
             self.goal.reset();
@@ -680,6 +699,7 @@ impl Core {
             feedback,
             started: self.now(),
             in_map,
+            end,
         });
         id
     }
