@@ -236,6 +236,12 @@ impl RcDrive {
             self.angle = cmd.angle;
             return Some(cmd);
         }
+        // The signal lost while driving: as quiet, hold a stop until the switch says
+        // where it is (audit 23 Dec: one zero then nothing let the mux pass the next
+        // program 0.5 s later, a kept navigation goal included).
+        if self.driving && sticks.switch == Switch::NoSignal {
+            return Some(zero);
+        }
         if self.driving {
             self.driving = false;
             return Some(zero); // one zero as the switch leaves RC via ROS
@@ -265,6 +271,21 @@ mod tests {
         d.heard(sticks(Switch::Computer), 0.02);
         assert_eq!(d.command(0.02).map(|t| t.v), Some(0.0));
         assert_eq!(d.command(0.04), None);
+    }
+
+    #[test]
+    fn the_signal_lost_on_rc_via_ros_holds_a_stop_until_the_switch_says_where() {
+        let mut d = RcDrive::new(Limits::default());
+        d.heard(sticks(Switch::RcViaRos), 0.0);
+        let _ = d.command(0.0);
+        for k in 1..50 {
+            let t = f64::from(k) * 0.02;
+            d.heard(sticks(Switch::NoSignal), t);
+            assert_eq!(d.command(t).map(|c| c.v), Some(0.0), "{t}");
+        }
+        d.heard(sticks(Switch::Computer), 1.0);
+        assert_eq!(d.command(1.0).map(|c| c.v), Some(0.0));
+        assert_eq!(d.command(1.02), None);
     }
 
     #[test]
