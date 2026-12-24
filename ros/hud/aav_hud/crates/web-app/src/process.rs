@@ -132,7 +132,9 @@ impl Parked {
         driving: bool,
         now: Instant,
     ) -> Result<(), String> {
-        if !matches!(kind, Kind::Real | Kind::Stands) {
+        // Only a known stand-in has no car to wait for: an unknown source is the car
+        // (the audit's 9 web 6, 24 Dec).
+        if matches!(kind, Kind::Sim | Kind::Bench | Kind::Replay) {
             self.since = None;
             return Ok(());
         }
@@ -298,7 +300,7 @@ impl Processing {
         Self {
             repo,
             parked: Parked::default(),
-            parked_now: Ok(()),
+            parked_now: Err("not judged yet".into()),
             jobs: std::collections::BTreeMap::new(),
             asking: None,
             running: None,
@@ -371,8 +373,15 @@ impl Processing {
     }
 
     /// Which jobs does this recording allow: `car-fit jobs` on it.
+    /// Behind the parked rule too: it builds and runs car-fit (24 Dec).
     pub fn ask_jobs(&mut self, bag: &str) {
         if self.asking.is_some() {
+            return;
+        }
+        if let Err(why) = &self.parked_now {
+            self.said = Some(format!(
+                "not now: {why} (Process runs on the car only while parked)"
+            ));
             return;
         }
         let (program, words) =
@@ -604,6 +613,8 @@ mod tests {
             .is_err());
         // A simulator's or a laptop's page: no car to wait for.
         assert!(p.update(Kind::Sim, Some(3.0), true, t).is_ok());
+        // Nobody announced: treated as the car, so not parked while it moves.
+        assert!(p.update(Kind::Unknown, Some(3.0), false, t).is_err());
     }
 
     #[test]
