@@ -778,7 +778,9 @@ function header(s) {
   where(s.source);
   const car = {SIM: ["SIM", "ok"], BENCH: ["BENCH", "ok"], REAL: ["CAR", "wait"], STANDS: ["CAR ON STANDS", "wait"], REPLAY: ["REPLAY", "wait"]}[s.source] || ["CAR ?", "wait"];
   aav.st("h-car", car[0], car[1]);
-  aav.st("h-estop", s.estop === true ? "E-STOP ON" : s.estop === false ? "E-STOP OFF" : "E-STOP ?", s.estop ? "stop" : s.estop === false ? "ok" : "wait");
+  if (s.estop === true) estopTrouble = null;
+  if (estopTrouble) aav.st("h-estop", estopTrouble, "stop");
+  else aav.st("h-estop", s.estop === true ? "E-STOP ON" : s.estop === false ? "E-STOP OFF" : "E-STOP ?", s.estop ? "stop" : s.estop === false ? "ok" : "wait");
   // "off": this page reads no status lines from this car's ESP32; that says nothing of the board.
   aav.st("h-link", s.esp32 === "off" ? "ESP32 NOT READ HERE" : "ESP32 " + s.esp32.toUpperCase(), s.esp32 === "connected" ? "ok" : s.esp32 === "off" ? "" : "wait");
   const r = s.ros;
@@ -1011,7 +1013,26 @@ function where(source) {
 // The Drive tab: the buttons slot, through aav_web (--drive), this page's own car only. GO's
 // heartbeat every 50 ms.
 const ownQuery = () => { const o = ownCar(); return o ? "&car=" + encodeURIComponent(o.id) : ""; };
-const act = name => fetch("/api/drive?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
+// The E-STOP (the audit's 9 web 3, 24 Dec): sent again every 0.2 s until a snapshot says
+// E-STOP ON, for 5 s at most; if it never does, the top bar says NOT SENT (or NOT SEEN) until
+// one does. aav_web presses it itself, off the feed loop.
+let estopTrouble = null;
+function pressEstop(url) {
+  const until = Date.now() + 5000;
+  const again = async () => {
+    const ok = await fetch(url, {method: "POST"}).then(r => r.ok).catch(() => false);
+    if (last && last.estop === true) { estopTrouble = null; return; }
+    if (Date.now() > until) {
+      estopTrouble = ok ? "E-STOP NOT SEEN" : "E-STOP NOT SENT";
+      aav.st("h-estop", estopTrouble, "stop");
+      return;
+    }
+    setTimeout(again, 200);
+  };
+  again();
+}
+const act = name => name === "estop" ? pressEstop("/api/drive?do=estop" + ownQuery())
+  : fetch("/api/drive?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
 let goTimer = null;
 function startGo() {
   if (goTimer || !(last && last.drive && last.drive.enabled && last.car && last.car.own)) return;
@@ -1373,7 +1394,8 @@ function draw(s) {
 }
 
 // ---- The Places tab's Lab page (aav_web --lab DIR): POST /api/lab, this page's own car only ----
-const labAct = name => fetch("/api/lab?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
+const labAct = name => name === "estop" ? pressEstop("/api/lab?do=estop" + ownQuery())
+  : fetch("/api/lab?do=" + name + ownQuery(), {method: "POST"}).catch(() => null);
 // The Rust ESP32's direct socket (wifi-control): when it answers, the pedal and steering
 // cards talk to it straight (Ben, 13 Dec), every page shares it, and each command it
 // accepted (its echo) goes into this session's record. Otherwise: ROS, as before.
@@ -1642,7 +1664,8 @@ let side = "virtual", courses = null, lotPick = "", coursePick = "", plStep = "w
 // The record strip (④ Record): its place is the page's, its step the step picked.
 const stripPlace = () => place === "lot" ? "test_track" : place;
 document.querySelectorAll("[data-plstep]").forEach(b => b.onclick = () => { plStep = b.dataset.plstep; if (last) placesTab(last); });
-const plAct = (name, more) => fetch("/api/places?do=" + name + (more || "") + ownQuery(), {method: "POST"}).catch(() => null);
+const plAct = (name, more) => name === "estop" ? pressEstop("/api/places?do=estop" + ownQuery())
+  : fetch("/api/places?do=" + name + (more || "") + ownQuery(), {method: "POST"}).catch(() => null);
 const courseQuery = () => "&course=" + encodeURIComponent(coursePick) + "&follower=" + encodeURIComponent($("pl-follower").value);
 document.querySelectorAll("[data-pl]").forEach(b => b.onclick = () =>
   plAct(b.dataset.pl, b.dataset.pl.startsWith("lot_") ? courseQuery() : ""));

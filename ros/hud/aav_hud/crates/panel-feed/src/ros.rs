@@ -155,6 +155,18 @@ enum Role {
 /// How often a listener reads the graph.
 const GRAPH_EVERY: Duration = Duration::from_secs(1);
 
+/// Presses the e-stop from any thread (the web page's HTTP handlers, the audit's 9 web 3):
+/// the ROS thread's own timer sends the burst, so a busy screen or feed loop can't hold it.
+#[derive(Clone)]
+pub struct EstopPresser(Arc<Shared>);
+
+impl EstopPresser {
+    /// One press: `/safety/estop` true, five times, as the button's.
+    pub fn press(&self) {
+        self.0.estop_presses.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// The node, seen from the screen.
 pub struct RosSource {
     updates: Receiver<Update>,
@@ -176,6 +188,13 @@ impl RosSource {
     /// start.
     pub fn start(args: Vec<String>, config: PanelConfig) -> Result<(Self, PanelConfig)> {
         Self::start_as(args, config, Role::Panel)
+    }
+
+    /// A handle that presses this node's e-stop from another thread. A listener's presses go
+    /// nowhere, as its button's do.
+    #[must_use]
+    pub fn estop_presser(&self) -> EstopPresser {
+        EstopPresser(Arc::clone(&self.shared))
     }
 
     /// A listener named `name`: the panel's subscriptions, no publisher at all, and the

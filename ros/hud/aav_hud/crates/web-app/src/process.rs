@@ -134,9 +134,12 @@ impl Parked {
     ) -> Result<(), String> {
         // Only a known stand-in has no car to wait for: an unknown source is the car
         // (the audit's 9 web 6, 24 Dec).
-        if matches!(kind, Kind::Sim | Kind::Bench | Kind::Replay) {
-            self.since = None;
-            return Ok(());
+        match kind {
+            Kind::Sim | Kind::Bench | Kind::Replay => {
+                self.since = None;
+                return Ok(());
+            }
+            Kind::Real | Kind::Stands | Kind::Unknown => {}
         }
         let standing = speed.is_some_and(|v| v.abs() < PARKED_SPEED);
         if !standing || driving {

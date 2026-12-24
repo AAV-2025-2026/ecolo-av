@@ -363,7 +363,10 @@ this page's own origin only). Otherwise, and on today's 2025-26 C++, the ROS rou
 **The Drive tab** (29 Nov, D1): the hardware panel's buttons, with panel-core's own
 `Buttons` and `gate` (`web-app/src/drive.rs`): SPEED + / −, ◀ ▶, CENTRE, STOP, GO held
 (the browser's heartbeat every 50 ms; none for 0.2 s: let go), E-STOP. Speed only on SIM
-and BENCH; an e-stop, a takeover or a source change zeroes it. **Off by default**:
+and BENCH; an e-stop, a takeover or a source change zeroes it. Every E-STOP button on the page
+(Drive, the Lab, the Places) is sent again every 0.2 s until the page sees E-STOP ON (5 s
+at most; then the top bar says E-STOP NOT SENT), and `aav_web` presses it straight from the
+request, not behind its feed loop (24 Dec, the audit's 9 web 3). **Off by default**:
 `web.launch.py drive:=false` (the car); `sim.launch.py web_drive:=true` (the simulator's
 default). The look: the AAV pages' shared stylesheet and raven
 (`firmware/spine/boards/esp32-umod/web/`), a side bar, cards, SUN for sunlight.

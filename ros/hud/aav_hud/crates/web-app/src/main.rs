@@ -360,6 +360,7 @@ fn main() -> Result<()> {
     let (swaps_tx, swaps) = mpsc::channel();
     let (lab_tx, lab_inputs) = mpsc::channel();
     let (places_tx, places_inputs) = mpsc::channel();
+    let estop: EstopNow = Arc::default();
     let links = FeedLinks {
         latest: Arc::clone(&latest),
         stop: Arc::clone(&stop),
@@ -368,6 +369,7 @@ fn main() -> Result<()> {
         lab_inputs,
         places_inputs,
         cars: Arc::clone(&cars),
+        estop: Arc::clone(&estop),
     };
     let feed = feed::start(args, &opts, contract, links)?;
     // The Monitor (the Car tab): its own node, subscribing only while a browser has it open.
@@ -451,6 +453,7 @@ fn main() -> Result<()> {
             others: Arc::new(other_cars),
             own_monitor,
             own_health,
+            estop,
         },
         latest,
         Arc::clone(&stop),
@@ -511,6 +514,28 @@ struct FeedLinks {
     places_inputs: mpsc::Receiver<(places::Input, Instant)>,
     /// The car picker.
     cars: SharedCars,
+    /// The e-stop, pressed straight from the HTTP handlers (set by the feed once its node is up).
+    estop: EstopNow,
+}
+
+/// A press of the e-stop from any thread: the feed's node sends it on its own timer, not
+/// behind the feed loop (the audit's 9 web 3, 24 Dec). Empty until the node is up, and
+/// always on a page without a publisher.
+type EstopNow = Arc<std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>>;
+
+/// Whether a write's query is the E-STOP (`do=estop`).
+fn is_estop(query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.split('&').any(|pair| pair == "do=estop"))
+}
+
+/// After a write's own checks let it through: an E-STOP is pressed here at once, and the feed
+/// still gets it as before (a second burst does no harm).
+fn press_now(estop: &EstopNow, query: Option<&str>, code: u16) {
+    if code == 200 && is_estop(query) {
+        if let Some(press) = estop.get() {
+            press();
+        }
+    }
 }
 
 /// `--views`: the folders to serve, and the door to the frames.
@@ -1577,6 +1602,8 @@ struct Served {
     own_monitor: monitor::Shared,
     /// The Health tab's store (this car's nodes only).
     own_health: health::Shared,
+    /// The E-STOP, pressed straight from the handlers.
+    estop: EstopNow,
 }
 
 /// The web server, until `stop`: plain HTTP, and with [`Tls`] HTTPS beside it.
@@ -1596,6 +1623,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
         others,
         own_monitor,
         own_health,
+        estop,
     } = served;
     use axum::{
         http::{header, HeaderMap, StatusCode, Uri},
@@ -1619,6 +1647,8 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
     let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
     runtime.block_on(async move {
         let html: Arc<str> = page().into();
+        let (estop_drive, estop_lab, estop_places) =
+            (Arc::clone(&estop), Arc::clone(&estop), estop);
         let drive = Arc::new(drive);
         let swaps = Arc::new(swaps);
         let lab_dir = lab.as_ref().map(|(_, dir)| dir.clone());
@@ -1636,6 +1666,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                 "/api/drive",
                 post(move |uri: Uri, headers: HeaderMap| {
                     let drive = Arc::clone(&drive);
+                    let estop = Arc::clone(&estop_drive);
                     async move {
                         if let Some(why) = other_car_write(uri.query(), own) {
                             return (
@@ -1651,6 +1682,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             h(header::HOST),
                             h(header::ORIGIN),
                         );
+                        press_now(&estop, uri.query(), code);
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
                         (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
                     }
@@ -1684,6 +1716,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                 "/api/lab",
                 post(move |uri: Uri, headers: HeaderMap| {
                     let lab = Arc::clone(&lab);
+                    let estop = Arc::clone(&estop_lab);
                     async move {
                         if let Some(why) = other_car_write(uri.query(), own) {
                             return (
@@ -1699,6 +1732,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             h(header::HOST),
                             h(header::ORIGIN),
                         );
+                        press_now(&estop, uri.query(), code);
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
                         (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
                     }
@@ -1708,6 +1742,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                 "/api/places",
                 post(move |uri: Uri, headers: HeaderMap| {
                     let places = Arc::clone(&places);
+                    let estop = Arc::clone(&estop_places);
                     async move {
                         if let Some(why) = other_car_write(uri.query(), own) {
                             return (
@@ -1723,6 +1758,7 @@ fn serve(served: Served, latest: Latest, stop: Arc<AtomicBool>) -> Result<()> {
                             h(header::HOST),
                             h(header::ORIGIN),
                         );
+                        press_now(&estop, uri.query(), code);
                         let code = StatusCode::from_u16(code).unwrap_or(StatusCode::FORBIDDEN);
                         (code, [(header::CACHE_CONTROL, "no-store")], text.to_owned())
                     }
@@ -2248,6 +2284,7 @@ mod feed {
             lab_inputs,
             places_inputs,
             cars,
+            estop,
         } = links;
         let own = cars.lock().unwrap_or_else(|p| p.into_inner()).own();
         // The Parts tab: its own node and thread; swaps go there only once checked here.
@@ -2301,6 +2338,8 @@ mod feed {
         } else {
             RosSource::listen(args, config, "web", watch)?
         };
+        let presser = ros.estop_presser();
+        let _ = estop.set(Box::new(move || presser.press()));
         let mut drive = WebDrive::new(opts.drive, &config, &Vehicle::default());
         let mut lab = Lab::new(
             opts.lab.is_some(),
@@ -2620,6 +2659,30 @@ mod feed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_do_estop_is_the_estop() {
+        assert!(is_estop(Some("do=estop")));
+        assert!(is_estop(Some("car=abc&do=estop")));
+        assert!(!is_estop(Some("do=estopx")));
+        assert!(!is_estop(Some("do=stop")));
+        assert!(!is_estop(None));
+    }
+
+    #[test]
+    fn an_estop_is_pressed_only_once_its_checks_pass() {
+        let estop: EstopNow = Arc::default();
+        let count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let c = Arc::clone(&count);
+        let _ = estop.set(Box::new(move || {
+            c.fetch_add(1, Ordering::SeqCst);
+        }));
+        press_now(&estop, Some("do=estop"), 403);
+        press_now(&estop, Some("do=go"), 200);
+        assert_eq!(count.load(Ordering::SeqCst), 0);
+        press_now(&estop, Some("do=estop"), 200);
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
 
     fn args(a: &[&str]) -> Vec<String> {
         std::iter::once("aav_web")
