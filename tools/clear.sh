@@ -32,7 +32,7 @@ ros="tools/ros.sh"
 # shellcheck disable=SC2086  # ros is a command and maybe --local, on purpose
 case "$1" in
   estop)
-    exec $ros ros2 topic pub -t 5 -r 10 /safety/estop std_msgs/msg/Bool "{data: false}" ;;
+    exec $ros ros2 service call /safety/estop/clear std_srvs/srv/Trigger ;;
   gate)
     exec $ros ros2 service call /safety/output_mux/clear std_srvs/srv/Trigger ;;
   geofence)

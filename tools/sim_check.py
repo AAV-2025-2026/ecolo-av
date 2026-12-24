@@ -1918,14 +1918,38 @@ def measure_stop(probe, t0, press=None):
 
 
 def held(probe, seconds_, press=None):
-    """Spin seconds_ of sim time; return the top speed meanwhile (m/s)."""
+    """
+    Spin seconds_ of sim time, `press` let go; return the top speed meanwhile (m/s).
+
+    The software e-stop (probe.estop) is then cleared as a person clears it, through
+    estop_keeper's service: a false on /safety/estop no longer clears it (23 Dec audit 1.3).
+    """
     top, end = 0.0, probe.now() + seconds_
     while probe.now() < end:
         if press is not None:
             press.publish(Bool(data=False))
         probe.spin_for(0.1)
         top = max(top, abs(probe.speed()))
+    if press is not None and press is getattr(probe, 'estop', None):
+        clear_estop(probe)
     return top
+
+
+def clear_estop(probe, seconds=10.0):
+    """Clear the e-stop as a person does (pixi run clear estop); return True if cleared."""
+    client = getattr(probe, 'estop_clear', None)
+    if client is None:
+        client = probe.estop_clear = probe.create_client(Trigger, '/safety/estop/clear')
+    if not client.wait_for_service(timeout_sec=5.0):
+        return False
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        answer = client.call_async(Trigger.Request())
+        probe.spin_for(5.0, answer.done)
+        if answer.done() and answer.result() is not None and answer.result().success:
+            return True
+        probe.spin_for(0.5)  # refused within 1 s of a press: let go, then again
+    return False
 
 
 def stop_detail(brake, stood, v0, limit):
@@ -2481,7 +2505,8 @@ def check_drive_to_point(probe, speed, stops=True):
         check_point_refusals(probe)
         point_stops(probe, 'drive to point: cancel (Ctrl-C) stops it',
                     lambda p, handle: handle.cancel_goal_async())
-        point_stops(probe, 'drive to point: the e-stop stops it', estop(True), mend=estop(False))
+        point_stops(probe, 'drive to point: the e-stop stops it', estop(True),
+                    mend=lambda p, *_: clear_estop(p))
         # The GPS stops: the driver's own gps_timeout (2 s) and the watchdog's lock (30).
         point_stops(probe, "drive to point: a GPS fault stops it (watchdog's lock)",
                     gps_fault('stop'), mend=gps_fault('ok'), react=6.0)

@@ -9,7 +9,9 @@
 //!             drivers/<d>/lag_aware  std_msgs/Bool, latched (reliable, transient local,
 //!                               depth 1), and drivers/<d>/cmd_vel (TwistStamped), for each
 //!                               d in lag_aware_drivers: is a lag-aware driver driving?
-//!             drivers/<d>/cmd_vel for each d in pedal_drivers, and safety/estop
+//!             drivers/<d>/cmd_vel for each d in pedal_drivers, safety/estop and
+//!             safety/estop/state (the keeper's: once heard, true or 0.5 s silent holds
+//!             the car at once, no command and no pedal; 23 Dec audit 1.3)
 //!                               (std_msgs/Bool): the pedal, off during an e-stop
 //!             drivers/<d>/car_cmd  ackermann_msgs/AckermannDriveStamped, for each d in
 //!                               car_cmd_drivers (none by default): while the twist ego

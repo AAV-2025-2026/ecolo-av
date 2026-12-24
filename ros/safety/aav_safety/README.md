@@ -11,6 +11,7 @@ topics, QoS, parameters and answers as the Python; each is one switch away.
 | `geofence` | twist_mux's geofence lock (51): every program held before its stopping paths reach the fence | `geofence_impl:=rust` |
 | `stop_hold` | twist_mux's stop_zone lock (21): a stop zone's stop held until the way stays clear | `stop_hold_impl:=rust` |
 | `goal_leash` | a laptop driver's goals cancelled when its beats stop | `goal_leash_impl:=rust` |
+| `estop_keeper` (23 Dec, the audit's 1.3; Rust only) | twist_mux's estop lock (255): a press on `/safety/estop` held on `/safety/estop/state` (10 Hz) until a person calls `/safety/estop/clear` (`pixi run clear estop`; refused within `still_pressed`, 1 s, of a press); a `false` clears nothing; `state_file` keeps a press across a restart (the real car's). Started by `aav_command_mux`'s `mux.launch.py` | - |
 
 What each one does, its states and its rules: `aav_safety`'s README and
 `docs/geofence.md`.
@@ -21,8 +22,8 @@ What each one does, its states and its rules: `aav_safety`'s README and
 
 | Crate | Is | ROS? |
 |---|---|---|
-| `crates/safety-core` | `geofence` (`Geofence`, `State`, `Circle`, `Polygon`, `Fence`, `site_fence`, `Motion`, `Settings`, `Pose`, `Mode`, `stopping_distance`, `along_arc`), `hold` (`StopHold`), `leash` (`Leash`), `pyfmt` (numbers as Python writes and sums them, Python's `hypot`) | no: `cargo test` on any laptop |
-| `crates/safety-node` | the three processes: binaries `geofence`, `stop_hold`, `goal_leash` | yes (rclrs 0.8, `ros-env` 0.3) |
+| `crates/safety-core` | `geofence` (`Geofence`, `State`, `Circle`, `Polygon`, `Fence`, `site_fence`, `Motion`, `Settings`, `Pose`, `Mode`, `stopping_distance`, `along_arc`), `hold` (`StopHold`), `leash` (`Leash`), `pyfmt` (numbers as Python writes and sums them, Python's `hypot`), `estop` (`Estop`: pressed, cleared only by a person, saved and restored) | no: `cargo test` on any laptop |
+| `crates/safety-node` | the processes: binaries `estop_keeper`, `geofence`, `stop_hold`, `goal_leash` | yes (rclrs 0.8, `ros-env` 0.3) |
 
 ### The nodes
 

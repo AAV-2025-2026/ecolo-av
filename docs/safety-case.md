@@ -144,7 +144,7 @@ goes no faster than told (TODO 163).
 
 | Layer | What | Where |
 |---|---|---|
-| Software | the joystick's button, `pixi run estop`, the HUD: `/safety/estop`. twist_mux locks every driver (255), so the commands stop and ego stops the car on its own 0.3 s timeout; ego also drops the pedal drivers on it (it doesn't brake on it directly); the bridge brakes on it directly | `aav_command_mux`, `aav_ego` |
+| Software | the joystick's button, `pixi run estop`, the HUD: `/safety/estop`. `estop_keeper` holds it as a state until a person clears it (`pixi run clear estop`; a stray `false` clears nothing; on the car a restart remembers it); twist_mux locks every driver (255), and on the keeper's silence too; ego brakes at once (no command, no pedal); the bridges brake on a press directly (since 24 Dec, the audit's 1.3) | `aav_safety`, `aav_command_mux`, `aav_ego` |
 | Firmware | the e-stop flag: full brake on the next frame, latched | `spine-core`, `esp32-umod` |
 | Hardware | the Kar-Tech wireless stop and the red mushroom button cut power | the car's wiring |
 

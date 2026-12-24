@@ -280,7 +280,7 @@ twist_mux:
         let estop = c.locks.iter().find(|s| s.name == "estop").expect("estop");
         assert_eq!(
             (estop.priority, estop.topic.as_str()),
-            (255, "/safety/estop")
+            (255, "/safety/estop/state")
         );
         let c = MuxConfig::from_yaml(&[base, sensors]).expect("both");
         let s = c

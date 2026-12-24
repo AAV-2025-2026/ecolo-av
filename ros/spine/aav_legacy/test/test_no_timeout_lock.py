@@ -61,6 +61,7 @@ class Run:
         for n in ros_nodes((self.bridge, self.test)):
             self.executor.add_node(n)
         self.mux = None
+        self.keeper = None
 
     def start_mux(self):
         """Start twist_mux with the car's config; no watchdog or geofence here: their locks off."""
@@ -73,6 +74,12 @@ class Run:
              '--params-file', os.path.join(config, 'no_geofence_lock.yaml'),
              '-r', 'cmd_vel_out:=/control/cmd_vel'],
             env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+        # The e-stop's owner, as beside every twist_mux: its silence locks everyone.
+        keeper = os.path.join(get_package_prefix('aav_safety'), 'lib', 'aav_safety',
+                              'estop_keeper')
+        self.keeper = subprocess.Popen(
+            [keeper], env=env, start_new_session=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
 
     def spin(self, seconds, *drivers):
@@ -103,13 +110,15 @@ class Run:
         return False
 
     def close(self):
-        if self.mux is not None:
-            os.killpg(self.mux.pid, signal.SIGINT)
+        for proc in (self.mux, self.keeper):
+            if proc is None:
+                continue
+            os.killpg(proc.pid, signal.SIGINT)
             try:
-                self.mux.wait(5)
+                proc.wait(5)
             except subprocess.TimeoutExpired:
-                os.killpg(self.mux.pid, signal.SIGKILL)
-                self.mux.wait()
+                os.killpg(proc.pid, signal.SIGKILL)
+                proc.wait()
         for n in (self.bridge, self.test):
             n.destroy_node()
         self.executor.shutdown()

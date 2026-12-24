@@ -6,7 +6,9 @@ Subscribes  control/<target>/actuator_cmd  ackermann_msgs/AckermannDriveStamped:
                               source real, control/bench/ for bench, control/sim/ for
                               sim. Never /ego/actuator_cmd itself: on the car, only an
                               output mux that found every source REAL reaches this node
-            safety/estop      std_msgs/Bool
+            safety/estop      std_msgs/Bool: a press brakes at once
+            safety/estop/state  std_msgs/Bool: the keeper's; once heard it decides, and
+                              0.5 s of silence brakes (estop_view.py, 23 Dec audit 1.3)
             safety/output_mux/state  std_msgs/String: the safety gate, for spine/arm
             safety/self_test/status  diagnostic_msgs/DiagnosticStatus: the boot
                               self-test, for spine/arm (only with require_ready, TODO 255)
@@ -61,6 +63,7 @@ from aav_interfaces.msg import ActuatorState, DataSource, SensorSource, VehicleS
 from aav_interfaces.msg import WheelSpeeds
 from aav_spine_py import bridges
 from aav_spine_py import can_codec as cc
+from aav_spine_py.estop_view import EstopView
 from aav_spine_py import output_gate
 from aav_spine_py import wheel_speed as ws
 from ackermann_msgs.msg import AckermannDriveStamped
@@ -124,6 +127,7 @@ class SpineBridge(Node):
         self.armed = False
         self.disarm_frames = 0   # armed=0 frames still to send before arming
         self.estop = False
+        self.estop_view = EstopView()
         self.gate = output_gate.OutputGate(output_gate.TARGETS[source], gate_timeout)
         self.ready = output_gate.ReadyGate(ready_timeout) if require_ready else None
         self.counters = {}
@@ -147,6 +151,7 @@ class SpineBridge(Node):
             self.throttle_pub = self.create_publisher(ActuatorState, 'vehicle/throttle', 10)
             self.brake_pub = self.create_publisher(ActuatorState, 'vehicle/brake', 10)
             self.create_subscription(Bool, 'safety/estop', self.on_estop, 10)
+            self.create_subscription(Bool, 'safety/estop/state', self.on_estop_state, 10)
             self.create_subscription(String, 'safety/output_mux/state', self.on_gate, 10)
             self.create_subscription(DiagnosticStatus, 'safety/self_test/status',
                                      self.on_self_test, 10)
@@ -180,8 +185,17 @@ class SpineBridge(Node):
         self.cmd_time = self.get_clock().now()
 
     def on_estop(self, msg):
-        changed = msg.data != self.estop
-        self.estop = msg.data
+        self.estop_view.raw(time.monotonic(), msg.data)
+        self.apply_estop()
+
+    def on_estop_state(self, msg):
+        self.estop_view.state(time.monotonic(), msg.data)
+        self.apply_estop()
+
+    def apply_estop(self):
+        pressed = self.estop_view.pressed(time.monotonic())
+        changed = pressed != self.estop
+        self.estop = pressed
         if self.estop:
             self.armed = False
         if changed:
@@ -251,6 +265,10 @@ class SpineBridge(Node):
         }))
 
     def send_estop(self):
+        pressed = self.estop_view.pressed(time.monotonic())
+        if pressed and not self.estop:
+            self.armed = False
+        self.estop = pressed
         self._send(cc.ESTOP_CMD_ID, cc.pack(cc.ESTOP_CMD_ID, {
             'estop_request': self.estop,
             'counter': self._next(cc.ESTOP_CMD_ID),

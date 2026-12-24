@@ -254,8 +254,14 @@ topics:
   /safety/estop:
     type: std_msgs/msg/Bool
     pub: [joy_teleop, hud, language_drive, actuator_test, hw_panel, dev_window, car_test, web]
-    sub: [twist_mux, spine_bridge, legacy_uart_bridge, language_drive, actuator_test, point_driver, hw_panel, behaviour, ego, car_test, web, web_watch]
-    note: true = stop. ego turns the pedal off (full braking) while true. Lock on twist_mux (priority 255) and the backends brake at once. Cleared only by publishing false, from a laptop. The HUD's e-stop button (hud, aav_hud) only ever publishes true (five times in 0.5 s), reliable like the backends' subscriptions; language_drive (aav_language) does the same from its estop() tool, and the hardware panel (hw_panel) from its E-STOP button, as does the Orin web page's Drive tab (web, only with drive:=true); actuator_test's preflight sets it when the car is still moving 5 s after its stop, and car_test the same after any of its steps; car_test --sim also presses it as its last step (the e-stop), standing in for the person. None of them ever publishes false.
+    sub: [estop_keeper, spine_bridge, legacy_uart_bridge, language_drive, actuator_test, point_driver, hw_panel, behaviour, ego, car_test, web, web_watch]
+    note: true = a press. estop_keeper (aav_safety) latches it and says it on /safety/estop/state until a person clears it (/safety/estop/clear, pixi run clear estop); a false here clears nothing since 23 Dec (the audit's 1.3). ego and the backends brake on a press at once. The HUD's e-stop button (hud, aav_hud) only ever publishes true (five times in 0.5 s), reliable like the backends' subscriptions; language_drive (aav_language) does the same from its estop() tool, and the hardware panel (hw_panel) from its E-STOP button, as does the Orin web page's Drive tab (web, only with drive:=true); actuator_test's preflight sets it when the car is still moving 5 s after its stop, and car_test the same after any of its steps; car_test --sim also presses it as its last step (the e-stop), standing in for the person. None of them ever publishes false.
+  /safety/estop/state:
+    type: std_msgs/msg/Bool
+    pub: [estop_keeper]
+    sub: [twist_mux, command_mux_state, ego, spine_bridge, legacy_uart_bridge]
+    live: [turtle, sim, car, bench]
+    note: The e-stop as a state (the audit, 23 Dec, row 1.3) - true from a press on /safety/estop until a person clears it (/safety/estop/clear); a false on /safety/estop changes nothing. estop_keeper (aav_safety, started by mux.launch.py beside twist_mux in every profile) says it at 10 Hz and on each change. twist_mux's estop lock (255) reads it with a 0.5 s timeout, so a dead keeper locks everyone; ego (no command, no pedal) and the bridges (brake frames) take its true, or 0.5 s of silence once heard, as a press. On the real car the keeper keeps a press in ~/.local/state/aav/estop, so a restart remembers it.
   /control/cmd_vel:
     type: geometry_msgs/msg/TwistStamped
     pub: [twist_mux]
@@ -1639,6 +1645,10 @@ services:
     type: std_srvs/srv/Trigger
     server: sensor_watchdog
     note: A person says all is right again after a fault the watchdog latches - a GPS jump, wheels that disagreed with the IMU and GPS, a HUD that dropped out (LOST). pixi run clear watchdog (pixi run sim-fault clear in Ravensim). With watchdog_impl:=rust (watchdog.launch.py, sim.launch.py) aav_watchdog serves it instead, with the same node name, QoS and answers (the default since Ben, 16 Nov - "watchdog in rust sure"; the Python removed 20 Nov).
+  /safety/estop/clear:
+    type: std_srvs/srv/Trigger
+    server: estop_keeper
+    note: A person clears the e-stop - pixi run clear estop (tools/clear.sh). Refused within 1 s of a press (someone still pressing). Only people call it - and the simulator's and the bench's checks, standing in for the person after their own press.
   /safety/geofence/clear:
     type: std_srvs/srv/Trigger
     server: geofence

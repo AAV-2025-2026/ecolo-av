@@ -13,6 +13,7 @@ try:
     from geometry_msgs.msg import TwistStamped
     import rclpy
     from std_msgs.msg import Bool
+    from std_srvs.srv import Trigger
     from rclpy.executors import SingleThreadedExecutor
     HAVE_ROS = True
 except ImportError:
@@ -57,6 +58,9 @@ class Run:
             DiagnosticStatus, '/control/command_mux/state',
             lambda m: self.said.append({kv.key: kv.value for kv in m.values}), 100)
         self.stop_sign = self.test.create_publisher(Bool, '/perception/stop_sign', 10)
+        self.estop = self.test.create_publisher(Bool, '/safety/estop', 10)
+        self.clear = self.test.create_client(Trigger, '/safety/estop/clear')
+        self.keeper = None
         self.executor.add_node(self.test)
         self.mux = None
         self.state = None
@@ -87,6 +91,29 @@ class Run:
             [state, '--ros-args', '-p', f'config_files:=[{",".join(files)}]'],
             env=env, start_new_session=True, stdout=self.state_log,
             stderr=subprocess.STDOUT)
+
+    def start_keeper(self):
+        """Start estop_keeper (aav_safety): the e-stop's owner, whose silence locks."""
+        exe = os.path.join(get_package_prefix('aav_safety'),
+                           'lib', 'aav_safety', 'estop_keeper')
+        env = dict(os.environ, ROS_DOMAIN_ID=str(self.domain))
+        self.keeper = subprocess.Popen(
+            [exe], env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+
+    def stop_keeper(self):
+        """Stop estop_keeper, as a crash would."""
+        os.killpg(self.keeper.pid, signal.SIGKILL)
+        self.keeper.wait()
+
+    def call_clear(self, seconds=5.0):
+        """Call /safety/estop/clear as a person would; return its answer."""
+        assert self.clear.wait_for_service(timeout_sec=seconds), 'no /safety/estop/clear'
+        future = self.clear.call_async(Trigger.Request())
+        end = time.monotonic() + seconds
+        while not future.done() and time.monotonic() < end:
+            self.executor.spin_once(timeout_sec=0.05)
+        return future.result()
 
     def last_said(self):
         """Return what command_mux_state said last ({} if nothing yet)."""
@@ -131,7 +158,7 @@ class Run:
         return False
 
     def close(self):
-        for proc in (self.mux, self.state):
+        for proc in (self.mux, self.state, self.keeper):
             if proc is None or proc.poll() is not None:
                 continue
             os.killpg(proc.pid, signal.SIGINT)
@@ -151,6 +178,7 @@ def run():
 
     try:
         r.start_mux()
+        r.start_keeper()
         assert r.until_mux_passes(
             'joy'), 'twist_mux never passed the joystick'
         r.spin(0.7)
@@ -214,3 +242,32 @@ def test_the_state_names_who_twist_mux_passes_and_who_a_lock_holds(run):
     assert run.until_said('keyboard', 'keyboard', 'nav'), run.state_says()
     assert run.last_said().get('held') == 'nav', run.state_says()
     run.stop_sign.publish(Bool(data=False))
+
+
+def test_the_estop_is_a_state_only_a_person_clears(run):
+    # 23 Dec audit 1.3: a press holds everyone, the joystick too; a stray false does
+    # nothing; only the clear service lets go.
+    assert run.until_mux_passes('joy', 5.0)
+    run.estop.publish(Bool(data=True))
+    run.spin(0.3, 'joy')
+    assert run.spin(0.5, 'joy') == set(), 'a pressed e-stop must hold the joystick'
+    for _ in range(5):
+        run.estop.publish(Bool(data=False))
+    run.spin(0.3, 'joy')
+    assert run.spin(0.7, 'joy') == set(), 'a false on /safety/estop must not clear it'
+    run.estop.publish(Bool(data=True))  # someone still pressing
+    run.spin(0.2)
+    refused = run.call_clear()
+    assert not refused.success, 'a clear within 1 s of a press is refused'
+    run.spin(1.0)
+    answer = run.call_clear()
+    assert answer.success, answer.message
+    assert run.until_mux_passes('joy', 5.0), 'cleared, the joystick drives again'
+
+
+def test_a_silent_estop_keeper_locks_everyone(run):
+    # The keeper says the state at 10 Hz; twist_mux's estop_state lock has a 0.5 s timeout.
+    assert run.until_mux_passes('joy', 5.0)
+    run.stop_keeper()
+    run.spin(0.8, 'joy')
+    assert run.spin(0.7, 'joy') == set(), 'a dead keeper must lock everyone'

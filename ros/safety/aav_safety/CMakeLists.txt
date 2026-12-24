@@ -15,13 +15,13 @@ endif()
 # Build in colcon's build folder, not in src/. cargo itself decides what's out of date.
 # make's jobserver flags are dropped: cargo can't reach the jobserver from here, and says so.
 set(CARGO_TARGET_DIR ${CMAKE_CURRENT_BINARY_DIR}/target)
-set(NODES geofence stop_hold goal_leash)
+set(NODES estop_keeper geofence stop_hold goal_leash)
 add_custom_target(cargo_build ALL
   COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
     CARGO_TARGET_DIR=${CARGO_TARGET_DIR}
     ${CARGO} build --release --locked --quiet -p safety-node
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-  COMMENT "cargo build --release -p safety-node (geofence, stop_hold, goal_leash)"
+  COMMENT "cargo build --release -p safety-node (estop_keeper, geofence, stop_hold, goal_leash)"
   VERBATIM)
 
 foreach(node ${NODES})

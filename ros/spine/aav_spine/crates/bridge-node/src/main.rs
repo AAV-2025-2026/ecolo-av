@@ -6,7 +6,9 @@
 //!                                   control/sim/ for sim. Never /ego/actuator_cmd
 //!                                   itself: on the car, only an output mux that found
 //!                                   every source REAL reaches this node
-//!             safety/estop          std_msgs/Bool
+//!             safety/estop          std_msgs/Bool: a press brakes at once
+//!             safety/estop/state    std_msgs/Bool: the keeper's (aav_safety); once heard it
+//!                                   decides, and 0.5 s of silence brakes (spine-bridge's estop)
 //!             safety/output_mux/state  std_msgs/String: the safety gate, for /spine/arm
 //!             safety/self_test/status  diagnostic_msgs/DiagnosticStatus: the boot
 //!                                   self-test, for /spine/arm (only with require_ready)
@@ -65,6 +67,7 @@ use std::{
 };
 
 use anyhow::{anyhow, bail, Context as _, Result};
+use spine_bridge::estop::EstopView;
 use rclrs::*;
 use ros_env::aav_interfaces::msg::{
     ActuatorState, DataSource, SensorSource, VehicleStatus, WheelSpeeds,
@@ -134,6 +137,8 @@ fn main() -> Result<()> {
     };
     let state = State {
         bridge,
+        estop: EstopView::default(),
+        started: Instant::now(),
         clock: node.get_clock(),
         logger: node.logger().clone(),
         variances: [params.speed_variance.get(), params.yaw_rate_variance.get()],
@@ -230,6 +235,7 @@ fn main() -> Result<()> {
 /// Role spine only: what drives the car. Kept alive as long as the node.
 struct DriveSide {
     _estop: WorkerSubscription<Bool, State>,
+    _estop_state: WorkerSubscription<Bool, State>,
     _gate: WorkerSubscription<StringMsg, State>,
     _ready: WorkerSubscription<DiagnosticStatus, State>,
     _arm: WorkerService<SetBool, State>,
@@ -246,10 +252,17 @@ impl DriveSide {
         estop_period: Duration,
     ) -> Result<Self> {
         let _estop = worker.create_subscription("safety/estop", |s: &mut State, msg: Bool| {
-            if let Some(frame) = s.bridge.set_estop(msg.data) {
-                s.send(ESTOP_CMD_ID, &frame.encode());
-            }
+            let now = s.started.elapsed().as_secs_f64();
+            s.estop.raw(now, msg.data);
+            s.apply_estop();
         })?;
+        // The e-stop's owner (23 Dec audit 1.3): once heard, it decides.
+        let _estop_state =
+            worker.create_subscription("safety/estop/state", |s: &mut State, msg: Bool| {
+                let now = s.started.elapsed().as_secs_f64();
+                s.estop.state(now, msg.data);
+                s.apply_estop();
+            })?;
         // The safety gate, on a steady clock: a paused simulation can't keep an old OPEN.
         let _gate = worker.create_subscription(
             "safety/output_mux/state",
@@ -296,11 +309,13 @@ impl DriveSide {
         })?;
         let _heartbeat =
             worker.create_timer_repeating(estop_period.node_time(), |s: &mut State| {
+                s.apply_estop();
                 let frame = s.bridge.estop_frame();
                 s.send(ESTOP_CMD_ID, &frame.encode());
             })?;
         Ok(Self {
             _estop,
+            _estop_state,
             _gate,
             _ready,
             _arm,
@@ -455,6 +470,9 @@ struct SpineOutputs {
 /// The worker's payload: the bridge and what it publishes with.
 struct State {
     bridge: Bridge,
+    /// The e-stop as heard (23 Dec audit 1.3), on `started`'s steady clock.
+    estop: EstopView,
+    started: Instant,
     clock: Clock,
     logger: Logger,
     /// /vehicle/odom's speed and yaw-rate variances.
@@ -464,6 +482,19 @@ struct State {
 }
 
 impl State {
+    /// The bridge's e-stop from what was heard; the frame at once when it changed.
+    fn apply_estop(&mut self) {
+        let pressed = self.estop.pressed(self.started.elapsed().as_secs_f64());
+        if let Some(frame) = self.bridge.set_estop(pressed) {
+            if pressed {
+                log_warn!(&self.logger, "e-stop ON: braking");
+            } else {
+                log_warn!(&self.logger, "e-stop released");
+            }
+            self.send(ESTOP_CMD_ID, &frame.encode());
+        }
+    }
+
     /// The node's clock (the simulator's, with use_sim_time), since its zero.
     fn now(&self) -> Duration {
         Duration::from_nanos(u64::try_from(self.clock.now().nsec).unwrap_or(0))

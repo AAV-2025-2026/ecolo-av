@@ -25,6 +25,7 @@
 mod bridge;
 mod gate;
 mod ready;
+pub mod estop;
 pub mod wheels;
 
 pub use bridge::{

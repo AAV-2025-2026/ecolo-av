@@ -14,7 +14,8 @@ own.
 
 Holding the joystick deadman, stick centred, outranks every program: it stops the car.
 Letting go hands control back to the next input after 0.5 s. To stop for good, press
-the e-stop button, or publish `/safety/estop` true.
+the e-stop button, or publish `/safety/estop` true; only a person clears it
+(`pixi run clear estop`).
 
 ## Interface
 
@@ -23,6 +24,7 @@ the e-stop button, or publish `/safety/estop` true.
 | Launch | `ros2 launch aav_command_mux mux.launch.py geofence_lock:=true\|false [use_sim_time:=false] [sensor_lock:=true]` |
 | Node | `twist_mux` (package twist_mux), output `cmd_vel_out` remapped to `/control/cmd_vel` |
 | Node | `command_mux_state` ([`aav_mux_state`](../aav_mux_state/README.md)), given the same files in the same order: who is driving |
+| Node | `estop_keeper` ([`aav_safety`](../aav_safety/README.md)): the e-stop's one owner; `estop_state_file:=` keeps a press across a restart (the real car's `~/.local/state/aav/estop`) |
 | Publishes | `/control/cmd_vel` (`geometry_msgs/TwistStamped`); `/control/command_mux/state` (`diagnostic_msgs/DiagnosticStatus`, from `command_mux_state`) |
 
 Inputs (`config/twist_mux.yaml`), all `TwistStamped`, timeout 0.5 s:
@@ -44,7 +46,7 @@ Locks (`std_msgs/Bool`; a lock holds every input below its priority):
 
 | Name | Topic | Priority | Timeout | Notes |
 |---|---|---|---|---|
-| estop | `/safety/estop` | 255 | 0 (never on silence) | the backends also brake on it directly |
+| estop | `/safety/estop/state` | 255 | 0.5 s (silence locks) | `aav_safety`'s `estop_keeper` (23 Dec audit 1.3): true from a press on `/safety/estop` until a person clears it (`pixi run clear estop`); a `false` there clears nothing. The backends also brake on a press directly |
 | geofence | `/safety/geofence/lock` | 51 | 1.0 s | `aav_safety`'s `geofence`: holds every program (the buttons too) near the fence's edge or with no trusted pose; silence locks too |
 | no_timeout | `/safety/legacy_uart_bridge/lock` | 60 | 0 | `aav_legacy`: true with `frame_version: 1` (firmware with no command timeout); holds every program (the buttons too), not people or the actuator tests |
 | stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_stop_sign`; holds point, navigation and AI |
@@ -58,13 +60,14 @@ Launch arguments:
 | `geofence_lock` | **required** | `true`: every program needs the geofence's heartbeat. `false` (no geofence: the turtle): loads `config/no_geofence_lock.yaml` after the others, geofence timeout 0 |
 | `sensor_lock` | `true` | `true`: navigation, the point driver and AI need the watchdog's heartbeat. `false` (no watchdog, the turtle): loads `config/no_sensor_lock.yaml`, sensors timeout 0 |
 | `use_sim_time` | `false` | the simulator's clock |
+| `estop_state_file` | `''` | a file keeping a pressed e-stop across a restart; `car.launch.py` sets one |
 
 ## Invariants
 
 - One output: ego obeys only `/control/cmd_vel`. Drivers never talk to the wheels.
 - Highest fresh priority wins; freshness is arrival time, header stamps are ignored.
 - No fresh input: nothing is published, and ego stops after its own timeout.
-- Locks never hold a person (100, 95, 90); estop holds everyone.
+- Locks never hold a person (100, 95, 90); estop holds everyone, and its silence too.
 - `no_timeout` (60) holds every program (scripted 50, buttons 45, replay 40, point, navigation, AI) while
   the car's firmware has no command timeout. The actuator tests (60) still pass: a person
   runs them. Timeout 0: without the legacy bridge it never locks.
@@ -93,7 +96,7 @@ pixi run build && colcon test --packages-select aav_command_mux && colcon test-r
 
 | Test | Covers |
 |---|---|
-| `test_mux_runtime.py` | priority selection and input timeouts at runtime; `command_mux_state` names the driver twist_mux passes, and the lock that holds navigation |
+| `test_mux_runtime.py` | priority selection and input timeouts at runtime; `command_mux_state` names the driver twist_mux passes, and the lock that holds navigation; the e-stop held through a stray `false`, a clear refused within 1 s of a press and taken after; a dead keeper locks everyone |
 
 Other tests that check its files:
 

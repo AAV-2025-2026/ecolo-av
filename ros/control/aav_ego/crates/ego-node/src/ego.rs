@@ -37,6 +37,9 @@ const PEDAL_DRIVERS: [&str; 3] = ["joy", "rc", "keyboard"];
 const WHEEL_FRESH: i64 = 500_000_000;
 /// The stop point's step (s), as stop_ahead.py's default.
 const STOP_DT: f64 = 0.02;
+/// s: the e-stop keeper's state older than this is a press; a press on /safety/estop
+/// holds this long by itself while the keeper takes it (the keeper says it at 10 Hz).
+const ESTOP_SILENT: f64 = 0.5;
 
 /// What keeps the node running: its worker, subscriptions, timers and parameters.
 pub struct Running {
@@ -114,6 +117,10 @@ struct Ego {
     pedal: Pedal,
     pedal_watch: LagAwareWatch,
     estop: bool,
+    /// When `/safety/estop` last said true (ns), for the short gap before the keeper says it.
+    estop_press: Option<i64>,
+    /// The keeper's `/safety/estop/state` and when it came (ns); `None`: never heard.
+    estop_state: Option<(bool, i64)>,
     /// The last vehicle/odom speed, and when it came (ns).
     wheel: Option<(f64, i64)>,
     twin: Twin,
@@ -321,6 +328,8 @@ pub fn start(node: &Node) -> Result<Running> {
         pedal,
         pedal_watch: LagAwareWatch::new(&pedal_drivers),
         estop: false,
+        estop_press: None,
+        estop_state: None,
         wheel: None,
         twin: Twin::new(cfg, loop_config),
         trace_horizon,
@@ -421,7 +430,18 @@ pub fn start(node: &Node) -> Result<Running> {
     // Reliable, as the backends' subscriptions: the HUD sends true five times.
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
-        |s: &mut Ego, msg: Bool| s.estop = msg.data,
+        |s: &mut Ego, msg: Bool| {
+            s.estop = msg.data;
+            if msg.data {
+                s.estop_press = Some(s.now());
+            }
+        },
+    )?));
+    // The e-stop's one owner (aav_safety's estop_keeper, 23 Dec audit 1.3): once heard, it
+    // decides, and its silence is a press.
+    keep.push(Box::new(worker.create_subscription(
+        "safety/estop/state",
+        |s: &mut Ego, msg: Bool| s.estop_state = Some((msg.data, s.now())),
     )?));
     if road_on {
         keep.push(Box::new(worker.create_subscription(
@@ -607,9 +627,25 @@ impl Ego {
         twin.map(|(_, a)| a)
     }
 
+    /// True while the e-stop holds the car (23 Dec audit 1.3). Once the keeper's state has
+    /// been heard it decides: true, or silent over `ESTOP_SILENT`, is pressed. A press
+    /// heard on `/safety/estop` holds at once, for `ESTOP_SILENT` while the keeper takes
+    /// it. Never heard (a stack without the keeper): `/safety/estop` alone, as before.
+    fn estopped(&self, now: i64) -> bool {
+        let within = |at: i64| (now - at) as f64 * 1e-9 <= ESTOP_SILENT;
+        let pressed_now = self.estop_press.is_some_and(within);
+        match self.estop_state {
+            Some((pressed, at)) => pressed || !within(at) || pressed_now,
+            None => self.estop,
+        }
+    }
+
     /// The pedal if a pedal driver's fresh command drives and no e-stop.
-    fn pedal_now(&self, cmd: Option<(f64, f64)>) -> Option<Pedal> {
-        if cmd.is_none() || self.estop || self.pedal_watch.whose(self.cmd_key.as_ref()).is_none() {
+    fn pedal_now(&self, cmd: Option<(f64, f64)>, now: i64) -> Option<Pedal> {
+        if cmd.is_none()
+            || self.estopped(now)
+            || self.pedal_watch.whose(self.cmd_key.as_ref()).is_none()
+        {
             return None;
         }
         Some(self.pedal)
@@ -663,7 +699,8 @@ impl Ego {
             .last_tick
             .map_or(0.0, |last| (now - last) as f64 * 1e-9);
         self.last_tick = Some(now);
-        let fresh = self.fresh_cmd(now);
+        // The e-stop: no command at all, so ego brakes at once, not after its timeout.
+        let fresh = if self.estopped(now) { None } else { self.fresh_cmd(now) };
         let cmd = self.road_limit(fresh, now);
         let aware = cmd
             .and_then(|_| self.watch.driving(self.cmd_key.as_ref()))
@@ -684,7 +721,7 @@ impl Ego {
         // Never negative: a clock stepped back would push the speed's slew the wrong way
         // (ackermann.rs slew_speed; audit 23 Dec).
         let step = dt.clamp(0.0, 0.1);
-        self.model.pedal = self.pedal_now(cmd);
+        self.model.pedal = self.pedal_now(cmd, now);
         self.model.wheel_speed = self
             .wheel
             .filter(|&(_, at)| now - at <= WHEEL_FRESH)

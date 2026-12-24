@@ -2,7 +2,7 @@
 The command mux: every /drivers/<driver>/cmd_vel in, one /control/cmd_vel out (to ego).
 
   ros2 launch aav_command_mux mux.launch.py geofence_lock:=true|false
-      [use_sim_time:=true] [sensor_lock:=true]
+      [use_sim_time:=true] [sensor_lock:=true] [estop_state_file:=]
 
 See config/twist_mux.yaml for the inputs and their priorities.
 
@@ -20,6 +20,12 @@ program is held unless the geofence says "false" at least once a second; start i
 this runs with it (car, bench, sim). false (config/no_geofence_lock.yaml, loaded after
 twist_mux.yaml and no_sensor_lock.yaml) is for profiles that run no geofence (the turtle).
 No default, so a new user of this file can't silently get a lock that never opens.
+
+Beside twist_mux also runs estop_keeper (aav_safety, 23 Dec audit 1.3): the one owner of
+the e-stop. A press on /safety/estop latches it; only a person's clear lets go (pixi run
+clear estop, /safety/estop/clear); it says /safety/estop/state ten times a second, and
+twist_mux's estop_state lock (255, 0.5 s) locks on its silence too. estop_state_file
+(default '': none) keeps a press across a restart; the real car sets one.
 """
 
 from launch import LaunchDescription
@@ -55,6 +61,15 @@ def mux(context):
             parameters=[*files, sim_time],
             remappings=[('cmd_vel_out', '/control/cmd_vel')],
         ),
+        # The e-stop's one owner: pressed by anyone, cleared only by a person.
+        Node(
+            package='aav_safety',
+            executable='estop_keeper',
+            name='estop_keeper',
+            namespace='/',
+            parameters=[{'state_file': LaunchConfiguration('estop_state_file').perform(context),
+                         **sim_time}],
+        ),
         # Who is driving (TODO 247): the same files, in the same order, so it follows the
         # same inputs, locks and overrides; it publishes /control/command_mux/state.
         Node(
@@ -73,6 +88,9 @@ def generate_launch_description():
         DeclareLaunchArgument('sensor_lock', default_value='true',
                               description="true: Nav2 and the AI slot need sensor_watchdog's "
                                           'heartbeat; false: no watchdog runs (the turtle)'),
+        DeclareLaunchArgument('estop_state_file', default_value='',
+                              description='a file that keeps a pressed e-stop across a '
+                                          "restart ('': none; the real car sets one)"),
         DeclareLaunchArgument('geofence_lock',
                               description="true: every program needs the geofence's "
                                           'heartbeat; false: no geofence runs (the turtle). '

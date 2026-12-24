@@ -62,10 +62,10 @@ twist_mux:
         timeout: 0.5
         priority: 10
     locks:
-      estop:                    # /safety/estop true blocks every input above. The backends also
-        topic: /safety/estop           # brake directly on /safety/estop, so this is the second layer.
-        timeout: 0.0
-        priority: 255
+      estop:                    # aav_safety's estop_keeper (23 Dec audit 1.3): true from a press
+        topic: /safety/estop/state     # on /safety/estop until a person clears it; said at 10 Hz,
+        timeout: 0.5            # so 0.5 s of silence (a dead keeper) locks everyone too. The
+        priority: 255           # backends also brake on /safety/estop directly.
       no_timeout:               # aav_legacy's legacy_uart_bridge: true while it drives the 2025-26
         topic: /safety/legacy_uart_bridge/lock  # C++ ESP32 (frame_version 1), which has NO
         timeout: 0.0            # command timeout: if the bridge or the Orin dies, the last

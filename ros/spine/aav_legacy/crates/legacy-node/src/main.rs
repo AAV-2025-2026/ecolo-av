@@ -4,7 +4,9 @@
 //! Subscribes  control/car/actuator_cmd  ackermann_msgs/AckermannDriveStamped: ego's command,
 //!                               from the output mux (target car). Never /ego/actuator_cmd
 //!             control/car/heartbeat     aav_interfaces/Heartbeat: the output mux's counter
-//!             safety/estop      std_msgs/Bool (true: full brake now, until false)
+//!             safety/estop      std_msgs/Bool (true: full brake now)
+//!             safety/estop/state  std_msgs/Bool: the keeper's (aav_safety); once heard it
+//!                               decides, and 0.5 s of silence brakes (legacy-bridge's estop)
 //!             drivers/buttons/steering_calibration  aav_interfaces/SteeringCalibration
 //!                               (uplink only): the panel's limp or jog, passed on only as
 //!                               the relay's rules allow
@@ -50,6 +52,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Result};
+use legacy_bridge::estop::EstopView;
 use legacy_bridge::link::frame_fields;
 use legacy_bridge::uplink::{self, UplinkReader};
 use legacy_bridge::{
@@ -244,6 +247,7 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Bridge>>, Keep)> {
             }
             None => Relay::new(settings, speed_loop),
         },
+        estop: EstopView::default(),
         link: LinkReport::new(link_rate)?,
         reader: UplinkReader::new(uplink_timeout),
         port: None,
@@ -288,13 +292,19 @@ fn start(node: &Node) -> Result<(Arc<Mutex<Bridge>>, Keep)> {
         "safety/estop",
         move |msg: Bool| {
             let mut b = lock(&b);
-            if b.relay.set_estop(msg.data) {
-                if msg.data {
-                    log_warn!(&b.logger, "e-stop ON: braking");
-                } else {
-                    log_warn!(&b.logger, "e-stop released");
-                }
-            }
+            let now = b.now();
+            b.estop.raw(now, msg.data);
+            b.apply_estop();
+        },
+    )?));
+    let b = Arc::clone(&bridge);
+    keep.push(Box::new(node.create_subscription(
+        "safety/estop/state",
+        move |msg: Bool| {
+            let mut b = lock(&b);
+            let now = b.now();
+            b.estop.state(now, msg.data);
+            b.apply_estop();
         },
     )?));
     if pi || version == FrameVersion::V4 {
@@ -450,6 +460,8 @@ struct UplinkPubs {
 /// The node's state: the relay, the port, the uplink reader and the publishers.
 struct Bridge {
     relay: Relay,
+    /// The e-stop as heard: `/safety/estop` and the keeper's state (23 Dec audit 1.3).
+    estop: EstopView,
     link: LinkReport,
     reader: UplinkReader,
     port: Option<Port>,
@@ -533,8 +545,22 @@ impl Bridge {
     }
 
     /// One tick: this tick's frame, written; a sample of it reported when due.
+    /// The relay's e-stop from what was heard; logged on each change.
+    fn apply_estop(&mut self) {
+        let now = self.now();
+        let on = self.estop.pressed(now);
+        if self.relay.set_estop(on) {
+            if on {
+                log_warn!(&self.logger, "e-stop ON: braking");
+            } else {
+                log_warn!(&self.logger, "e-stop released");
+            }
+        }
+    }
+
     fn tick(&mut self) {
         self.stance();
+        self.apply_estop();
         let now = self.now();
         let Some(port) = self.port.as_mut() else {
             if now - self.last_open >= REOPEN_AFTER {

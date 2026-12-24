@@ -85,7 +85,7 @@ from rclpy.action import ActionClient  # noqa: E402
 from rclpy.node import Node  # noqa: E402
 from sensor_msgs.msg import Image, Joy  # noqa: E402
 from std_msgs.msg import Bool, String  # noqa: E402
-from std_srvs.srv import SetBool  # noqa: E402
+from std_srvs.srv import SetBool, Trigger  # noqa: E402
 import yaml  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
@@ -261,6 +261,20 @@ class Probe(Node):
         self.spin_for(10.0, lambda: future.done())
         return future.done() and all(r.successful for r in future.result().results)
 
+    def clear_estop(self, seconds=10.0):
+        """Clear the e-stop as a person does (estop_keeper's service); True if cleared."""
+        client = self.create_client(Trigger, '/safety/estop/clear')
+        if not client.wait_for_service(timeout_sec=5.0):
+            return False
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            answer = client.call_async(Trigger.Request())
+            self.spin_for(5.0, answer.done)
+            if answer.done() and answer.result() is not None and answer.result().success:
+                return True
+            self.spin_for(0.5)
+        return False
+
     def press(self, publisher, value, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
@@ -289,6 +303,8 @@ def check_estop(probe, name, publisher):
     v_after = probe.truth.twist.twist.linear.x
     reported = probe.status is not None and probe.status.estop_active
     probe.press(publisher, False, 1.0)
+    if publisher is probe.estop:
+        probe.clear_estop()  # a false no longer clears it: a person does (23 Dec audit 1.3)
     handle.cancel_goal_async()
     probe.spin_for(2.0)
     ok = v_before > 0.5 and abs(v_after) < 0.05 and reported

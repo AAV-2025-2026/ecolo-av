@@ -1007,7 +1007,9 @@ def launch_setup(context):
     if on('description'):
         actions.append(include('aav_description', 'description.launch.py'))
     if on('mux'):
-        actions.append(include('aav_command_mux', 'mux.launch.py', geofence_lock='true'))
+        # The real car keeps a pressed e-stop across a restart (23 Dec audit 1.3).
+        actions.append(include('aav_command_mux', 'mux.launch.py', geofence_lock='true',
+                               estop_state_file='~/.local/state/aav/estop'))
         # The sensor watchdog, next to the mux: twist_mux's sensors lock stops navigation and the
         # AI slot when the wheels, the IMU, the GPS or an EKF fail (aav_safety), and when
         # the watchdog itself goes quiet (the lock's 1 s timeout). Navigation and the sensors may
