@@ -85,6 +85,11 @@ pub enum StopReason {
     TakenOver,
     /// A hold_distance goal lost its odometry: slow down and stop.
     OdometryStopped,
+    /// The goal ran past twice its ideal time (the audit's 9 gate 5): slow down and stop.
+    TooLong,
+    /// Asked to move, but the odometry shows no movement (frozen wheel sensors, the car
+    /// held): slow down and stop.
+    NotMoving,
 }
 
 impl fmt::Display for StopReason {
@@ -93,6 +98,8 @@ impl fmt::Display for StopReason {
             StopReason::Estop => "e-stop",
             StopReason::TakenOver => "someone else is driving",
             StopReason::OdometryStopped => "odometry stopped arriving",
+            StopReason::TooLong => "it took more than twice its time",
+            StopReason::NotMoving => "the odometry shows no movement",
         })
     }
 }
@@ -123,6 +130,49 @@ pub fn taken_over(ours: impl IntoIterator<Item = (f64, f64)>, theirs: (f64, f64)
     !ours
         .into_iter()
         .any(|(v, w)| (v - theirs.0).abs() <= TOLERANCE && (w - theirs.1).abs() <= TOLERANCE)
+}
+
+/// A goal's time limit: twice its ideal time, and [`TIME_MARGIN`] for the car's lag.
+pub const TIME_MARGIN: f64 = 3.0;
+
+/// The commanded speed (m/s) from which a goal must see the car move.
+pub const MOVING_SPEED: f64 = 0.3;
+
+/// How long (s) a goal may command [`MOVING_SPEED`] or more while travelling under
+/// [`MOVING_DISTANCE`] m.
+pub const MOVING_WITHIN: f64 = 3.0;
+
+/// The distance (m) that counts as moving.
+pub const MOVING_DISTANCE: f64 = 0.1;
+
+/// Does the odometry move while a goal asks to (the audit's 9 gate 5)? Frozen wheel
+/// sensors would otherwise keep the car at speed for ever.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Moving {
+    since: Option<(f64, f64)>,
+}
+
+impl Moving {
+    /// At `now` s, commanding `speed` m/s, `distance` m travelled so far: true once it
+    /// has asked for [`MOVING_SPEED`] or more for [`MOVING_WITHIN`] s and travelled under
+    /// [`MOVING_DISTANCE`] m in that time.
+    pub fn stuck(&mut self, now: f64, speed: f64, distance: f64) -> bool {
+        if speed.abs() < MOVING_SPEED {
+            self.since = None;
+            return false;
+        }
+        match self.since {
+            Some((_, d)) if (distance - d).abs() >= MOVING_DISTANCE => {
+                self.since = Some((now, distance));
+                false
+            }
+            Some((t, _)) => now - t > MOVING_WITHIN,
+            None => {
+                self.since = Some((now, distance));
+                false
+            }
+        }
+    }
 }
 
 /// Why a profile can't be made.
@@ -196,6 +246,28 @@ impl SpeedProfile {
             held: 0.0,
             hold_start: 0.0,
         })
+    }
+
+    /// The time (s) the profile takes if the car follows it exactly: up, the hold, down.
+    #[must_use]
+    pub fn ideal_time(&self) -> f64 {
+        let v = self.target.abs();
+        let hold = if self.hold_distance > 0.0 {
+            if v > 0.0 {
+                self.hold_distance / v
+            } else {
+                0.0
+            }
+        } else {
+            self.hold_time
+        };
+        v / self.accel + hold + v / self.decel
+    }
+
+    /// The most time (s) the goal may take: twice [`Self::ideal_time`], and [`TIME_MARGIN`].
+    #[must_use]
+    pub fn time_limit(&self) -> f64 {
+        2.0 * self.ideal_time() + TIME_MARGIN
     }
 
     /// Where it is.
@@ -288,6 +360,39 @@ mod tests {
         assert!((top(&speeds) - 1.0).abs() < 1e-9);
         assert_eq!(speeds.last(), Some(&0.0));
         assert!((distance - 3.5).abs() < 0.05);
+    }
+
+    #[test]
+    fn the_time_limit_is_twice_the_ideal_and_a_margin() {
+        // 1 m/s: 2 s up, 2 s held, 1 s down.
+        let p = SpeedProfile::new(1.0, 0.5, 1.0, 2.0, 0.0).unwrap();
+        assert!((p.ideal_time() - 5.0).abs() < 1e-9);
+        assert!((p.time_limit() - 13.0).abs() < 1e-9);
+        // 10 m at 2 m/s: 2 s up, 5 s held, 2 s down.
+        let d = SpeedProfile::new(2.0, 1.0, 1.0, 0.0, 10.0).unwrap();
+        assert!((d.ideal_time() - 9.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_car_that_doesnt_move_is_stuck_after_the_window() {
+        let mut m = Moving::default();
+        // Slow commands never count.
+        assert!(!m.stuck(0.0, 0.2, 0.0));
+        assert!(!m.stuck(10.0, 0.2, 0.0));
+        // Asked for 0.5 m/s, the odometry frozen.
+        assert!(!m.stuck(10.0, 0.5, 0.0));
+        assert!(!m.stuck(12.9, 0.5, 0.05));
+        assert!(m.stuck(13.1, 0.5, 0.05));
+        // Moving resets it.
+        let mut ok = Moving::default();
+        for i in 0..100 {
+            let t = f64::from(i) * 0.1;
+            assert!(!ok.stuck(t, 1.0, t * 0.9));
+        }
+        // Reverse counts by size.
+        let mut back = Moving::default();
+        assert!(!back.stuck(0.0, -0.5, 0.0));
+        assert!(back.stuck(3.5, -0.5, 0.0));
     }
 
     #[test]

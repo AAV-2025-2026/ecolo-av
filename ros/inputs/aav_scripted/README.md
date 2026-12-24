@@ -26,7 +26,7 @@ ros2 action send_goal /scripted_drive aav_interfaces/action/ScriptedDrive \
 
 | Crate | What | ROS? |
 |---|---|---|
-| `crates/scripted-core` | `SpeedProfile` (`step`, `cancel`, `stop`, `Phase`), `goal_problem`, `stop_reason` (`StopReason`, the Python's words), `taken_over` | no |
+| `crates/scripted-core` | `SpeedProfile` (`step`, `cancel`, `stop`, `Phase`, `ideal_time`, `time_limit`), `goal_problem`, `stop_reason` (`StopReason`, the Python's words), `taken_over`, `Moving` | no |
 | `crates/scripted-node` | binary `scripted_driver`: the action server | yes (rclrs 0.8) |
 
 ## Interface
@@ -74,6 +74,10 @@ Parameters (`config/scripted.yaml`; `max_speed` from the launch file):
 - Ends at once (zero, then the 5 zeros below) on an e-stop, or when someone else drives
   (twist_mux passing another command for 0.3 s, as `aav_drive_to_point`). A `hold_distance` goal
   whose odometry stops arriving slows down and ends.
+- A goal slows down and ends (aborted, its message saying why) when it runs past twice its
+  ideal time and 3 s (`SpeedProfile::time_limit`), or asks for 0.3 m/s or more for 3 s
+  while the odometry travels under 0.1 m (`Moving`: frozen wheel sensors, a held car)
+  (24 Dec, the audit's 9 gate 5). Rust only: `speed_profile.py` has neither.
 - Each goal ends with 5 zero commands, so twist_mux sees the stop.
 - Each step uses the time that really passed on the node's clock (the simulator's in a
   simulator), capped at 0.5 s, not a fixed `1 / rate_hz` (bench, 10 Oct: a fixed step

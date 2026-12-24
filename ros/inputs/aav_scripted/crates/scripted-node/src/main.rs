@@ -15,7 +15,9 @@
 //!
 //! One goal at a time. The joystick outranks it in twist_mux, so a person can always take
 //! over: when twist_mux passes another command for 0.3 s, or on the e-stop, the goal ends
-//! at once; when a hold_distance goal loses its odometry, it slows down and ends. A cancel
+//! at once; when a hold_distance goal loses its odometry, runs past twice its ideal time
+//! (and 3 s), or asks for 0.3 m/s or more for 3 s while the odometry moves under 0.1 m
+//! (24 Dec, the audit's 9 gate 5), it slows down and ends. A cancel
 //! slows down and stops. The profile steps by the node clock's real time between ticks
 //! (at most 0.5 s), so a busy computer or a slow simulator doesn't stretch it.
 //!
@@ -37,7 +39,9 @@ use ros_env::aav_interfaces::action::{
 use ros_env::geometry_msgs::msg::TwistStamped;
 use ros_env::nav_msgs::msg::Odometry;
 use ros_env::std_msgs::msg::Bool;
-use scripted_core::{goal_problem, stop_reason, taken_over, Phase, SpeedProfile, StopReason};
+use scripted_core::{
+    goal_problem, stop_reason, taken_over, Moving, Phase, SpeedProfile, StopReason,
+};
 use watch_rclrs::Watch;
 
 /// s of twist_mux passing someone else's command: taken over (as aav_drive_to_point).
@@ -52,6 +56,12 @@ const MOST_STEP: f64 = 0.5;
 /// The goal running now.
 struct Active {
     profile: SpeedProfile,
+    /// The goal's time limit (s), from its profile.
+    limit: f64,
+    /// Does the odometry move while it asks to?
+    moving: Moving,
+    /// The speed sent last tick (m/s).
+    sent: f64,
     curvature: f64,
     needs_odom: bool,
     start: f64,
@@ -190,6 +200,9 @@ impl Core {
         let (done, finished) = oneshot::channel();
         let t0 = self.seconds();
         self.active = Some(Active {
+            limit: profile.time_limit(),
+            moving: Moving::default(),
+            sent: 0.0,
             profile,
             curvature: f64::from(g.curvature),
             needs_odom: g.hold_distance > 0.0,
@@ -229,23 +242,32 @@ impl Core {
         if a.cancel_asked {
             a.profile.cancel();
         }
-        let why = stop_reason(estop, taken, a.needs_odom, fresh);
+        let travelled = distance - a.start;
+        let why = stop_reason(estop, taken, a.needs_odom, fresh)
+            .or_else(|| (now - a.t0 > a.limit).then_some(StopReason::TooLong))
+            .or_else(|| {
+                a.moving
+                    .stuck(now, a.sent, travelled)
+                    .then_some(StopReason::NotMoving)
+            });
         if let (Some(w), None) = (why, a.why) {
             a.why = Some(w);
             log_warn!(&self.logger, "scripted drive ended: {w}");
         }
         match a.why {
             // No distance to hold, but the speed still ramps down.
-            Some(StopReason::OdometryStopped) => a.profile.cancel(),
+            Some(StopReason::OdometryStopped | StopReason::TooLong | StopReason::NotMoving) => {
+                a.profile.cancel()
+            }
             Some(_) => a.profile.stop(),
             None => {}
         }
-        let travelled = distance - a.start;
         // The time that really passed on the node's clock (the simulator's in a simulator),
         // capped so a long stall doesn't jump the profile.
         let dt = (now - a.last).clamp(0.0, MOST_STEP);
         a.last = now;
         let v = a.profile.step(dt, travelled);
+        a.sent = v;
         if a.tick % 5 == 0 {
             let _ = a.feedback.publish(ScriptedDrive_Feedback {
                 phase: a.profile.phase().code(),
