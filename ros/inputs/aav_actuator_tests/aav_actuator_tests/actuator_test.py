@@ -820,6 +820,11 @@ def parse(argv):
     return args
 
 
+def interrupted(signum, _frame):
+    """End the run the way Ctrl-C does, on a SIGTERM or SIGHUP."""
+    raise KeyboardInterrupt(signal.Signals(signum).name)
+
+
 def main(argv=None):
     args = parse(sys.argv[1:] if argv is None else argv)
     if args.list:
@@ -832,6 +837,11 @@ def main(argv=None):
     warnings.filterwarnings('ignore', message="coroutine 'Executor._make_handler")
     # No rclpy signal handler: Ctrl-C must leave ROS working, to send the stop commands.
     rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    # A dropped SSH session (SIGHUP) or a plain kill (SIGTERM) stops the car and puts ego's
+    # steering rate back, as Ctrl-C does (the audit's 9 gate 6). Only SIGKILL skips it: then
+    # ego's own lease puts the rate back 5 s after the tests slot goes quiet.
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, interrupted)
     if args.test == 'preflight':
         # Its own counters and report (preflight_node.py); the same Run underneath.
         from aav_actuator_tests.preflight_node import PreflightNode, PreflightRun
@@ -857,8 +867,9 @@ def main(argv=None):
         code = 4
         raise
     finally:
-        # A second Ctrl-C must not cut the stop short.
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        # A second Ctrl-C (or SIGTERM, SIGHUP) must not cut the stop short.
+        for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(sig, signal.SIG_IGN)
         if run.abort:
             print(f'STOPPING: {run.abort}', flush=True)
         try:

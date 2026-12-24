@@ -174,3 +174,50 @@ def test_ego_only_needs_no_body():
     finally:
         stop(node)
     assert node.returncode == 0
+
+
+def test_a_lifted_steering_rate_goes_back_once_the_tests_slot_is_quiet():
+    # The audit's 9 gate 6 (24 Dec): an actuator test killed hard can't leave the rate lifted.
+    from rcl_interfaces.msg import Parameter, ParameterType, ParameterValue
+    from rcl_interfaces.srv import GetParameters, SetParameters
+
+    node = subprocess.Popen([binary(), '--ego-only', '--ros-args', '--params-file',
+                             params({'rate_hz': 10.0})],
+                            env=env(), start_new_session=True)
+    rclpy.init()
+    try:
+        me = rclpy.create_node('lease_check')
+        tests = me.create_publisher(TwistStamped, '/drivers/tests/cmd_vel', 10)
+        setter = me.create_client(SetParameters, '/ego/set_parameters')
+        getter = me.create_client(GetParameters, '/ego/get_parameters')
+        assert setter.wait_for_service(timeout_sec=15) and getter.wait_for_service(timeout_sec=5)
+
+        def call(client, request):
+            future = client.call_async(request)
+            rclpy.spin_until_future_complete(me, future, timeout_sec=5)
+            assert future.result() is not None
+            return future.result()
+
+        def rate():
+            got = call(getter, GetParameters.Request(names=['max_steering_rate']))
+            return got.values[0].double_value
+
+        start = rate()
+        lifted = Parameter(name='max_steering_rate', value=ParameterValue(
+            type=ParameterType.PARAMETER_DOUBLE, double_value=start * 3))
+        assert call(setter, SetParameters.Request(parameters=[lifted])).results[0].successful
+        # While the tests slot is heard, the lift holds.
+        end = time.monotonic() + 7.0
+        while time.monotonic() < end:
+            tests.publish(TwistStamped())
+            rclpy.spin_once(me, timeout_sec=0.02)
+        assert rate() == pytest.approx(start * 3)
+        # Quiet: back to ego's own within the lease (5 s) and a tick.
+        end = time.monotonic() + 8.0
+        while time.monotonic() < end and rate() != pytest.approx(start):
+            time.sleep(0.2)
+        assert rate() == pytest.approx(start)
+        me.destroy_node()
+    finally:
+        rclpy.shutdown()
+        stop(node)

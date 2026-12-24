@@ -13,6 +13,9 @@
 //!             safety/estop/state (the keeper's: once heard, true or 0.5 s silent holds
 //!             the car at once, no command and no pedal; 23 Dec audit 1.3)
 //!                               (std_msgs/Bool): the pedal, off during an e-stop
+//!             drivers/tests/cmd_vel  geometry_msgs/TwistStamped: only its arrival. A
+//!                               max_steering_rate set above ego's own goes back 5 s after
+//!                               the actuator tests go quiet (ego-core `lease`; 24 Dec)
 //!             drivers/<d>/car_cmd  ackermann_msgs/AckermannDriveStamped, for each d in
 //!                               car_cmd_drivers (none by default): while the twist ego
 //!                               obeys is one's twin (the same stamp and speed), its

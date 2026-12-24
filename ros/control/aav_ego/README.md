@@ -91,6 +91,7 @@ name (`/ego:`, `/look_ahead:`): both have a `rate_hz`, and a plain dict would re
 | `trace` | `Twin`, `ego_commands`, `trace` → `Pose`s | `trace_ahead.py` |
 | `stop_ahead` | `stop_point` → `StopPoint` | `stop_ahead.py` |
 | `car_command` | `CarCommands` (`sent`, `twin`), `CarCommand::twin_of`: the car command whose twist ego obeys | new (1 Dec) |
+| `lease` | `RateLease`: a lifted steering rate lasts while the actuator tests are heard | new (24 Dec) |
 | `look_ahead` | `crop_ahead`, `cut`, `gap`, `grade` → `Level`, `to_goal`, `Grid`, `extend`, `first_hit`, `describe`, `road`, `Frame2D` | `look_ahead.py`, `look_ahead_node.py` |
 | `frames` | `Tree`, `Transform`: the newest of each TF link, looked up through the common root | new |
 | `hypot` | Python's own `math.hypot` (CPython's `vector_norm`) | new |
@@ -266,7 +267,7 @@ Parameters. From `config/ego.yaml`:
 | `max_acceleration` | 1.0 m/s² | speeding up |
 | `max_deceleration` | 2.0 m/s² | slowing down, also when commands go stale |
 | `max_jerk` | 2.0 m/s³ | speeding up only; 0 = no limit |
-| `max_steering_rate` | 0.6 rad/s | live: may change while running (0.05 to 5.0) |
+| `max_steering_rate` | 0.6 rad/s | live: may change while running (0.05 to 5.0). Set above ego's own, it is a lease: back to ego's own 5 s after `/drivers/tests/cmd_vel` goes quiet, so an actuator test killed before it could put it back can't leave it lifted (ego-core `lease`; 24 Dec, the audit's 9 gate 6) |
 | `min_speed_for_steering` | 0.05 m/s | below this the wheels hold |
 | `payload` | 0 kg | live: people and cargo aboard (0 to 300) |
 | `max_lateral_accel` | 2.0 m/s² | sideways comfort limit in a turn |

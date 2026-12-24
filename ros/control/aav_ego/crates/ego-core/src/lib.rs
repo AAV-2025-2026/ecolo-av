@@ -31,6 +31,7 @@ pub mod car_command;
 pub mod dynamics;
 pub mod frames;
 pub mod lag_lead;
+pub mod lease;
 pub mod look_ahead;
 pub mod pedal;
 pub mod road_ahead;

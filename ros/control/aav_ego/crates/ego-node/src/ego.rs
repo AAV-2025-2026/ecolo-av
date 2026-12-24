@@ -13,6 +13,7 @@ use ego_core::dynamics::{describe, Body, Described, LogLine, PAYLOAD_RANGE};
 use ego_core::lag_lead::{
     lead_wanted, CommandKey, LagAwareWatch, LagLead, LeadLimits, LeadMode, LeadTimes,
 };
+use ego_core::lease::RateLease;
 use ego_core::pedal::Pedal;
 use ego_core::road_ahead::{allowed, cap, StopOnLine, Strip};
 use ego_core::stop_ahead::{stop_point, MAX_TIME};
@@ -129,6 +130,11 @@ struct Ego {
     trace_every: usize,
     road: Option<RoadLimit>,
     live: Live,
+    /// A lifted `max_steering_rate` lasts only while the tests slot is heard (the audit's
+    /// 9 gate 6).
+    lease: RateLease,
+    /// When `/drivers/tests/cmd_vel` was last heard (ns).
+    tests_heard: Option<i64>,
     pub_cmd: Publisher<AckermannDriveStamped>,
     pub_trace: Publisher<Path>,
     pub_stop: Publisher<PoseStamped>,
@@ -155,6 +161,7 @@ pub fn start(node: &Node) -> Result<Running> {
         min_speed_for_steering: d.number("min_speed_for_steering", def.min_speed_for_steering)?,
         max_jerk: d.number("max_jerk", def.max_jerk)?,
     };
+    let start_rate = limits.max_steering_rate;
     let b = Body::default();
     let live_payload = d.live_number("payload", b.payload, PAYLOAD_RANGE)?;
     let body = Body {
@@ -336,6 +343,8 @@ pub fn start(node: &Node) -> Result<Running> {
         trace_dt,
         trace_every,
         road,
+        lease: RateLease::new(start_rate),
+        tests_heard: None,
         live: Live {
             steering_rate: live_rate,
             payload: live_payload,
@@ -427,6 +436,11 @@ pub fn start(node: &Node) -> Result<Running> {
             },
         )?));
     }
+    // The steering rate's lease: an actuator test drives here at 50 Hz while it runs.
+    keep.push(Box::new(worker.create_subscription(
+        "drivers/tests/cmd_vel",
+        |s: &mut Ego, _: TwistStamped| s.tests_heard = Some(s.now()),
+    )?));
     // Reliable, as the backends' subscriptions: the HUD sends true five times.
     keep.push(Box::new(worker.create_subscription(
         "safety/estop",
@@ -531,6 +545,27 @@ impl Ego {
             match line {
                 LogLine::Info(s) => log_info!(&self.logger, "{s}"),
                 LogLine::Warning(s) => log_warn!(&self.logger, "{s}"),
+            }
+        }
+    }
+
+    /// A lifted steering rate whose test went quiet goes back to ego's own (a test killed
+    /// before it could put it back).
+    fn end_lease(&mut self) {
+        let now = self.now();
+        let secs = |ns: i64| ns as f64 * 1e-9;
+        let rate = self.model.lim.max_steering_rate;
+        if let Some(back) = self
+            .lease
+            .check(rate, secs(now), self.tests_heard.map(secs))
+        {
+            match self.live.steering_rate.set(ParameterValue::Double(back)) {
+                Ok(()) => log_warn!(
+                    &self.logger,
+                    "max_steering_rate {rate} rad/s: no actuator test for {} s, back to {back} rad/s",
+                    ego_core::lease::LEASE
+                ),
+                Err(e) => log_error!(&self.logger, "max_steering_rate back to {back}: {e:?}"),
             }
         }
     }
@@ -694,6 +729,7 @@ impl Ego {
 
     fn tick(&mut self) {
         self.apply_live();
+        self.end_lease();
         let now = self.now();
         let dt = self
             .last_tick
