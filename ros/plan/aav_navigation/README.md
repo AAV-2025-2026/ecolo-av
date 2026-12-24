@@ -50,6 +50,7 @@ slot (the digital twin, step 2), so it can also start alone.
 | `radar_clusters` | false | start `radar_clusters` here: in the lidar group where it runs, else from its own launch file. The profiles (sim, car, bench) pass it, with `radar_eps` (0.8 m) and `radar_minimum_points` (15; 5 for the stand-ins' radar), where navigation runs and `lidar_group:=true`; otherwise they start it themselves, as before |
 | `kerbs` | false | with `lidar` (ignored without): the kerbs (TODO 119, [kerbs](../../../docs/kerbs.md)). The Rust `voxels` node (`aav_voxels`, whatever `voxels_impl` says) runs with `steps:=true`, and the local costmap's `kerb_layer` marks `/perception/voxels/steps`: marks only, kept until the window rolls past; with `plan_around` the global one's too (13 Dec), so the planner routes round a kerb the map lacks; the stop zone's `steps` source stops for them |
 | `stop_zone` | empty | the stop zone (`aav_stop_zone`); empty: on wherever radar, lidar, ghost or camera guard runs |
+| `program_zone` | empty | the guard (Ben, 24 Dec): empty, with the stop zone; `false`, off (`car.launch.py` on stands) |
 | `camera_obstacles` | false | the costmap's camera layer reads `/perception/camera_obstacles` (off until Q22) |
 | `camera_guard` | false | with `camera_obstacles`: the stop zone stops for them too |
 | `ghost` | false | a pretend person (`aav_ghost`, `/safety/ghost/scan`) |
@@ -97,6 +98,7 @@ Nodes started (all ours):
 | `velocity_smoother` (`aav_smoother`'s `car_smoother`) | `cmd_vel_nav` -> `/drivers/nav/cmd_vel`, or -> `/control/cmd_vel_smoothed` |
 | `stop_zone` (`aav_stop_zone`) | `/control/cmd_vel_smoothed` -> `/drivers/nav/cmd_vel`; `/safety/stop_zone/state`, `status`, `box` |
 | `stop_hold` (`aav_safety`) | with the stop zone: holds its stops 1 s (`/safety/stop_hold/lock`) |
+| `program_stop_zone` (`aav_stop_zone`), `program_stop_hold` (`aav_safety`) | the guard, with the stop zone unless `program_zone:=false` (the car on stands): the same zone on `/control/cmd_vel`, every program; its lock `/safety/program_stop_hold/lock` (twist_mux 61) |
 | `behaviour` (`aav_behaviour`) | with `behaviour:=true`: the road ahead, the speed cap |
 | `lidar_scan` (`aav_lidar`), `ghost_obstacle` | with `lidar:=true`, `ghost:=true` |
 | `things` (`aav_things`) | with `lidar:=true things:=true` |
@@ -126,7 +128,7 @@ Files:
   and odometry's age checks, twist_mux's timeout.
 - The navigator backs up only with `reversing:=true`, inside `max_reverse_speed`.
 - The stop zone stops the car for 3 or more points in its box, and when a source goes
-  silent. It guards only navigation. Sources: radar, lidar (or the cubes), the kerbs'
+  silent. It guards navigation; its twin, the guard, every program (through a lock). Sources: radar, lidar (or the cubes), the kerbs'
   steps, the ghost, and the camera obstacles (`camera_guard`). The box follows the way
   the car goes:
 

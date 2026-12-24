@@ -48,6 +48,30 @@ With `car_in` and `car_out` (`car_command:=true`, 1 Dec, a challenger; '' by def
 passes each car command on beside its twin twist (the same stamp), at the speed it sent:
 0 when it stops. Either may arrive first; it keeps the last 10 of each to pair them.
 
+## The guard (`guard:=true`, Ben, 24 Dec)
+
+The stop zone guards only navigation. The guard is the same node, named
+`program_stop_zone`, with the same box and sensors, on `/control/cmd_vel`: what twist_mux
+passes. It sends no command (`cmd_out` `''`). Its state goes to a second stop hold
+(`program_stop_hold`), whose lock (twist_mux's `programs_zone`, priority 61) holds every
+program, never a person.
+
+| Comes in | Judged |
+|---|---|
+| a moving command | that command; it is remembered |
+| a zero command, while clear | nothing: standing still near a wall is no danger |
+| a zero command or silence, after a stop | the last moving command again, at 10 Hz, once it is 0.1 s old: the lock silences twist_mux, so this is how it lets go |
+
+| Where | |
+|---|---|
+| on | wherever the stop zone runs (`navigation.launch.py program_zone:=`, empty) |
+| off | the car on stands (`car.launch.py`: `target:=stands` or `stands:=true`): the lidar sees the garage, and RUN ALL would never pass |
+
+The rule is `crates/stop-zone/src/guard.rs` (no ROS, its own tests).
+`aav_command_mux`'s `test_mux_runtime.py` runs it with twist_mux: a wall ahead holds the
+tests, scripted and buttons slots, the keyboard still drives, and each drives again once the
+way stays clear.
+
 ## Testing
 
 `cargo test` here (`tools/test.sh` runs it, with `cargo fmt` and `cargo clippy`). `crates/stop-zone/tests/props.rs` checks the lock's rules on thousands of random points and commands (proptest): it only passes or stops, 3 points in the box always stop, points outside never do, more points never clear a stop, a silent sensor always stops, NaN points are dropped.

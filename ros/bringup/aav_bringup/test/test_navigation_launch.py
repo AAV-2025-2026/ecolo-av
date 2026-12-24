@@ -651,11 +651,30 @@ def test_the_stop_zone_sits_between_the_smoother_and_twist_mux():
     assert nav_nodes(stop_zone='false', radar='true').get('stop_zone') is None
 
 
+def test_the_guard_judges_every_program_beside_the_stop_zone():
+    # Ben, 24 Dec: the same zone on what twist_mux passes, for a lock over every program.
+    nodes = nav_nodes(radar='true', lidar='true')
+    guard = given(nodes['program_stop_zone'])
+    assert (guard['cmd_in'], guard['cmd_out'], guard['guard']) == ('/control/cmd_vel', '', True)
+    assert guard['state'] == '/safety/program_stop_zone/state'
+    assert guard['settings'] == given(nodes['stop_zone'])['settings'], 'the same box'
+    assert dict(remaps(nodes['program_stop_hold'])) == {
+        '/safety/stop_zone/state': '/safety/program_stop_zone/state',
+        '/safety/stop_hold/lock': '/safety/program_stop_hold/lock'}
+    assert 'program_stop_zone' not in nav_nodes(radar='true', program_zone='false')
+    assert 'program_stop_zone' not in nav_nodes(), 'no zone, no guard'
+    assert 'program_stop_zone' not in nav_nodes(stop_zone='false', program_zone='true')
+
+
 def test_the_car_runs_ours():
     sent = sent_to_navigation(CAR, machine='all')
     assert (sent['navigator'], sent['costmap'], sent['smoother'], sent['planner']) == (
         'own', 'own', 'own', 'own')
     assert sent['stop_zone'] == 'true'
+    # On the ground the guard runs; on stands the lidar sees the garage: off.
+    assert sent['program_zone'] == 'true'
+    assert sent_to_navigation(CAR, machine='all', stands='true')['program_zone'] == 'false'
+    assert sent_to_navigation(CAR, machine='all', target='stands')['program_zone'] == 'false'
     assert sent_to_navigation(CAR, machine='all', reversing='false')['planner'] == 'own'
 
 

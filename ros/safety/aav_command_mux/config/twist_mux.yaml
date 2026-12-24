@@ -105,3 +105,12 @@ twist_mux:
         priority: 21            # and go. Priority 21: Nav2 (20) and the AI slot (10) only,
                                 # as the stop zone guards only navigation. Never expires on
                                 # silence: profiles without the stop zone never send it.
+      programs_zone:            # aav_safety's stop_hold, run as program_stop_hold (Ben, 24 Dec):
+        topic: /safety/program_stop_hold/lock  # true from the guard's stop (aav_stop_zone's
+        timeout: 0.0            # program_stop_zone, on /control/cmd_vel: what twist_mux passes)
+        priority: 61            # until its box stays clear 1 s. 61 holds every program: the
+                                # actuator tests (60, RUN ALL), scripted (50, the drive server),
+                                # the buttons (45, the Hall's held moves), replay, point, Nav2
+                                # and AI; never a person (100, 95, 90). Off on stands (the
+                                # wheels are off the ground; the lidar sees the garage).
+                                # Never expires on silence: profiles without it never send it.

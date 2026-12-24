@@ -2,7 +2,7 @@
 Navigation as one more driver: goals in, /drivers/nav/cmd_vel (TwistStamped) out to twist_mux.
 
   ros2 launch aav_navigation navigation.launch.py [map:=<path to map yaml>]
-      [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>]
+      [radar:=false] [lidar:=false] [stop_zone:=<radar or lidar>] [program_zone:=<stop_zone>]
       [camera_obstacles:=false] [ghost:=false] [voxels:=false]
       [voxels_impl:=rust] [voxel_map:=false] [nav_group:=false]
       [kerbs:=false] [lidar_impl:=rust] [things_impl:=rust] [stop_hold_impl:=rust]
@@ -58,6 +58,12 @@ lifecycle node: each respawns 1 s after it dies, and while one is down the car s
                     carries the trajectory's acceleration (ego ignores it until step 4)
   stop_hold         with the stop zone (aav_safety): holds its stops until the zone
                     stays clear for 1 s, through twist_mux's stop_zone lock
+  program_stop_zone the guard (aav_stop_zone guard:=true; Ben, 24 Dec), with the stop zone
+                    unless program_zone:=false (the car on stands): the same box and
+                    sensors on /control/cmd_vel, what twist_mux passes, so every program is
+                    judged, not only navigation; its state on /safety/program_stop_zone/state
+  program_stop_hold its stop hold (aav_safety's stop_hold): /safety/program_stop_hold/lock,
+                    twist_mux's programs_zone lock (61: every program, never a person)
   lidar_scan        with lidar:=true (aav_lidar): the roof lidar's cloud ->
                     /sensors/lidar/scan, for the costmap and the stop zone (the
                     Python node, aav_lidar's, went on 22 Nov)
@@ -423,6 +429,10 @@ def nodes(context):
     guard = camera and flag(context, 'camera_guard')
     stop_zone = ((radar or lidar or ghost or guard or virtual_things) if zone == ''
                  else zone == 'true')
+    # The guard (Ben, 24 Dec): every program judged by the same box, wherever the stop zone
+    # runs; program_zone:=false where the wheels are off the ground (stands).
+    programs = LaunchConfiguration('program_zone').perform(context).strip().lower()
+    program_zone = stop_zone if programs == '' else (programs == 'true' and stop_zone)
     reversing = flag(context, 'reversing')
     tracker = vehicle.check_tracker(LaunchConfiguration('tracker').perform(context), reversing)
     # The spine's speed loop profile the car runs: every model of the car here assumes it.
@@ -594,6 +604,28 @@ def nodes(context):
             LaunchConfiguration('stop_hold_impl').perform(context))
         actions.append(Node(package=vehicle.STOP_HOLD_IMPLS[hold], executable='stop_hold',
                             name='stop_hold', namespace='/', output='screen',
+                            parameters=[config, {'use_sim_time': use_sim_time}]))
+    if program_zone:
+        # The guard: the same zone on what twist_mux passes, for a lock, not a command
+        # (cmd_out ''). Its stop silences twist_mux, so it judges the last moving command
+        # again until the box stays clear (aav_stop_zone's guard module).
+        actions.append(Node(
+            package='aav_stop_zone', executable='stop_zone', name='program_stop_zone',
+            output='screen', respawn=True, respawn_delay=RESPAWN_DELAY,
+            parameters=[{'settings': json.dumps(vehicle.stop_zone_params(tuned, cfg)),
+                         'cmd_in': '/control/cmd_vel',
+                         'cmd_out': '',
+                         'guard': True,
+                         'state': '/safety/program_stop_zone/state',
+                         'status': '/safety/program_stop_zone/status',
+                         'box': '/safety/program_stop_zone/box',
+                         'use_sim_time': use_sim_time}]))
+        actions.append(Node(package=vehicle.STOP_HOLD_IMPLS[hold], executable='stop_hold',
+                            name='program_stop_hold', namespace='/', output='screen',
+                            remappings=[('/safety/stop_zone/state',
+                                         '/safety/program_stop_zone/state'),
+                                        ('/safety/stop_hold/lock',
+                                         '/safety/program_stop_hold/lock')],
                             parameters=[config, {'use_sim_time': use_sim_time}]))
     # The lidar's and the radar's nodes: lidar_scan, voxels, things, radar_clusters. Each
     # is (its name, its package, its parameter files, its own values): the lidar group
@@ -829,6 +861,10 @@ def generate_launch_description():
                               description='Insert the stop zone (aav_stop_zone; needs the '
                                           'radar, the lidar, the ghost or the camera guard); '
                                           'empty: wherever one runs'),
+        DeclareLaunchArgument('program_zone', default_value='',
+                              description='The guard: the stop zone for every program, on '
+                                          'what twist_mux passes; empty: with the stop zone; '
+                                          'false: off (the car on stands)'),
         DeclareLaunchArgument('camera_obstacles', default_value='false',
                               description="true: the local costmap's camera layer reads "
                                           '/perception/camera_obstacles'),

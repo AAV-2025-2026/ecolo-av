@@ -1,3 +1,5 @@
+import json
+import math
 import os
 import random
 import signal
@@ -13,6 +15,7 @@ try:
     from diagnostic_msgs.msg import DiagnosticStatus
     from geometry_msgs.msg import TwistStamped
     import rclpy
+    from sensor_msgs.msg import LaserScan
     from std_msgs.msg import Bool
     from std_srvs.srv import Trigger
     from rclpy.executors import SingleThreadedExecutor
@@ -24,9 +27,9 @@ pytestmark = pytest.mark.skipif(
     not HAVE_ROS, reason='needs ROS 2 and the built workspace')
 
 
-def keeper_command(own):
+def workspace_command(own, package, executable, args=()):
     """
-    Return the command that starts estop_keeper (aav_safety) in the whole workspace's setup.
+    Return the command that starts a workspace node in the whole workspace's setup.
 
     This package can't depend on aav_safety (aav_safety already depends on aav_legacy: a
     cycle), so under colcon test neither the index nor the libraries the Rust binary links
@@ -34,14 +37,33 @@ def keeper_command(own):
     """
     install = os.path.dirname(get_package_prefix(own))
     try:
-        prefix = get_package_prefix('aav_safety')
+        prefix = get_package_prefix(package)
     except PackageNotFoundError:
-        prefix = os.path.join(install, 'aav_safety')
-    keeper = os.path.join(prefix, 'lib', 'aav_safety', 'estop_keeper')
+        prefix = os.path.join(install, package)
+    exe = os.path.join(prefix, 'lib', package, executable)
     setup = os.path.join(install, 'setup.bash')
     if not os.path.exists(setup):
-        return [keeper]
-    return ['bash', '-c', f'source "{setup}" && exec "{keeper}"']
+        return [exe, *args]
+    quoted = ' '.join("'" + a.replace("'", "'\\''") + "'" for a in args)
+    return ['bash', '-c', f'source "{setup}" && exec "{exe}" {quoted}']
+
+
+def keeper_command(own):
+    """Return the command that starts estop_keeper (aav_safety): workspace_command's."""
+    return workspace_command(own, 'aav_safety', 'estop_keeper')
+
+
+# The guard's zone in the test: a 1 m box ahead and behind, one scan source.
+GUARD_SETTINGS = {
+    'polygon': 'StopZone', 'min_points': 3, 'source_timeout': 1.0,
+    'stop_pub_timeout': 2.0,
+    'bands': [
+        {'name': 'forward', 'points': [[0.0, 0.8], [2.0, 0.8], [2.0, -0.8], [0.0, -0.8]],
+         'speed': [0.0, 10.0], 'turn': [-10.0, 10.0]},
+        {'name': 'backward', 'points': [[-2.0, 0.8], [0.0, 0.8], [0.0, -0.8], [-2.0, -0.8]],
+         'speed': [-10.0, 0.0], 'turn': [-10.0, 10.0]}],
+    'sources': [{'name': 'scan', 'topic': '/test/guard/scan', 'kind': 'scan'}],
+}
 
 
 SPEED = {
@@ -83,6 +105,11 @@ class Run:
         self.estop = self.test.create_publisher(Bool, '/safety/estop', 10)
         self.clear = self.test.create_client(Trigger, '/safety/estop/clear')
         self.keeper = None
+        self.guard = []
+        self.scan = self.test.create_publisher(LaserScan, '/test/guard/scan', 10)
+        self.guard_lock = []
+        self.test.create_subscription(Bool, '/safety/program_stop_hold/lock',
+                                      lambda m: self.guard_lock.append(m.data), 10)
         self.executor.add_node(self.test)
         self.mux = None
         self.state = None
@@ -121,6 +148,49 @@ class Run:
         self.keeper = subprocess.Popen(
             command, env=env, start_new_session=True, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
+
+    def start_guard(self):
+        """
+        Start the guard (aav_stop_zone guard:=true) and its hold, as navigation.launch.py.
+
+        stop_hold is remapped to the guard's topics, as the launch file does.
+        """
+        env = dict(os.environ, ROS_DOMAIN_ID=str(self.domain))
+        zone = workspace_command('aav_command_mux', 'aav_stop_zone', 'stop_zone', (
+            '--ros-args', '-r', '__node:=program_stop_zone',
+            '-p', f"settings:='{json.dumps(GUARD_SETTINGS)}'",
+            '-p', 'cmd_in:=/control/cmd_vel', '-p', "cmd_out:=''", '-p', 'guard:=true',
+            '-p', 'state:=/safety/program_stop_zone/state',
+            '-p', 'status:=/safety/program_stop_zone/status',
+            '-p', 'box:=/safety/program_stop_zone/box'))
+        hold = workspace_command('aav_command_mux', 'aav_safety', 'stop_hold', (
+            '--ros-args', '-r', '__node:=program_stop_hold',
+            '-r', '/safety/stop_zone/state:=/safety/program_stop_zone/state',
+            '-r', '/safety/stop_hold/lock:=/safety/program_stop_hold/lock'))
+        for command in (zone, hold):
+            self.guard.append(subprocess.Popen(
+                command, env=env, start_new_session=True, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL))
+
+    def send_scan(self, ahead):
+        """One scan: a wall 1 m ahead (`ahead`), or nothing within 20 m."""
+        msg = LaserScan()
+        msg.header.stamp = self.test.get_clock().now().to_msg()
+        msg.header.frame_id = 'base_link'
+        msg.angle_min, msg.angle_max = -0.2, 0.2
+        msg.angle_increment = 0.04
+        msg.range_min, msg.range_max = 0.1, 30.0
+        msg.ranges = [1.0 if ahead else math.inf] * 11
+        self.scan.publish(msg)
+
+    def drive_seeing(self, seconds, ahead, *drivers):
+        """Spin, scans at 10 Hz and the drivers at 20 Hz; return what came out."""
+        out = set()
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            self.send_scan(ahead)
+            out |= self.spin(0.1, *drivers)
+        return out
 
     def stop_keeper(self):
         """Stop estop_keeper, as a crash would."""
@@ -179,7 +249,7 @@ class Run:
         return False
 
     def close(self):
-        for proc in (self.mux, self.state, self.keeper):
+        for proc in (self.mux, self.state, self.keeper, *self.guard):
             if proc is None or proc.poll() is not None:
                 continue
             os.killpg(proc.pid, signal.SIGINT)
@@ -292,3 +362,26 @@ def test_a_silent_estop_keeper_locks_everyone(run):
     run.stop_keeper()
     run.spin(0.8, 'joy')
     assert run.spin(0.7, 'joy') == set(), 'a dead keeper must lock everyone'
+
+
+def test_the_guard_holds_every_program_never_a_person(run):
+    # Ben, 24 Dec (the audit's A14, A16, A57): the stop zone judges what twist_mux passes,
+    # so the actuator tests (60), a script (50) and the buttons (45) stop for an obstacle,
+    # as navigation does; a person (90) still drives.
+    run.start_guard()
+    end = time.monotonic() + 15.0
+    while time.monotonic() < end and not run.guard_lock:
+        run.drive_seeing(0.3, False)
+    assert run.guard_lock and not run.guard_lock[-1], "the guard's hold never spoke"
+    for driver in ('tests', 'scripted', 'buttons'):
+        assert SPEED[driver] in run.drive_seeing(1.0, False, driver), f'{driver}, clear'
+        run.drive_seeing(0.5, True, driver)
+        held = run.drive_seeing(1.0, True, driver)
+        assert held == set(), f'{driver} must be held with a wall ahead, got {held}'
+        assert run.guard_lock[-1], 'the lock says true'
+        assert SPEED['keyboard'] in run.drive_seeing(0.6, True, 'keyboard', driver), (
+            'a person drives through the guard')
+        # Gone: the hold lets go after 1 s clear, the guard judging the last command again.
+        run.drive_seeing(1.8, False)
+        assert SPEED[driver] in run.drive_seeing(1.5, False, driver), (
+            f'{driver} drives again once the way stays clear')

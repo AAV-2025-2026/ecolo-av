@@ -1256,6 +1256,10 @@ def launch_setup(context):
                                things_impl=impls['things_impl'],
                                behaviour_impl=impls['behaviour_impl'],
                                stop_zone=stop_zone,
+                               # The guard, every program judged (Ben, 24 Dec): on the
+                               # ground only. On stands the lidar sees the garage, and the
+                               # tests there would never pass.
+                               program_zone=mux_target == 'car' and not flag('stands'),
                                camera_obstacles=on('camera_obstacles'),
                                camera_guard=rear_camera,
                                # Ours, since Nav2 went (17 Nov, TODO 184): the only

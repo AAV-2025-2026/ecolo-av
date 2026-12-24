@@ -186,6 +186,26 @@ topics:
     sub: [twist_mux, language_drive, behaviour]
     live: [bench, road]
     note: true from the stop zone's STOP (/safety/stop_zone/state) until it has said anything else for 1 s without a break (aav_safety stop_hold, 10 Hz, wherever navigation.launch.py starts the stop zone). A twist_mux lock at priority 21 - it holds navigation (20) and the AI slot (10) only, never the point driver, a person or a test. Timeout 0 - silence locks nothing (profiles without the stop zone never publish it).
+  /safety/program_stop_zone/state:
+    type: nav2_msgs/msg/CollisionMonitorState
+    pub: [program_stop_zone]
+    sub: [program_stop_hold]
+    note: The guard (Ben, 24 Dec - the audit's A14, A16, A57) - aav_stop_zone's stop_zone with guard true, named program_stop_zone, the same box and sensors as the stop zone, judging /control/cmd_vel (what twist_mux passes - every program and every person) rather than navigation's command. Moving commands only - a zero one is no danger; after a stop, while twist_mux is silent, it judges the last moving command again at 10 Hz, so the lock lets go once that box stays clear. It sends no command. Off on stands (car.launch.py - the lidar sees the garage).
+  /safety/program_stop_zone/status:
+    type: diagnostic_msgs/msg/DiagnosticStatus
+    pub: [program_stop_zone]
+    sub: []
+    note: The guard's status, as /safety/stop_zone/status - each command judged.
+  /safety/program_stop_zone/box:
+    type: geometry_msgs/msg/PolygonStamped
+    pub: [program_stop_zone]
+    sub: []
+    note: The guard's box in use, as /safety/stop_zone/box.
+  /safety/program_stop_hold/lock:
+    type: std_msgs/msg/Bool
+    pub: [program_stop_hold]
+    sub: [twist_mux, language_drive]
+    note: true from the guard's STOP (/safety/program_stop_zone/state) until it has said anything else for 1 s (aav_safety stop_hold, named program_stop_hold, its topics remapped; 10 Hz). twist_mux's programs_zone lock at priority 61 - it holds every program (the actuator tests 60, scripted 50, the buttons 45, replay, point, navigation, AI), never a person (100, 95, 90). Timeout 0 - profiles without the guard never publish it.
   /drivers/language/heartbeat:
     type: std_msgs/msg/UInt64
     pub: [language_drive]

@@ -52,6 +52,7 @@ Locks (`std_msgs/Bool`; a lock holds every input below its priority):
 | stop_sign | `/perception/stop_sign` | 30 | 0 | `aav_stop_sign`; holds point, navigation and AI |
 | sensors | `/safety/sensor_watchdog/lock` | 30 | 1.0 s | `aav_safety`; silence locks too |
 | stop_zone | `/safety/stop_hold/lock` | 21 | 0 | `aav_safety`'s `stop_hold`: holds the stop zone's stops until the zone stays clear 1 s; holds navigation and AI only |
+| programs_zone | `/safety/program_stop_hold/lock` | 61 | 0 | the guard (Ben, 24 Dec): the stop zone on `/control/cmd_vel` (`program_stop_zone`) and its hold (`program_stop_hold`); holds every program, the actuator tests too, never a person. Off on stands |
 
 Launch arguments:
 
@@ -74,6 +75,8 @@ Launch arguments:
 - `stop_sign` and `sensors` (30) never hold a test (60, 50, 40) or the buttons (45).
 - `stop_zone` (21) holds only navigation (20) and AI (10): the stop zone guards only navigation.
   Timeout 0: profiles without the stop zone never send it.
+- `programs_zone` (61) holds every program for an obstacle (RUN ALL, the drive server, the
+  Hall's held moves...), never a person. Timeout 0; off on stands.
 - `sensors` is fail-safe: the watchdog sends false 10 times a second, so 1 s of silence
   locks navigation, the point driver and AI.
 - `geofence` (51) holds every program (the buttons, 45, too), never a person or the actuator tests (60), and
@@ -96,7 +99,7 @@ pixi run build && colcon test --packages-select aav_command_mux && colcon test-r
 
 | Test | Covers |
 |---|---|
-| `test_mux_runtime.py` | priority selection and input timeouts at runtime; `command_mux_state` names the driver twist_mux passes, and the lock that holds navigation; the e-stop held through a stray `false`, a clear refused within 1 s of a press and taken after; a dead keeper locks everyone |
+| `test_mux_runtime.py` | priority selection and input timeouts at runtime; `command_mux_state` names the driver twist_mux passes, and the lock that holds navigation; the e-stop held through a stray `false`, a clear refused within 1 s of a press and taken after; a dead keeper locks everyone; the guard holds the tests, scripted and buttons for a wall ahead, never the keyboard, and lets go once clear |
 
 Other tests that check its files:
 
