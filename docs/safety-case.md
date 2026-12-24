@@ -352,6 +352,24 @@ Someone walking beside the car the same way, within 10 m, holds it for as long a
 walk. The things' speeds come from the lidar's cubes: a still thing whose shape changes as
 the car passes can look like it moves.
 
+## The time budget: from silent to braking (24 Dec)
+
+The audit (23 Dec, row 1.11): the timeouts added up, so a dead follower kept the car going
+for over a second. One table, each stage's share:
+
+| Stage | Silent or stale for | Then | Where |
+|---|---|---|---|
+| The follower dies | 0.5 s (was 1.0) | the smoother stops repeating its last command | `nav2.yaml` `velocity_timeout` |
+| A lidar or radar goes quiet | 0.5 s (was 1.0) | the stop zone stops navigation | `nav2.yaml` `source_timeout` |
+| twist_mux hears nothing from a driver | 0.5 s | it passes the next one, or none | `twist_mux.yaml` |
+| Ego hears no command | 0.3 s | full braking | `ego.yaml` `cmd_timeout` |
+| The e-stop keeper goes quiet | 0.5 s | every driver locked; ego and the bridges brake | `twist_mux.yaml`, `estop_keeper` |
+| The ESP32 hears no new counter | 0.1 s | full brake, latched | the firmware |
+| The local odometry goes quiet | 0.5 s | the watchdog holds the programs | `sensor_watchdog.yaml` |
+
+Worst case for navigation's own chain: 0.5 + 0.3 = 0.8 s before braking starts, 0.24 m at the
+car's 0.3 m/s first-drive cap. Not yet measured on the car.
+
 ## The biggest gaps
 
 | Gap | Hazards | TODO |

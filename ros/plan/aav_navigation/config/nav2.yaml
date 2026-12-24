@@ -455,7 +455,9 @@ velocity_smoother:
     odom_topic: /localization/odom/local
     odom_duration: 0.1
     deadband_velocity: [0.0, 0.0, 0.0]
-    velocity_timeout: 1.0
+    # s it repeats the follower's last command, then zeros. 0.5 since 24 Dec (the audit's
+    # 1.11; was 1.0): ego's 0.3 s dead-man then sees a dead follower within 0.8 s.
+    velocity_timeout: 0.5
 
 # The stop zone's settings: aav_stop_zone reads this block (vehicle.stop_zone_params), as
 # Nav2's collision_monitor did until 17 Nov. Wherever a radar or a lidar is
@@ -475,7 +477,8 @@ collision_monitor:
     cmd_vel_out_topic: /drivers/nav/cmd_vel
     state_topic: /safety/collision_monitor/state
     transform_tolerance: 0.2
-    source_timeout: 1.0       # s: a radar silent this long stops the car too
+    source_timeout: 0.5       # s: a source silent this long stops the car too (24 Dec, the
+                              # audit's 1.11: was 1.0, the zone's whole 1 m at 1 m/s)
     # false: no wait for an odom TF newer than the radar point. With sim time it waited
     # forever (the clock can't tick while this callback blocks): on a busy Mac the car
     # never moved (15 Oct). Costs at most speed x 0.1 s of error: 0.1 m at 1 m/s.
