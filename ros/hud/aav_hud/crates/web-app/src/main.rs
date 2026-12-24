@@ -1248,9 +1248,10 @@ fn monitor_json(
 /// What the page's Drive tab hands the feed thread: an input and when it came.
 type DriveInputs = mpsc::Sender<(drive::Input, Instant)>;
 
-/// Whether a write comes from this page itself: an `Origin`, when sent, must be
-/// `http://` or `https://` and this request's own `Host` (another web site can't drive the
-/// car).
+/// Whether a write comes from this page itself: its `Origin` must be `http://` or
+/// `https://` and this request's own `Host` (another web site can't drive the car). A write
+/// with no `Origin` is refused (audit 23 Dec): every browser sends one with a POST, and a
+/// script (`tools/lab_session.py`) names the page as its origin.
 fn same_origin(host: Option<&str>, origin: Option<&str>) -> bool {
     match (host, origin) {
         (Some(host), Some(origin)) => {
@@ -1259,7 +1260,7 @@ fn same_origin(host: Option<&str>, origin: Option<&str>) -> bool {
                 .or_else(|| origin.strip_prefix("https://"))
                 == Some(host)
         }
-        (Some(_), None) => true,
+        (Some(_), None) => false,
         (None, _) => false,
     }
 }
@@ -2796,11 +2797,12 @@ mod tests {
         assert!(o.hall && o.hall_scene == "hall-4");
         assert!(Options::parse(&args(&["--hall-scene", "../x"])).is_err());
         let host = Some("127.0.0.1:8780");
-        assert_eq!(places_reply(None, Some("do=straight"), host, None).0, 403);
+        let own = Some("http://127.0.0.1:8780");
+        assert_eq!(places_reply(None, Some("do=straight"), host, own).0, 403);
         let (ptx, prx) = mpsc::channel();
         let pon = Mutex::new(ptx);
         assert_eq!(
-            places_reply(Some(&pon), Some("do=straight"), host, None).0,
+            places_reply(Some(&pon), Some("do=straight"), host, own).0,
             200
         );
         assert_eq!(
@@ -2813,7 +2815,7 @@ mod tests {
             .0,
             403
         );
-        assert_eq!(places_reply(Some(&pon), Some("do=fly"), host, None).0, 400);
+        assert_eq!(places_reply(Some(&pon), Some("do=fly"), host, own).0, 400);
         assert_eq!(prx.try_iter().count(), 1);
         let o = Options::parse(&args(&["--lab", "/tmp/lab", "--stands"])).expect("ok");
         assert_eq!(o.lab, Some(PathBuf::from("/tmp/lab")));
@@ -2823,11 +2825,12 @@ mod tests {
             .lab
             .is_none());
         let host = Some("127.0.0.1:8780");
-        assert_eq!(lab_reply(None, Some("do=limp"), host, None).0, 403);
+        let own = Some("http://127.0.0.1:8780");
+        assert_eq!(lab_reply(None, Some("do=limp"), host, own).0, 403);
         let (tx, rx) = mpsc::channel();
         let on = Mutex::new(tx);
         assert_eq!(
-            lab_reply(Some(&on), Some("do=accelerate"), host, None).0,
+            lab_reply(Some(&on), Some("do=accelerate"), host, own).0,
             200
         );
         assert_eq!(
@@ -2840,7 +2843,7 @@ mod tests {
             .0,
             403
         );
-        assert_eq!(lab_reply(Some(&on), Some("do=fly"), host, None).0, 400);
+        assert_eq!(lab_reply(Some(&on), Some("do=fly"), host, own).0, 400);
         let got: Vec<lab::Input> = rx.try_iter().map(|(i, _)| i).collect();
         assert_eq!(got, [lab::Input::Pedal(lab::Pedal::Accelerate)]);
     }
@@ -2850,11 +2853,17 @@ mod tests {
         assert!(!Options::parse(&args(&[])).expect("ok").drive);
         assert!(Options::parse(&args(&["--drive"])).expect("ok").drive);
         let host = Some("127.0.0.1:8780");
-        let (code, why) = drive_reply(None, Some("do=go"), host, None);
+        let own = Some("http://127.0.0.1:8780");
+        let (code, why) = drive_reply(None, Some("do=go"), host, own);
         assert_eq!(code, 403, "{why}");
         let (tx, rx) = mpsc::channel();
         let on = Mutex::new(tx);
-        assert_eq!(drive_reply(Some(&on), Some("do=go"), host, None).0, 200);
+        assert_eq!(drive_reply(Some(&on), Some("do=go"), host, own).0, 200);
+        assert_eq!(
+            drive_reply(Some(&on), Some("do=go"), host, None).0,
+            403,
+            "no Origin: refused"
+        );
         assert_eq!(
             drive_reply(
                 Some(&on),
@@ -2869,7 +2878,7 @@ mod tests {
             drive_reply(Some(&on), Some("do=go"), host, Some("http://evil.example")).0,
             403
         );
-        assert_eq!(drive_reply(Some(&on), Some("do=fly"), host, None).0, 400);
+        assert_eq!(drive_reply(Some(&on), Some("do=fly"), host, own).0, 400);
         assert_eq!(drive_reply(Some(&on), None, None, None).0, 403, "no Host");
         let got: Vec<drive::Input> = rx.try_iter().map(|(i, _)| i).collect();
         assert_eq!(
@@ -2896,16 +2905,22 @@ mod tests {
         assert!(!Options::parse(&args(&[])).expect("ok").parts);
         assert!(Options::parse(&args(&["--parts"])).expect("ok").parts);
         let host = Some("127.0.0.1:8780");
+        let own = Some("http://127.0.0.1:8780");
         let q = Some("slot=gps&part=world");
-        assert_eq!(parts_reply(None, q, host, None).0, 403);
+        assert_eq!(parts_reply(None, q, host, own).0, 403);
         let (tx, rx) = mpsc::channel();
         let on = Mutex::new(tx);
-        assert_eq!(parts_reply(Some(&on), q, host, None).0, 202);
+        assert_eq!(parts_reply(Some(&on), q, host, own).0, 202);
+        assert_eq!(
+            parts_reply(Some(&on), q, host, None).0,
+            403,
+            "no Origin: refused"
+        );
         assert_eq!(
             parts_reply(Some(&on), q, host, Some("http://evil.example")).0,
             403
         );
-        assert_eq!(parts_reply(Some(&on), Some("slot=gps"), host, None).0, 400);
+        assert_eq!(parts_reply(Some(&on), Some("slot=gps"), host, own).0, 400);
         let got: Vec<(String, String)> = rx.try_iter().collect();
         assert_eq!(got, [("gps".to_owned(), "world".to_owned())]);
     }

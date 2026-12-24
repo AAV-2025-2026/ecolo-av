@@ -64,7 +64,9 @@ class Page:
             return None
 
     def post(self, path):
-        req = urllib.request.Request(self.base + path, method='POST', data=b'')
+        # The page refuses a write with no Origin (23 Dec): name it, as a browser does.
+        req = urllib.request.Request(self.base + path, method='POST', data=b'',
+                                     headers={'Origin': self.base})
         try:
             with urllib.request.urlopen(req, timeout=5) as r:
                 return r.status
